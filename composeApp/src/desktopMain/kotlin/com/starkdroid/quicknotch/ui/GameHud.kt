@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -52,6 +53,9 @@ private const val HudAlertPercent = 85
 
 private val HudSidePadding = 10.dp
 private val HudDividerHeight = 14.dp
+
+/** Hard black outline around every HUD glyph, in physical pixels. */
+private const val HudTextOutlinePx = 1f
 
 /**
  * The gaming quickview: a read-only strip ordered frames, loads, network.
@@ -138,28 +142,64 @@ private fun HudCellView(cell: HudCell, transparent: Boolean, modifier: Modifier 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
+        HudText(
             text = cell.value,
             color = when {
                 !cell.known -> Color.White.copy(alpha = 0.45f)
                 cell.alert -> LoadHighTint
                 else -> Color.White.copy(alpha = 0.96f)
             },
-            style = TextStyle(shadow = shadow),
-            fontSize = 11.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(
+                shadow = shadow,
+                fontSize = 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
+        HudText(
+            text = cell.label,
+            color = Color.White.copy(alpha = 0.5f),
+            style = TextStyle(
+                shadow = shadow,
+                fontSize = 6.sp,
+                lineHeight = 7.sp,
+                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.Medium
+            )
+        )
+    }
+}
+
+/**
+ * One HUD readout with a crisp 1 px black outline under the fill and the
+ * transparent-mode drop shadow. The outline is what keeps the numbers legible
+ * over bright game scenery; the shadow lifts them a little further. Two Text
+ * layers rather than a shadow-only halo, because a shadow has no hard edge.
+ */
+@Composable
+private fun HudText(
+    text: String,
+    color: Color,
+    style: TextStyle
+) {
+    Box {
+        // Outline first, fill last: at these small sizes a 1 px stroke drawn on
+        // top would swallow the glyph stems, so the fill gets the final word
+        // and the visible border is the outer half of the stroke.
+        Text(
+            text = text,
+            color = Color.Black,
+            style = style.copy(
+                shadow = null,
+                drawStyle = Stroke(width = HudTextOutlinePx)
+            ),
             maxLines = 1,
             textAlign = TextAlign.Center
         )
         Text(
-            text = cell.label,
-            color = Color.White.copy(alpha = 0.5f),
-            style = TextStyle(shadow = shadow),
-            fontSize = 6.sp,
-            lineHeight = 7.sp,
-            letterSpacing = 0.4.sp,
-            fontWeight = FontWeight.Medium,
+            text = text,
+            color = color,
+            style = style,
             maxLines = 1,
             textAlign = TextAlign.Center
         )
@@ -183,6 +223,9 @@ private fun HudDivider() {
 /**
  * Text shadow only in transparent mode: on a solid or blurred body the island
  * already guarantees contrast, and a shadow there would just smear the glyphs.
+ * The transparent HUD has no body to lean on, so the shadow is deliberately
+ * deeper than a normal caption shadow — the 1 px outline carries the edge, the
+ * shadow carries the separation from busy scenery.
  */
 private fun hudShadow(transparent: Boolean): Shadow? =
-    if (transparent) Shadow(Color.Black.copy(alpha = 0.92f), Offset(0f, 1f), 5f) else null
+    if (transparent) Shadow(Color.Black, Offset(0f, 2f), 8f) else null
