@@ -19,6 +19,9 @@ replay_pid*
 /composeApp/src/desktopMain/resources/macos/
 /composeApp/src/desktopMain/resources/windows/
 
+# Third-party FPS probe, dropped in locally (see native/windows/README-presentmon.md)
+/composeApp/native/windows/PresentMon.exe
+
 # Agent tooling state (local machine memory, never shared)
 /.serena/
 
