@@ -465,9 +465,10 @@ compose.desktop {
                 upgradeUuid = "8e97f012-3a5c-4f8e-9d22-b2d99d3e8e1a"
                 dirChooser = true
                 menuGroup = "QuickNotch"
-                // The Inno Setup bootstrapper owns the desktop-shortcut
-                // checkbox; the MSI must not create one behind its back.
-                shortcut = false
+                // The MSI owns the shortcut so uninstall removes it; the Inno
+                // bootstrapper deletes it when the desktop-shortcut task is
+                // unchecked.
+                shortcut = true
                 menu = true
             }
             macOS {

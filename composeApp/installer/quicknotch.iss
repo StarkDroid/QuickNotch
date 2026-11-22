@@ -66,9 +66,6 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 [Files]
 Source: "{#MyMsi}"; DestDir: "{tmp}"; DestName: "{#MyMsiName}"; Flags: deleteafterinstall
 
-[Icons]
-Name: "{autodesktop}\QuickNotch"; Filename: "{autopf}\QuickNotch\{#MyAppExeName}"; Tasks: desktopicon
-
 [Run]
 Filename: "{autopf}\QuickNotch\{#MyAppExeName}"; Description: "Launch QuickNotch"; Flags: nowait postinstall skipifsilent; Check: AppInstalled
 
@@ -110,6 +107,10 @@ begin
         mbError,
         MB_OK
       );
-    end;
+    end
+    else if not WizardIsTaskSelected('desktopicon') then
+      // The MSI created the shortcut so its uninstall owns it; honour an
+      // unchecked task by removing it now.
+      DeleteFile(ExpandConstant('{autodesktop}\QuickNotch.lnk'));
   end;
 end;
