@@ -37,9 +37,10 @@ PresentMon.exe --process_id <pid> --output_stdout --stop_existing_session \
                --timed 2 --terminate_after_timed
 ```
 
-`FpsProbe` averages the `msBetweenPresents` column (`1000 / mean`) and retries
-once with the 1.x single-dash spelling (`-process_id`) if a build rejects the
-2.x double-dash options.
+`FpsProbe` averages the `MsBetweenPresents` column (`1000 / mean`). This build
+targets PresentMon 2.x (the tested drop is 2.6.0); it does not retry the 1.x
+single-dash spelling, because a valid CSV with no frames means the game is not
+presenting and a fallback run could capture every process instead.
 
 ## Unverified
 

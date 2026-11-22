@@ -4,12 +4,15 @@ import com.starkdroid.quicknotch.datasource.AppLog
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.media.NativeResources
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 /**
@@ -26,12 +29,6 @@ object FpsProbe {
     private val _fps = MutableStateFlow<Int?>(null)
     val fps: StateFlow<Int?> = _fps.asStateFlow()
 
-    /** Which long-option spelling this PresentMon build accepts. */
-    private enum class ArgStyle(val prefix: String) { DOUBLE("--"), SINGLE("-") }
-
-    @Volatile
-    private var style: ArgStyle? = null
-
     @Volatile
     private var executable: File? = null
 
@@ -40,6 +37,12 @@ object FpsProbe {
 
     @Volatile
     private var missingLogged = false
+
+    @Volatile
+    private var captureFailureLogged = false
+
+    /** One PresentMon capture at a time; a restarting effect must not race itself. */
+    private val captureLock = Mutex()
 
     /** Resolves the packaged binary once; a missing file is a normal install. */
     private fun executable(): File? {
@@ -70,7 +73,7 @@ object FpsProbe {
             val exe = if (pid != null) executable() else null
             if (pid == null || exe == null) return
             while (currentCoroutineContext().isActive) {
-                capture(exe, pid)?.let { _fps.value = it }
+                captureLock.withLock { capture(exe, pid) }?.let { _fps.value = it }
                 delay(PauseBetweenCapturesMs)
             }
         } finally {
@@ -78,33 +81,100 @@ object FpsProbe {
         }
     }
 
-    private fun capture(exe: File, pid: Int): Int? {
-        val preferred = style ?: ArgStyle.DOUBLE
-        readWith(exe, pid, preferred)?.let { return it }
-        // A build that rejected the option prints an error instead of a CSV;
-        // fall back to the other spelling once and remember the winner.
-        val alternate = if (preferred == ArgStyle.DOUBLE) ArgStyle.SINGLE else ArgStyle.DOUBLE
-        return readWith(exe, pid, alternate)?.also { style = alternate }
-            ?: run {
-                style = preferred
+    private fun capture(exe: File, pid: Int): Int? = readWith(exe, pid)
+
+    private fun readWith(exe: File, pid: Int): Int? {
+        // The bundled/tested PresentMon is 2.6.0, which uses the double-dash
+        // options. Do not retry with the 1.x single-dash spelling on "no
+        // frames": a valid CSV with no frames means the game is not presenting,
+        // and an alternate run could capture every process and show a bogus FPS.
+        val p = "--"
+        // Redirect to a file, not a pipe: a 2 s capture at a high frame rate
+        // easily exceeds the pipe buffer, and SystemMetrics.runProcess reads
+        // stdout only after waitFor — PresentMon would block on write and the
+        // capture would time out with no FPS. The file also keeps the stderr
+        // diagnostic when PresentMon refuses the session.
+        val outputFile = runCatching {
+            File.createTempFile("quicknotch-presentmon-", ".csv")
+        }.getOrNull() ?: return null
+        return try {
+            val process = runCatching {
+                ProcessBuilder(
+                    exe.absolutePath,
+                    "${p}process_id", pid.toString(),
+                    "${p}output_stdout",
+                    "${p}stop_existing_session",
+                    "${p}timed", CaptureSeconds.toString(),
+                    "${p}terminate_after_timed"
+                ).redirectErrorStream(true).redirectOutput(outputFile).start()
+            }.getOrNull()
+            if (process == null) {
                 null
+            } else {
+                val finished = process.waitFor(CaptureTimeoutMs, TimeUnit.MILLISECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                    process.waitFor(2, TimeUnit.SECONDS)
+                }
+                if (!finished) {
+                    null
+                } else {
+                    val output = readCapture(outputFile)
+                    averageFps(output).also { fps ->
+                        if (fps != null) {
+                            captureFailureLogged = false
+                        } else if (!captureFailureLogged) {
+                            logCaptureFailure(pid, output, outputFile)
+                        }
+                    }
+                }
             }
+        } finally {
+            outputFile.delete()
+        }
     }
 
-    private fun readWith(exe: File, pid: Int, style: ArgStyle): Int? {
-        val p = style.prefix
-        val output = SystemMetrics.runProcess(
-            listOf(
-                exe.absolutePath,
-                "${p}process_id", pid.toString(),
-                "${p}output_stdout",
-                "${p}stop_existing_session",
-                "${p}timed", CaptureSeconds.toString(),
-                "${p}terminate_after_timed"
-            ),
-            timeoutMs = CaptureTimeoutMs
-        ) ?: return null
-        return averageFps(output).also { if (it != null) this.style = style }
+    /**
+     * PresentMon writes UTF-16LE on Windows (BOM FF FE); older builds may
+     * write UTF-8. `File.readText()` defaults to UTF-8 and turns every ASCII
+     * character into a NUL-separated pair, so the header search never finds
+     * `MsBetweenPresents`. Decode by BOM instead.
+     */
+    private fun readCapture(file: File): String {
+        val bytes = file.readBytes()
+        return when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+                String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+            else -> String(bytes, Charsets.UTF_8)
+        }
+    }
+
+    /** One diagnostic per failure run; the next success re-arms it. */
+    private fun logCaptureFailure(pid: Int, output: String, outputFile: File) {
+        captureFailureLogged = true
+        runCatching {
+            outputFile.copyTo(
+                File(System.getProperty("java.io.tmpdir"), "quicknotch-fps-debug.csv"),
+                overwrite = true
+            )
+        }
+        val header = output.lineSequence()
+            .firstOrNull { it.contains("msBetweenPresents", ignoreCase = true) }
+            .orEmpty()
+        val column = header.split(',').indexOfFirst {
+            it.trim().equals("msBetweenPresents", ignoreCase = true)
+        }
+        val rows = output.lineSequence().count { it.contains(',') }
+        AppLog.line(
+            "FPS capture returned no frames (pid=$pid, ${output.length} bytes, " +
+                "column=$column, rows=$rows, header=${header.take(160)}, " +
+                "first=${output.take(300).replace('\n', ' ')})"
+        )
     }
 
     /**
@@ -112,8 +182,14 @@ object FpsProbe {
      * non-positive rows are skipped.
      */
     internal fun averageFps(csv: String): Int? {
-        val lines = csv.lineSequence().filter { it.isNotBlank() }.toList()
-        val header = lines.firstOrNull { it.contains(',') }
+        // PresentMon writes a UTF-8 BOM on stdout, and a warning line can
+        // precede the header; find the real header by its column name instead
+        // of assuming the first comma-bearing line is it.
+        val lines = csv.lineSequence()
+            .map { it.removePrefix("\uFEFF") }
+            .filter { it.isNotBlank() }
+            .toList()
+        val header = lines.firstOrNull { it.contains("msBetweenPresents", ignoreCase = true) }
         val frameColumn = header?.split(',')?.indexOfFirst {
             it.trim().equals("msBetweenPresents", ignoreCase = true)
         } ?: -1
