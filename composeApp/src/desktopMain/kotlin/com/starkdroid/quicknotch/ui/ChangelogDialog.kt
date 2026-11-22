@@ -83,8 +83,6 @@ import com.starkdroid.quicknotch.generated.resources.changelog_updating
 import com.starkdroid.quicknotch.generated.resources.changelog_view_release
 import com.starkdroid.quicknotch.generated.resources.close
 import com.starkdroid.quicknotch.generated.resources.quicknotch_icon
-import com.starkdroid.quicknotch.theme.AccentGreen
-import com.starkdroid.quicknotch.theme.AccentRed
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
@@ -452,12 +450,15 @@ private fun ChangeRow(change: ChangelogChange) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top
     ) {
+        // One neutral bullet for every entry. The old per-kind colours
+        // (new/fixed/improved) read as unrelated status dots; the text already
+        // says what changed.
         Box(
             modifier = Modifier
                 .padding(top = 5.dp)
                 .size(5.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(KindColors[change.kind.lowercase()] ?: AccentSolid)
+                .background(TextMuted)
         )
         Spacer(Modifier.width(9.dp))
         Text(
@@ -495,12 +496,6 @@ private fun EmptyChangelog(status: ChangelogStatus) {
         }
     }
 }
-
-private val KindColors = mapOf(
-    "new" to AccentGreen,
-    "fixed" to AccentRed,
-    "improved" to AccentSolid
-)
 
 private fun formatDate(value: String): String = runCatching {
     LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))

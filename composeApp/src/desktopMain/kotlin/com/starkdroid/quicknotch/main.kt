@@ -238,6 +238,9 @@ fun main(args: Array<String>) {
         Tray(
             icon = BitmapPainter(appIcon),
             tooltip = stringResource(Res.string.app_name),
+            // Double-clicking the tray icon is the shortcut to Settings; the
+            // menu remains the single-click affordance for everything else.
+            onAction = { showSettings = true },
             menu = {
                 Item(stringResource(Res.string.menu_settings), onClick = { showSettings = true })
                 // Collected inside the menu so a download's progress ticks only
