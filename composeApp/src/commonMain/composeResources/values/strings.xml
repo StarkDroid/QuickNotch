@@ -1,7 +1,7 @@
 <resources>
     <!-- App / header -->
     <string name="app_name">QuickNotch</string>
-    <string name="settings_tagline">Notch &amp; Floating Dock Customizer</string>
+    <string name="settings_tagline">Your everything in one place</string>
     <string name="changelog">Changelog</string>
     <string name="close">Close</string>
     <string name="clear">Clear</string>

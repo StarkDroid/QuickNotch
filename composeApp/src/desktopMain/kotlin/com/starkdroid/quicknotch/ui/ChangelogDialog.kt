@@ -58,7 +58,6 @@ import com.starkdroid.quicknotch.datasource.UpdateState
 import com.starkdroid.quicknotch.datasource.AppInstaller
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_copyright
-import com.starkdroid.quicknotch.generated.resources.support_kofi
 import com.starkdroid.quicknotch.generated.resources.view_source
 import com.starkdroid.quicknotch.generated.resources.about_description
 import com.starkdroid.quicknotch.generated.resources.about_product_name
@@ -208,9 +207,6 @@ private fun ChangelogCardBody(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SettingsLinkButton(stringResource(Res.string.view_source)) {
                     ProjectLinks.open(ProjectLinks.REPOSITORY)
-                }
-                SettingsLinkButton(stringResource(Res.string.support_kofi)) {
-                    ProjectLinks.open(ProjectLinks.KOFI)
                 }
             }
         }
