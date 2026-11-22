@@ -203,6 +203,56 @@ val syncWindowsBridge by tasks.registering(Copy::class) {
     from("native/windows")
     into("src/desktopMain/resources/windows")
 }
+
+// The Windows EXE is an Inno Setup bootstrapper around the jpackage MSI, so
+// the installer can carry a welcome/license/tasks flow and a real desktop
+// shortcut checkbox. The MSI stays the installed product (same upgrade UUID,
+// same Add/Remove entry, same silent update path); the EXE only wraps it.
+val packageInnoInstaller by tasks.registering {
+    group = "compose desktop"
+    description = "Builds the Inno Setup bootstrapper EXE around the jpackage MSI."
+    dependsOn("packageMsi", generateAppVersion)
+    onlyIf { hostIsWindows }
+
+    val msi = layout.buildDirectory.file("compose/binaries/main/msi/QuickNotch-$appVersion.msi")
+    val outputDir = layout.buildDirectory.dir("compose/binaries/main/inno")
+    val script = project.file("installer/quicknotch.iss")
+    val license = project.file("../LICENSE")
+    val icon = project.file("quicknotch.ico")
+    inputs.file(msi)
+    inputs.file(script)
+    inputs.file(license)
+    inputs.file(icon)
+    outputs.dir(outputDir)
+
+    doLast {
+        val iscc = listOf(
+            "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe",
+            "C:\\Program Files\\Inno Setup 6\\ISCC.exe"
+        ).map(::File).firstOrNull { it.isFile }
+            ?: throw GradleException(
+                "Inno Setup 6 (ISCC.exe) is required for the Windows installer. " +
+                    "Install it, or run packageMsi for the MSI only."
+            )
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        project.exec {
+            commandLine(
+                iscc.absolutePath,
+                "/DMyAppVersion=$appVersion",
+                "/DMyMsi=${msi.get().asFile.absolutePath}",
+                "/DMyOutputDir=${out.absolutePath}",
+                "/DMyLicense=${license.absolutePath}",
+                "/DMyIcon=${icon.absolutePath}",
+                script.absolutePath
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "packageDistributionForCurrentOS" }.configureEach {
+    dependsOn(packageInnoInstaller)
+}
 val compileMacNowPlayingBridge by tasks.registering(Exec::class) {
     onlyIf {
         val os = System.getProperty("os.name").lowercase()
@@ -402,7 +452,9 @@ compose.desktop {
         // window on the CPU rasterizer.
 
         nativeDistributions {
-            targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg)
+            // The EXE is the Inno Setup bootstrapper (packageInnoInstaller);
+            // jpackage only produces the MSI on Windows.
+            targetFormats(TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "QuickNotch"
             vendor = "VelocityApps"
             packageVersion = project.version.toString()
@@ -413,7 +465,9 @@ compose.desktop {
                 upgradeUuid = "8e97f012-3a5c-4f8e-9d22-b2d99d3e8e1a"
                 dirChooser = true
                 menuGroup = "QuickNotch"
-                shortcut = true
+                // The Inno Setup bootstrapper owns the desktop-shortcut
+                // checkbox; the MSI must not create one behind its back.
+                shortcut = false
                 menu = true
             }
             macOS {

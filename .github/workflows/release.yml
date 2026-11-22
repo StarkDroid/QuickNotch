@@ -169,6 +169,11 @@ jobs:
             echo "::warning::GOOGLE_OAUTH_CLIENT_ID and/or GOOGLE_OAUTH_CLIENT_SECRET are not set; installers will ship without Calendar sign-in."
           fi
 
+      - name: Inno Setup
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
       - name: Build installer (Windows)
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -185,7 +190,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item composeApp/build/compose/binaries/main/msi/*.msi dist/ -ErrorAction Stop
-          Copy-Item composeApp/build/compose/binaries/main/exe/*.exe dist/ -ErrorAction SilentlyContinue
+          # The EXE is the Inno Setup bootstrapper around that MSI, not the
+          # jpackage EXE (jpackage now builds only the MSI on Windows).
+          Copy-Item composeApp/build/compose/binaries/main/inno/*.exe dist/ -ErrorAction Stop
           Get-ChildItem dist
 
       - name: Collect installer (macOS)
