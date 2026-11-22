@@ -167,6 +167,13 @@ data class GameMetrics(
     /** At least one cell requested; false means there is nothing to draw. */
     val any: Boolean
         get() = fps || cpu || gpu || ping || net
+
+    /**
+     * CPU/GPU/latency/download are fed by `SystemMetrics`; FPS comes from
+     * PresentMon. An FPS-only HUD must not keep the system poller alive.
+     */
+    val needsSystem: Boolean
+        get() = cpu || gpu || ping || net
 }
 
 /**

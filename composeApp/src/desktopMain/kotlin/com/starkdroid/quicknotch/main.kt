@@ -208,9 +208,13 @@ fun main(args: Array<String>) {
         }
 
         // The system monitor only polls while its widget is on; the gaming HUD is the exception,
-        // and a game switches the poller on even when the page stays off the wheel.
-        LaunchedEffect(config.widgets.showSystem, gamingActive) {
-            SystemMetrics.setEnabled(config.widgets.showSystem || gamingActive)
+        // and a game switches the poller on even when the page stays off the wheel. FPS is the
+        // one HUD cell that does not need it — PresentMon supplies that — so an FPS-only HUD
+        // leaves the PowerShell/PDH poller stopped.
+        val systemMetricsNeeded = config.widgets.showSystem ||
+            (gamingActive && config.widgets.gameMetrics.needsSystem)
+        LaunchedEffect(systemMetricsNeeded) {
+            SystemMetrics.setEnabled(systemMetricsNeeded)
         }
 
         // Detection runs only while the HUD can draw: its switch is on and at least one metric is selected.
