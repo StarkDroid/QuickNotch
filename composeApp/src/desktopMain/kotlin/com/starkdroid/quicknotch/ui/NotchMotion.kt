@@ -19,23 +19,26 @@ import kotlin.math.cos
 // organic rather than linear.
 
 internal fun notchSizeSpring() = spring(
-    dampingRatio = 0.9f,
-    stiffness = 340f,
+    // A touch faster than before, still near-critical: the island lives inside
+    // a fixed window, so a visible overshoot would clip at its edge.
+    dampingRatio = 0.88f,
+    stiffness = 420f,
     visibilityThreshold = Dp.VisibilityThreshold
 )
 
 internal fun iconSpring() = spring(
-    dampingRatio = 0.8f,
-    stiffness = 1000f,
+    // The fisheye is the one place a little bounce reads as "alive" rather
+    // than as lag; the pointer still drives the target every frame.
+    dampingRatio = 0.75f,
+    stiffness = 850f,
     visibilityThreshold = 0.001f
 )
 
 internal fun pageSpring() = spring(
-    // Critically damped and quick (~200ms): a flick lands on the next widget
-    // decisively instead of visibly travelling through the pages, which reads
-    // as scrolling rather than paging.
-    dampingRatio = 1.0f,
-    stiffness = 1600f,
+    // Snappy paging with a small settle. The page is clipped by the island, so
+    // the overshoot reads as weight, not as a page left hanging.
+    dampingRatio = 0.8f,
+    stiffness = 1100f,
     visibilityThreshold = 0.001f
 )
 
@@ -48,9 +51,32 @@ internal val DockFadeOut = tween<Float>(90)
 // Idle expansion slides the quickview down while the dock rises behind
 // it. Live music skips this because the shared-element morph carries the
 // content.
-internal val QuickViewSlideIn = tween<IntOffset>(360, easing = FastOutSlowInEasing)
-internal val QuickViewSlideOut = tween<IntOffset>(620, easing = FastOutSlowInEasing)
+internal val QuickViewSlideIn = spring<IntOffset>(
+    dampingRatio = 0.8f,
+    stiffness = 320f,
+    visibilityThreshold = IntOffset.VisibilityThreshold
+)
+internal val QuickViewSlideOut = spring<IntOffset>(
+    dampingRatio = 0.9f,
+    stiffness = 380f,
+    visibilityThreshold = IntOffset.VisibilityThreshold
+)
 internal val QuickViewFadeOut = tween<Float>(420)
+
+/** A clip-safe scale pop for the quickview handoff (it only shrinks). */
+internal fun quickViewPopSpring() = spring(
+    dampingRatio = 0.9f,
+    stiffness = 520f,
+    visibilityThreshold = 0.001f
+)
+internal const val QuickViewPopScale = 0.96f
+
+/** A gentle vertical rise for the dock content; the window clips the start. */
+internal fun dockRiseSpring() = spring<IntOffset>(
+    dampingRatio = 0.82f,
+    stiffness = 320f,
+    visibilityThreshold = IntOffset.VisibilityThreshold
+)
 
 /** Entry size for the idle dock: far enough below 1 to read as "coming to the
  * front", not so small it feels like a locket pop. Growth is anchored near the
@@ -61,17 +87,15 @@ internal val IdleDockFadeIn = tween<Float>(300, easing = FastOutSlowInEasing)
 internal val IdleDockFadeOut = tween<Float>(180)
 
 internal fun dockRevealSpring() = spring(
-    dampingRatio = 0.9f,
-    stiffness = 300f,
+    dampingRatio = 0.86f,
+    stiffness = 340f,
     visibilityThreshold = 0.001f
 )
 
-/** The idle dock's slower, near-critically-damped rise (no bounce, no snap) —
- * deliberately separate from [dockRevealSpring] so the music page keeps its
- * faster, slightly springier 0.97 pop. */
+/** The idle dock's slower rise with a little more settle than the music pop. */
 internal fun idleDockRevealSpring() = spring(
-    dampingRatio = 0.92f,
-    stiffness = 150f,
+    dampingRatio = 0.9f,
+    stiffness = 180f,
     visibilityThreshold = 0.001f
 )
 
@@ -79,7 +103,7 @@ internal fun idleDockRevealSpring() = spring(
  * The same near-critically-damped spring as the notch, so both ends of a
  * morph read as one move.
  */
-internal fun sharedBoundsSpring() = spring<Rect>(dampingRatio = 0.9f, stiffness = 320f)
+internal fun sharedBoundsSpring() = spring<Rect>(dampingRatio = 0.88f, stiffness = 400f)
 
 /** Distance from an icon centre (in multiples of icon size) the wave reaches. */
 internal const val FisheyeRadiusFactor = 1.5f

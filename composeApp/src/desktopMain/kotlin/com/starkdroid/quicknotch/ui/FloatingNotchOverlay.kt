@@ -492,11 +492,35 @@ internal fun FloatingNotchOverlay(
                 // Keep the quickview up until the dock is visible so the two surfaces cross at once;
                 // idle slides down like a curtain while the dock scales up from behind it.
                 val quickEnter =
-                    if (musicLive) fadeIn(tween(120))
-                    else fadeIn(tween(120)) + slideInVertically(QuickViewSlideIn) { it * 3 }
+                    if (musicLive) {
+                        fadeIn(tween(120)) +
+                            scaleIn(
+                                initialScale = QuickViewPopScale,
+                                animationSpec = quickViewPopSpring()
+                            )
+                    } else {
+                        fadeIn(tween(120)) + slideInVertically(QuickViewSlideIn) { it * 3 } +
+                            scaleIn(
+                                initialScale = QuickViewPopScale,
+                                transformOrigin = TransformOrigin(0.5f, 0f),
+                                animationSpec = quickViewPopSpring()
+                            )
+                    }
                 val quickExit =
-                    if (musicLive) fadeOut(tween(80))
-                    else fadeOut(QuickViewFadeOut) + slideOutVertically(QuickViewSlideOut) { it * 3 }
+                    if (musicLive) {
+                        fadeOut(tween(80)) +
+                            scaleOut(
+                                targetScale = QuickViewPopScale,
+                                animationSpec = quickViewPopSpring()
+                            )
+                    } else {
+                        fadeOut(QuickViewFadeOut) + slideOutVertically(QuickViewSlideOut) { it * 3 } +
+                            scaleOut(
+                                targetScale = QuickViewPopScale,
+                                transformOrigin = TransformOrigin(0.5f, 0f),
+                                animationSpec = quickViewPopSpring()
+                            )
+                    }
                 // Cover's dominant colour when asked for, white otherwise and with no artwork.
                 val waveformColor = if (
                     config.widgets.waveformTint == WaveformTint.ALBUM_ART
@@ -587,6 +611,7 @@ internal fun FloatingNotchOverlay(
             // Dock reveal: a fade + scale layer whose visibility doubles as the shared-element scope.
             // Idle uses a pronounced curtain entry from the top edge; live music keeps the gentle pop.
             val dockReveal = dockRevealSpring()
+            val dockRise = dockRiseSpring()
             val dockEntryScale = if (musicLive) 0.97f else IdleDockEntryScale
             val dockOrigin = if (musicLive) TransformOrigin.Center else IdleDockOrigin
             val dockEnter =
@@ -595,13 +620,13 @@ internal fun FloatingNotchOverlay(
                         initialScale = dockEntryScale,
                         transformOrigin = dockOrigin,
                         animationSpec = dockReveal
-                    )
+                    ) + slideInVertically(animationSpec = dockRise) { it / 18 }
                 } else {
                     fadeIn(IdleDockFadeIn) + scaleIn(
                         initialScale = IdleDockEntryScale,
                         transformOrigin = IdleDockOrigin,
                         animationSpec = idleDockRevealSpring()
-                    )
+                    ) + slideInVertically(animationSpec = dockRise) { it / 14 }
                 }
             val dockExit =
                 if (musicLive) {
@@ -609,13 +634,13 @@ internal fun FloatingNotchOverlay(
                         targetScale = dockEntryScale,
                         transformOrigin = dockOrigin,
                         animationSpec = dockReveal
-                    )
+                    ) + slideOutVertically(animationSpec = dockRise) { it / 18 }
                 } else {
                     fadeOut(IdleDockFadeOut) + scaleOut(
                         targetScale = IdleDockEntryScale,
                         transformOrigin = IdleDockOrigin,
                         animationSpec = idleDockRevealSpring()
-                    )
+                    ) + slideOutVertically(animationSpec = dockRise) { it / 14 }
                 }
             Box(
                 modifier = composeScrollModifier
