@@ -19,10 +19,11 @@ import kotlin.math.cos
 // organic rather than linear.
 
 internal fun notchSizeSpring() = spring(
-    // A touch faster than before, still near-critical: the island lives inside
-    // a fixed window, so a visible overshoot would clip at its edge.
-    dampingRatio = 0.88f,
-    stiffness = 420f,
+    // A real settle, not a linear stop. The native window carries a transparent
+    // overshoot margin (DockLayout.SpringOvershoot*), so the island can bounce
+    // without clipping at the window edge.
+    dampingRatio = 0.75f,
+    stiffness = 400f,
     visibilityThreshold = Dp.VisibilityThreshold
 )
 
