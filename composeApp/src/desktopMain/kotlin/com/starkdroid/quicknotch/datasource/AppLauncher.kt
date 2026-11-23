@@ -58,6 +58,11 @@ object AppLauncher {
             return
         }
 
+        if (execPath.startsWith("ms-settings:", ignoreCase = true)) {
+            ProcessBuilder("cmd.exe", "/c", "start", "", "\"$execPath\"").start()
+            return
+        }
+
         if (execPath.startsWith("shell:", ignoreCase = true)) {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(java.net.URI(execPath))
