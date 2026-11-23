@@ -89,6 +89,7 @@ import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import com.starkdroid.quicknotch.weather.WeatherState
 import com.starkdroid.quicknotch.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -100,10 +101,13 @@ internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
  * Every active page stays composed so the pager never measures the music page mid-animation;
  * inactive pages are offset with alpha+slide, and only the page under the pointer gets input.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun WidgetPages(
     pages: List<WidgetPage>,
     pagePosition: State<Float>,
+    /** Rubber-band displacement in pixels, read in the page layer lambda. */
+    overscroll: State<Float>,
     favorites: List<AppItem>,
     config: NotchConfig,
     iconBitmaps: Map<String, ImageBitmap>,
@@ -141,7 +145,7 @@ internal fun WidgetPages(
                     .graphicsLayer {
                         val relative = index - pagePosition.value
                         alpha = (1f - abs(relative)).coerceIn(0f, 1f)
-                        translationY = 0.35f * relative * size.height
+                        translationY = 0.35f * relative * size.height - overscroll.value
                     }
             ) {
                 when (page) {
@@ -550,6 +554,7 @@ private fun Dock(
                 liftPx = liftPx,
                 baseSizeDp = config.baseIconSizeDp,
                 enabled = interactive,
+                revealIndex = index,
                 onPositioned = { centers[index] = it },
                 onClick = { onLaunch(app) }
             )
@@ -579,6 +584,7 @@ private fun Dock(
 private fun dockPadding(): PaddingValues =
     PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
 
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 private fun DockIcon(
     app: AppItem,
@@ -590,6 +596,7 @@ private fun DockIcon(
     liftPx: Float,
     baseSizeDp: Int,
     enabled: Boolean,
+    revealIndex: Int,
     onPositioned: (Float) -> Unit,
     onClick: () -> Unit
 ) {
@@ -601,6 +608,22 @@ private fun DockIcon(
         }
     }
     val animatedScale by animateFloatAsState(targetScale, iconSpring(), label = "dockScale")
+    // Staggered reveal: each icon pops up a beat after the one before it, so
+    // the dock lands as a wave rather than a single scaled sheet.
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled, revealIndex) {
+        if (enabled) {
+            delay(revealIndex * 16L)
+            revealed = true
+        } else {
+            revealed = false
+        }
+    }
+    val revealScale by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0.92f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "dockIconReveal"
+    )
     val interaction = remember { MutableInteractionSource() }
 
     Box(
@@ -612,8 +635,8 @@ private fun DockIcon(
                 onPositioned(position.x + coordinates.size.width / 2f)
             }
             .graphicsLayer {
-                scaleX = animatedScale
-                scaleY = animatedScale
+                scaleX = animatedScale * revealScale
+                scaleY = animatedScale * revealScale
                 // Magnified icons lift toward the screen centre (down for a
                 // top-centred notch).
                 translationY = (animatedScale - 1f) * liftPx

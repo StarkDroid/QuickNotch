@@ -144,11 +144,4 @@ internal fun fisheyeScale(
     return 1f + (peakScale - 1f) * factor
 }
 
-/**
- * Continuous animations are capped at this rate; a full overlay repaint
- * is the cost, and freezing them looked like a bug.
- */
-internal const val PillAnimationFps = 30f
 
-/** The matching [kotlinx.coroutines.delay] step, in milliseconds. */
-internal val PillAnimationStepMillis = (1000L / PillAnimationFps).toLong()

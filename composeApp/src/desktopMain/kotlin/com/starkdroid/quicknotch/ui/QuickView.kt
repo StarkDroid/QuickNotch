@@ -1,7 +1,7 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -346,6 +346,13 @@ internal data class NotchOutlineSpec(
     val outerPad: Dp = 0.dp
 )
 
+/** A soft follow for the 250 ms progress clock; no overshoot on playback. */
+private val ProgressOutlineSpring = spring(
+    dampingRatio = 0.9f,
+    stiffness = 120f,
+    visibilityThreshold = 0.0005f
+)
+
 /** Playback progress tracing the island's own outline, owning its 250 ms clock. */
 @Composable
 internal fun NotchProgressOutlineForSession(
@@ -358,13 +365,13 @@ internal fun NotchProgressOutlineForSession(
 ) {
     val nowMs = rememberMediaNowMs(session.state == PlaybackState.PLAYING)
     val target = session.progressFraction(nowMs).coerceIn(0f, 1f)
-    // Gradual sweep: the 250 ms clock steps discretely, so ease each step into
-    // the next. Read ONLY inside the draw lambda below, so the animation
-    // schedules redraws of this one Canvas and never recomposes anything —
-    // not even this leaf.
+    // Gradual sweep: the 250 ms clock steps discretely, so a soft spring eases
+    // each step into the next. Read ONLY inside the draw lambda below, so the
+    // animation schedules redraws of this one Canvas and never recomposes
+    // anything — not even this leaf.
     val eased by animateFloatAsState(
         targetValue = target,
-        animationSpec = tween(300),
+        animationSpec = ProgressOutlineSpring,
         label = "progressOutline"
     )
     // Plain overlay, no pointer modifiers: contributes no hit node (pitfall 24),

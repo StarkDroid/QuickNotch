@@ -656,6 +656,7 @@ internal fun FloatingNotchOverlay(
                     WidgetPages(
                         pages = pages,
                         pagePosition = pagePosition,
+                        overscroll = pager.overscroll,
                         favorites = favorites,
                         config = config,
                         iconBitmaps = iconBitmaps,
