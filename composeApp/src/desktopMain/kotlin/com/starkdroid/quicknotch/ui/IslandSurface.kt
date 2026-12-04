@@ -138,15 +138,15 @@ internal object IslandSurface {
      * the notch stays glassy rather than reading as a solid colour swatch.
      */
     private fun buildAccented(accent: Color): Style {
-        val accentRim = accent.copy(alpha = 0.55f)
+        val accentRim = accent.copy(alpha = 0.7f)
         return Style(
             fill = Brush.verticalGradient(
-                0f to lerp(Color(0xC01C2637), accent, 0.16f),
-                0.55f to lerp(Color(0xAB101723), accent, 0.13f),
-                1f to lerp(Color(0xB80A0D15), accent, 0.10f)
+                0f to lerp(Color(0xC01C2637), accent, 0.30f),
+                0.55f to lerp(Color(0xAB101723), accent, 0.24f),
+                1f to lerp(Color(0xB80A0D15), accent, 0.18f)
             ),
             sheen = Brush.linearGradient(
-                0f to accent.copy(alpha = 0.20f),
+                0f to accent.copy(alpha = 0.30f),
                 0.35f to Color.White.copy(alpha = 0.025f),
                 0.7f to Color.Transparent,
                 1f to Color.White.copy(alpha = 0.05f)
