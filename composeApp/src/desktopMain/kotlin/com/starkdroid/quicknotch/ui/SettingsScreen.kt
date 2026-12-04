@@ -49,9 +49,9 @@ import com.starkdroid.quicknotch.AppVersion
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppUpdates
-import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.InstalledAppsScanner
 import com.starkdroid.quicknotch.datasource.ProjectLinks
+import com.starkdroid.quicknotch.datasource.RendererInfo
 import com.starkdroid.quicknotch.datasource.UpdateState
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_version
@@ -127,6 +127,7 @@ fun SettingsScreen(
     // the same flow, and only the actions are handed down.
     val calendarState by GoogleCalendar.state.collectAsState()
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
+    val rendererLabel by RendererInfo.label.collectAsState()
 
     // Setters record the latest value under a lock that guards only the
     // assignment; one writer drains the snapshots into a single disk write, so
@@ -238,7 +239,7 @@ fun SettingsScreen(
                 ) {
                     Column {
                         Text(
-                            text = if (HostPlatform.isMac) "macOS · Metal" else "Windows · Direct3D",
+                            text = rendererLabel,
                             style = AppTypography.labelSmall,
                             color = TextMuted,
                             fontSize = 10.5.sp
