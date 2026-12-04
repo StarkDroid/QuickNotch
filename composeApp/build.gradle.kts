@@ -30,9 +30,9 @@ detekt {
 
 // The release workflow owns the real number: it passes `-PappVersion=x.y.z`
 // computed from the published changelog, so CI never mutates a tracked file.
-// A local build falls back to the 2.0.0 series so the settings window and the
-// updater compare against something meaningful.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("2.0.0")
+// A local build defaults to the release it is based on, so `./gradlew run`
+// does not look like a stale 2.0 development stub.
+val appVersion = providers.gradleProperty("appVersion").getOrElse("2.2.0")
 
 // Neither half of the Google OAuth client is in this repository. Both are read
 // from the environment (what CI uses) or from a maintainer's ignored
