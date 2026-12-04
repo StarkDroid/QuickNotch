@@ -217,8 +217,23 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
     }
 
     override fun apply(rect: Rectangle?) {
+        ensureNoActivate()
         val interactive = rect == null || cursorOver(rect)
         setClickThrough(!interactive)
+    }
+
+    /**
+     * AWT can clear `WS_EX_NOACTIVATE` after the frame is shown. Re-check on the
+     * poll and write only when the bit is missing, so a click on the island never
+     * pulls focus off the app the user is typing into.
+     */
+    private fun ensureNoActivate() {
+        val h = hwnd ?: return
+        val handle = WinDef.HWND(Pointer(h))
+        val style = User32.INSTANCE.GetWindowLong(handle, GwlExStyle)
+        if (style and WsExNoActivate == 0) {
+            User32.INSTANCE.SetWindowLong(handle, GwlExStyle, style or WsExNoActivate)
+        }
     }
 
     /** Physical px end to end: the cursor, the window origin and the island rect. */
@@ -242,10 +257,13 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
         if (through == clickThrough || h == null || h == 0L) return
         val handle = WinDef.HWND(Pointer(h))
         val style = User32.INSTANCE.GetWindowLong(handle, GwlExStyle)
+        // AWT can reset the extended style when the window is shown, so the
+        // no-activate bit is re-asserted on every crossing, not just at install.
+        val base = style or WsExToolWindow or WsExNoActivate
         val next = if (through) {
-            style or WsExTransparent or WsExLayered
+            base or WsExTransparent or WsExLayered
         } else {
-            (style and WsExTransparent.inv()) or WsExLayered
+            (base and WsExTransparent.inv()) or WsExLayered
         }
         User32.INSTANCE.SetWindowLong(handle, GwlExStyle, next)
         val applied = (User32.INSTANCE.GetWindowLong(handle, GwlExStyle) and WsExTransparent) != 0
