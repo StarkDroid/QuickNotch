@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
 import com.starkdroid.quicknotch.theme.QuickNotchTheme
+import com.starkdroid.quicknotch.ui.AnimationBudget
 import com.starkdroid.quicknotch.ui.FloatingNotchOverlay
 import com.starkdroid.quicknotch.ui.OverlayPager
 import com.starkdroid.quicknotch.ui.SettingsScreen
@@ -152,6 +154,9 @@ fun main(args: Array<String>) {
             AudioBattery.start()
             SystemBattery.start()
             SystemMetrics.start()
+            // Picks 60 fps for the decorative loops on AC/headroom, 30 fps on
+            // battery or a busy CPU. Springs stay at display rate regardless.
+            AnimationBudget.start()
             // Gaming is a Windows feature end to end; the detector is one long-lived PowerShell
             // watcher (see GameDetector), and a Mac would only probe for a HUD gated off below.
             if (HostPlatform.isWindows) {
@@ -173,6 +178,7 @@ fun main(args: Array<String>) {
                 AudioBattery.stop()
                 SystemBattery.stop()
                 SystemMetrics.stop()
+                AnimationBudget.stop()
                 GameDetector.stop()
                 NotificationCount.stop()
                 Weather.stop()
@@ -208,9 +214,13 @@ fun main(args: Array<String>) {
         }
 
         // The system monitor only polls while its widget is on; the gaming HUD is the exception,
-        // and a game switches the poller on even when the page stays off the wheel.
-        LaunchedEffect(config.widgets.showSystem, gamingActive) {
-            SystemMetrics.setEnabled(config.widgets.showSystem || gamingActive)
+        // and a game switches the poller on even when the page stays off the wheel. FPS is the
+        // one HUD cell that does not need it — PresentMon supplies that — so an FPS-only HUD
+        // leaves the PowerShell/PDH poller stopped.
+        val systemMetricsNeeded = config.widgets.showSystem ||
+            (gamingActive && config.widgets.gameMetrics.needsSystem)
+        LaunchedEffect(systemMetricsNeeded) {
+            SystemMetrics.setEnabled(systemMetricsNeeded)
         }
 
         // Detection runs only while the HUD can draw: its switch is on and at least one metric is selected.
@@ -234,6 +244,9 @@ fun main(args: Array<String>) {
         Tray(
             icon = BitmapPainter(appIcon),
             tooltip = stringResource(Res.string.app_name),
+            // Double-clicking the tray icon is the shortcut to Settings; the
+            // menu remains the single-click affordance for everything else.
+            onAction = { showSettings = true },
             menu = {
                 Item(stringResource(Res.string.menu_settings), onClick = { showSettings = true })
                 // Collected inside the menu so a download's progress ticks only
@@ -456,7 +469,14 @@ private fun NotchOverlayWindow(
         // On Windows the unfocused overlay never sees scroll through Compose, so AWT drives the
         // pager directly; macOS keeps its Compose path.
         val density = LocalDensity.current
-        val pager = remember { OverlayPager(with(density) { 30.dp.toPx() }) }
+        val pagerScope = rememberCoroutineScope()
+        val pager = remember {
+            OverlayPager(
+                stepPx = with(density) { 30.dp.toPx() },
+                scope = pagerScope,
+                maxOverscrollPx = with(density) { 28.dp.toPx() }
+            )
+        }
 
         // One wheel notch maps onto one pager step straight from AWT, the layer that receives WM_MOUSEWHEEL.
         if (HostPlatform.isWindows) {

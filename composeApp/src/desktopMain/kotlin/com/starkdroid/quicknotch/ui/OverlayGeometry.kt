@@ -25,6 +25,14 @@ internal object DockLayout {
     val ExpandedDepthMargin: Dp = 6.dp
     val CollapsedMargin: Dp = 4.dp
 
+    /**
+     * Transparent native-window margin outside the target island, so the
+     * expand/collapse size spring can overshoot without clipping. The island
+     * stays centred/top-aligned inside it and the margin stays click-through.
+     */
+    val SpringOvershootWidth: Dp = 18.dp
+    val SpringOvershootHeight: Dp = 8.dp
+
     /** Collapsed cross-axis thickness (dp) of the slim drag-handle style. */
     const val DragHandleHeightDp: Int = 8
 
@@ -102,8 +110,9 @@ data class NotchMetrics(
     /** Box the dock fills (the island itself for a top-centred notch). */
     val dockArea: DpSize,
     /**
-     * Window footprint, at least the widest branch (dock or HUD), so a game
-     * never resizes the window.
+     * Window footprint, at least the widest branch (dock or HUD) plus the
+     * transparent spring-overshoot margin, so a game never resizes the window
+     * and the expand/collapse spring has room to bounce.
      */
     val window: DpSize = dockArea,
     /**
@@ -167,8 +176,13 @@ fun computeNotchMetrics(
     val islandCollapsed = DpSize(alongCollapsed, collapsedDepth)
     val dockArea = DpSize(alongExpanded, islandDepth)
     // The window reserves the widest footprint the island can take, so a game
-    // starting (HUD) or a track starting (live pill) is drawn growth only.
-    val window = DpSize(maxOf(alongExpanded, DockLayout.GameHudWidth), islandDepth)
+    // starting (HUD) or a track starting (live pill) is drawn growth only. The
+    // extra margin is transparent: it lets the size spring overshoot without
+    // the island being clipped by its own window.
+    val window = DpSize(
+        maxOf(alongExpanded, DockLayout.GameHudWidth) + DockLayout.SpringOvershootWidth,
+        islandDepth + DockLayout.SpringOvershootHeight
+    )
 
     return NotchMetrics(
         island = islandExpanded,

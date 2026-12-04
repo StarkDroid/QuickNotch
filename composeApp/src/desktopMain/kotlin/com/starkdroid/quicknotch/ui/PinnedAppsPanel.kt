@@ -79,6 +79,8 @@ import androidx.compose.ui.zIndex
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.add
 import com.starkdroid.quicknotch.generated.resources.add_applications
+import com.starkdroid.quicknotch.generated.resources.app_packaged_subtitle
+import com.starkdroid.quicknotch.generated.resources.app_system_subtitle
 import com.starkdroid.quicknotch.generated.resources.browse
 import com.starkdroid.quicknotch.generated.resources.clear
 import com.starkdroid.quicknotch.generated.resources.no_apps_pinned
@@ -523,6 +525,13 @@ internal fun androidx.compose.foundation.layout.RowScope.AppTitleColumn(
 }
 
 @Composable
+private fun appSubtitle(app: AppItem): String = when {
+    app.isUwp -> stringResource(Res.string.app_packaged_subtitle)
+    app.executablePath.startsWith("ms-settings:") -> stringResource(Res.string.app_system_subtitle)
+    else -> File(app.executablePath).name
+}
+
+@Composable
 internal fun PinnedAppRow(
     item: AppItem,
     isDragging: Boolean,
@@ -589,7 +598,7 @@ internal fun PinnedAppRow(
             Spacer(modifier = Modifier.width(10.dp))
             AppTitleColumn(
                 name = item.name,
-                subtitle = File(item.executablePath).name,
+                subtitle = appSubtitle(item),
                 nameStyle = AppTypography.bodyMedium,
                 subtitleFontSize = 11.sp
             )
@@ -639,7 +648,7 @@ internal fun AvailableAppRow(
             Spacer(modifier = Modifier.width(9.dp))
             AppTitleColumn(
                 name = app.name,
-                subtitle = File(app.executablePath).name,
+                subtitle = appSubtitle(app),
                 nameStyle = AppTypography.bodySmall,
                 subtitleFontSize = 10.sp
             )

@@ -8,9 +8,11 @@ import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.platform.win32.Guid
 import com.sun.jna.platform.win32.GDI32
+import com.sun.jna.platform.win32.Ole32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinGDI
 import com.sun.jna.platform.win32.WinNT
+import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
@@ -34,8 +36,10 @@ object Win32ShellIconLoader {
     private const val SHIL_EXTRALARGE = 2  // 48x48
     private const val SHGFI_SYSICONINDEX = 0x000004000
     private const val SHGFI_ICON = 0x000000100
+    private const val SHGFI_PIDL = 0x000000008
     private const val ILD_TRANSPARENT = 0x00000001
     private const val DI_NORMAL = 0x0003
+    private const val COINIT_APARTMENTTHREADED = 0x2
 
     @Structure.FieldOrder("hIcon", "iIcon", "dwAttributes", "szDisplayName", "szTypeName")
     open class SHFILEINFOW : Structure() {
@@ -46,6 +50,7 @@ object Win32ShellIconLoader {
         @JvmField var szTypeName: CharArray = CharArray(80)
     }
 
+    @Suppress("FunctionNaming")
     private interface Shell32Extra : StdCallLibrary {
         companion object {
             val INSTANCE: Shell32Extra = Native.load("shell32", Shell32Extra::class.java, W32APIOptions.UNICODE_OPTIONS)
@@ -58,6 +63,22 @@ object Win32ShellIconLoader {
             cbFileInfo: Int,
             uFlags: Int
         ): Pointer?
+
+        fun SHGetFileInfoW(
+            pidl: Pointer,
+            dwFileAttributes: Int,
+            psfi: SHFILEINFOW,
+            cbFileInfo: Int,
+            uFlags: Int
+        ): Pointer?
+
+        fun SHParseDisplayName(
+            pszName: String,
+            pbc: Pointer?,
+            ppidl: PointerByReference,
+            sfgaoIn: Int,
+            psfgaoOut: IntByReference?
+        ): WinNT.HRESULT
 
         fun SHGetImageList(
             iImageList: Int,
@@ -121,17 +142,17 @@ object Win32ShellIconLoader {
         val iconBitmap = try {
             // DisplayIcon strings are often junk or stale, so always fall back to the executable's own file.
             val file = app.iconPath?.let { cleanPath(it) } ?: cleanPath(app.executablePath)
-            if (file != null) {
-                extractShellImageListIcon(file.absolutePath, SHIL_JUMBO)
-                    ?: extractShellImageListIcon(file.absolutePath, SHIL_EXTRALARGE)
-                    ?: extractShellIcon(file.absolutePath)
-                    ?: extractPrivateIcon(file.absolutePath, 128)
-                    ?: run {
-                        val icon = fsv.getSystemIcon(file)
-                        iconToImageBitmap(icon, 128)
-                    }
-            } else {
-                AppIconLoader.generateMonogramIcon(app.name)
+            // Packaged apps have no file path; the shell's AppsFolder namespace
+            // is the only place their icon exists. Real executables keep the
+            // richer image-list path below.
+            val shellPath = app.uwpAppUserModelId
+                ?.takeIf { app.isUwp && it.isNotBlank() }
+                ?.let { "shell:AppsFolder\\$it" }
+            when {
+                file != null -> fileIcon(file)
+                shellPath != null -> shellIcon(shellPath)
+                    ?: AppIconLoader.generateMonogramIcon(app.name)
+                else -> AppIconLoader.generateMonogramIcon(app.name)
             }
         } catch (_: Throwable) {
             AppIconLoader.generateMonogramIcon(app.name)
@@ -140,6 +161,100 @@ object Win32ShellIconLoader {
         val sized = iconBitmap.downscaleForCache()
         cache[app.id] = sized
         sized
+    }
+
+    /** Executable/file icon: try the jumbo image list, then the shell association. */
+    private fun fileIcon(file: File): ImageBitmap =
+        extractShellImageListIcon(file.absolutePath, SHIL_JUMBO)
+            ?: extractShellImageListIcon(file.absolutePath, SHIL_EXTRALARGE)
+            ?: extractShellIcon(file.absolutePath)
+            ?: extractPrivateIcon(file.absolutePath, 128)
+            ?: runCatching { iconToImageBitmap(fsv.getSystemIcon(file), 128) }.getOrNull()
+            ?: AppIconLoader.generateMonogramIcon(file.name)
+
+    /**
+     * Packaged/Store icon via the `shell:AppsFolder\{AppID}` namespace path.
+     * `SHGetFileInfoW` only understands real filesystem paths, so the shell
+     * item is parsed to a PIDL first and queried with `SHGFI_PIDL`.
+     */
+    private fun shellIcon(shellPath: String): ImageBitmap? = PidlIconExtractor.extract(shellPath)
+
+    private object PidlIconExtractor {
+        fun extract(shellPath: String): ImageBitmap? {
+            // The shell namespace needs COM on this thread before it will parse
+            // a `shell:` path; the icon loads run on shared IO threads.
+            val initResult = Ole32.INSTANCE.CoInitializeEx(null, COINIT_APARTMENTTHREADED)
+            val ownsCom = initResult.toInt() >= 0
+            return try {
+                extractParsed(shellPath)
+            } finally {
+                if (ownsCom) Ole32.INSTANCE.CoUninitialize()
+            }
+        }
+
+        private fun extractParsed(shellPath: String): ImageBitmap? {
+            val ppidl = PointerByReference()
+            val hr = Shell32Extra.INSTANCE.SHParseDisplayName(shellPath, null, ppidl, 0, null)
+            val pidl = ppidl.value?.takeIf { hr.toInt() >= 0 }
+            return if (pidl == null) {
+                null
+            } else {
+                try {
+                    imageListIcon(pidl, SHIL_JUMBO)
+                        ?: imageListIcon(pidl, SHIL_EXTRALARGE)
+                        ?: shellIcon(pidl)
+                } finally {
+                    Ole32.INSTANCE.CoTaskMemFree(pidl)
+                }
+            }
+        }
+
+        private fun imageListIcon(pidl: Pointer, imageListType: Int): ImageBitmap? = try {
+            val sfi = SHFILEINFOW()
+            val ret = Shell32Extra.INSTANCE.SHGetFileInfoW(
+                pidl,
+                0,
+                sfi,
+                sfi.size(),
+                SHGFI_PIDL or SHGFI_SYSICONINDEX
+            )
+            val ppv = PointerByReference()
+            val hr = Shell32Extra.INSTANCE.SHGetImageList(imageListType, IID_IImageList, ppv)
+            val imageList = ppv.value
+            val hIcon = if (ret != null && hr.toInt() >= 0 && imageList != null) {
+                ComCtl32Extra.INSTANCE.ImageList_GetIcon(imageList, sfi.iIcon, ILD_TRANSPARENT)
+            } else {
+                null
+            }
+            if (hIcon == null) {
+                null
+            } else {
+                try {
+                    hIconToBufferedImage(hIcon)?.toComposeImageBitmap()
+                } finally {
+                    User32Extra.INSTANCE.DestroyIcon(hIcon)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+
+        private fun shellIcon(pidl: Pointer): ImageBitmap? = try {
+            val sfi = SHFILEINFOW()
+            val ret = Shell32Extra.INSTANCE.SHGetFileInfoW(pidl, 0, sfi, sfi.size(), SHGFI_PIDL or SHGFI_ICON)
+            val hIcon = sfi.hIcon?.takeIf { ret != null }
+            if (hIcon == null) {
+                null
+            } else {
+                try {
+                    hIconToBufferedImage(hIcon)?.toComposeImageBitmap()
+                } finally {
+                    User32Extra.INSTANCE.DestroyIcon(hIcon)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun cleanPath(raw: String): File? {

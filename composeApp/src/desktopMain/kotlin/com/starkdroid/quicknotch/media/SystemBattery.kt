@@ -23,7 +23,9 @@ import java.util.concurrent.TimeUnit
 private data class SystemBatteryProbe(
     @SerialName("present") val present: Boolean = false,
     @SerialName("level") val level: Int? = null,
-    @SerialName("charging") val charging: Boolean = false
+    @SerialName("charging") val charging: Boolean = false,
+    /** On wall power, including a full/idle battery (BatteryStatus 2/3). */
+    @SerialName("ac") val onAc: Boolean = false
 )
 
 private val systemBatteryJson: Json = Json {
@@ -37,7 +39,9 @@ private val systemBatteryJson: Json = Json {
  */
 data class SystemBattery(
     val levelPercent: Int,
-    val charging: Boolean
+    val charging: Boolean,
+    /** On wall power, including a full or idle battery. */
+    val onAc: Boolean = charging
 ) {
     companion object {
 
@@ -113,7 +117,7 @@ data class SystemBattery(
                 return
             }
             val level = snap.level ?: return
-            _state.value = SystemBattery(level.coerceIn(0, 100), snap.charging)
+            _state.value = SystemBattery(level.coerceIn(0, 100), snap.charging, snap.onAc)
         }
 
         //
@@ -137,7 +141,7 @@ data class SystemBattery(
             if (level !in 0..100) return null
             // "charged" (full, on AC) is not charging; "charging"/"finishing charge" is.
             val charging = onAc && (batteryLine.contains("charging") || batteryLine.contains("finishing charge"))
-            return SystemBattery(level, charging)
+            return SystemBattery(level, charging, onAc)
         }
 
         private fun runProcess(command: List<String>, timeoutMs: Long): String? {

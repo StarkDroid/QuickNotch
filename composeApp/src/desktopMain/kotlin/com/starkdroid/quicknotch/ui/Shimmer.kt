@@ -32,15 +32,16 @@ fun Modifier.shimmer(
     highlightColor: Color = ShimmerHighlight
 ): Modifier {
     // Drive the band by a real-time, rate-capped tick (the other pill
-    // animations share PillAnimationFps), not an InfiniteTransition: a
+    // animations share the AnimationBudget), not an InfiniteTransition: a
     // frame-clock subscription forces this icon to read display rate even
     // when nothing else is animating.
     var progress by remember { mutableFloatStateOf(-1f) }
+    val step = rememberAnimationStep()
     LaunchedEffect(Unit) {
         val periodNanos = 1_100_000_000L
         var start = System.nanoTime()
         while (true) {
-            delay(PillAnimationStepMillis)
+            delay(step.value)
             val t = ((System.nanoTime() - start) % periodNanos).toDouble() / periodNanos
             progress = (-1f + t * 3f).toFloat()
             if (start + periodNanos < System.nanoTime() - 1_000_000_000L) {

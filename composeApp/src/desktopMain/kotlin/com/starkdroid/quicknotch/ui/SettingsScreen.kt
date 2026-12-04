@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ToggleOn
@@ -50,6 +51,7 @@ import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppUpdates
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.InstalledAppsScanner
+import com.starkdroid.quicknotch.datasource.ProjectLinks
 import com.starkdroid.quicknotch.datasource.UpdateState
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_version
@@ -61,6 +63,7 @@ import com.starkdroid.quicknotch.generated.resources.settings_appearance_desc
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
 import com.starkdroid.quicknotch.generated.resources.settings_widgets_desc
+import com.starkdroid.quicknotch.generated.resources.support_kofi
 import com.starkdroid.quicknotch.generated.resources.style_default
 import com.starkdroid.quicknotch.generated.resources.style_drag_handle
 import com.starkdroid.quicknotch.generated.resources.style_floating_pill
@@ -251,6 +254,13 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 ChangelogNavItem(onClick = { showChangelogDialog = true })
+                Spacer(modifier = Modifier.height(6.dp))
+                SidebarNavItem(
+                    icon = Icons.Default.Coffee,
+                    label = stringResource(Res.string.support_kofi),
+                    selected = false,
+                    onClick = { ProjectLinks.open(ProjectLinks.KOFI) }
+                )
             }
 
             // Hairline sidebar divider — solid, no gradient.

@@ -8,11 +8,18 @@ has one fewer cell.
 ## Adding the binary
 
 `PresentMon.exe` is a third-party release artifact and is **not** committed
-here. Download a release (2.x preferred), then drop the single self-contained
-executable into this folder:
+here (it is gitignored). Download a release (2.x preferred), then drop the
+single self-contained executable into this folder:
 
 ```
 composeApp/native/windows/PresentMon.exe
+```
+
+A tested drop is PresentMon 2.6.0 x64:
+
+```
+https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe
+SHA-256 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF
 ```
 
 `syncWindowsBridge` copies everything in `native/windows/` into the app's
@@ -30,9 +37,10 @@ PresentMon.exe --process_id <pid> --output_stdout --stop_existing_session \
                --timed 2 --terminate_after_timed
 ```
 
-`FpsProbe` averages the `msBetweenPresents` column (`1000 / mean`) and retries
-once with the 1.x single-dash spelling (`-process_id`) if a build rejects the
-2.x double-dash options.
+`FpsProbe` averages the `MsBetweenPresents` column (`1000 / mean`). This build
+targets PresentMon 2.x (the tested drop is 2.6.0); it does not retry the 1.x
+single-dash spelling, because a valid CSV with no frames means the game is not
+presenting and a fallback run could capture every process instead.
 
 ## Unverified
 

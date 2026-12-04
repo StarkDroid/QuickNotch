@@ -1,7 +1,7 @@
 <resources>
     <!-- App / header -->
     <string name="app_name">QuickNotch</string>
-    <string name="settings_tagline">Notch &amp; Floating Dock Customizer</string>
+    <string name="settings_tagline">Your everything in one place</string>
     <string name="changelog">Changelog</string>
     <string name="close">Close</string>
     <string name="clear">Clear</string>
@@ -186,6 +186,8 @@ Add apps from the list on the right.</string>
     <string name="add_applications">Add Applications</string>
     <string name="search_hint">Search installed apps...</string>
     <string name="browse">Browse</string>
+    <string name="app_packaged_subtitle">Windows app</string>
+    <string name="app_system_subtitle">System settings</string>
     <string name="no_matches">No matching applications found</string>
     <string name="pick_mac_title">Choose a macOS Application</string>
     <string name="pick_mac_filter">Applications (.app)</string>
