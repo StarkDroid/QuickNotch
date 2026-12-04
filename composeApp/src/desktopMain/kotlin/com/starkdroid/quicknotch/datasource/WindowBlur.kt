@@ -246,7 +246,7 @@ internal class WindowsBackdropBlur private constructor(
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
     /** Native backdrop surface; [frame] stays empty while it is active. */
-    private val helper = WindowsBlurHelper(overlayHwnd)
+    private val helper = WindowsBlurHelper(overlayHwnd) { _frame.value = null }
 
     @Volatile
     private var shapeRadiusPx: Float = 0f

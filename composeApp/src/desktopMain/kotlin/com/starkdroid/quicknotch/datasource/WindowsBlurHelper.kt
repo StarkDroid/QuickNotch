@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * painting the content and the acrylic scrim above it.
  */
 internal class WindowsBlurHelper(
-    private val overlay: WinDef.HWND
+    private val overlay: WinDef.HWND,
+    /** Called the first time the native surface becomes visible. */
+    private val onActivated: () -> Unit = {}
 ) {
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
@@ -132,6 +134,7 @@ internal class WindowsBlurHelper(
             )
             _active.value = ok
             if (ok && !wasActive) {
+                onActivated()
                 AppLog.line("backdrop: blur helper active")
             } else if (!ok) {
                 failed = true
