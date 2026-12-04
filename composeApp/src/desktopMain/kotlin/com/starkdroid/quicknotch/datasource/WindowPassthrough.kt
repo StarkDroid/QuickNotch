@@ -1,11 +1,8 @@
 package com.starkdroid.quicknotch.datasource
 
-import com.sun.jna.CallbackReference
 import com.sun.jna.Pointer
-import com.sun.jna.platform.win32.GDI32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
-import com.sun.jna.win32.StdCallLibrary
 import java.awt.MouseInfo
 import java.awt.Point
 import java.awt.Rectangle
@@ -21,9 +18,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Clips input to the drawn island: Windows answers WM_NCHITTEST,
- * macOS cursor-gates `setIgnoresMouseEvents`. The overlay is one fixed
- * rectangle, so without this the transparent margin swallows clicks.
+ * Clips input to the drawn island: both platforms cursor-gate the whole window
+ * (`WS_EX_TRANSPARENT` on Windows, `setIgnoresMouseEvents` on macOS). The
+ * overlay is one fixed rectangle, so without this the transparent margin
+ * swallows clicks meant for the app underneath.
  */
 internal class WindowPassthrough private constructor(
     private val impl: WindowPassthroughPlatform
@@ -38,8 +36,8 @@ internal class WindowPassthrough private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
-        // Windows clips the window itself, so a rect update is enough; only the
-        // cursor-gated macOS strategy needs to keep watching the pointer.
+        // A click-through window sees no mouse messages, so both platforms watch
+        // the pointer and gate the window as it enters and leaves the island.
         if (impl.pollsCursor) {
             scope.launch {
                 while (isActive) {
@@ -84,7 +82,7 @@ internal class WindowPassthrough private constructor(
         fun install(window: Window): WindowPassthrough? {
             return try {
                 when {
-                    HostPlatform.isWindows -> WindowPassthrough(Win32HitTest(window))
+                    HostPlatform.isWindows -> WindowPassthrough(Win32ClickThrough(window))
                     HostPlatform.isMac -> WindowPassthrough(MacClickThrough(window))
                     else -> null
                 }
@@ -170,39 +168,33 @@ internal fun resolveMacWindowPtr(window: Window): Long? {
     return null
 }
 
-// Windows: a WM_NCHITTEST hook clips input without shaping the window.
+// Windows: hold the whole window click-through unless the cursor is on the island.
 
 /**
- * The overlay window stays rectangular; the hook answers WM_NCHITTEST with
- * HTTRANSPARENT outside the drawn island. That is cheaper than a fresh
- * `SetWindowRgn` on every spring frame and leaves painting alone.
+ * The overlay is one rectangular window, so only the island should take input.
+ * `WS_EX_TRANSPARENT` on a layered window makes every click pass to whatever
+ * sits underneath. `WM_NCHITTEST`/`HTTRANSPARENT` cannot do this: Windows only
+ * forwards that result to windows in the owning thread, so clicks over the
+ * margin never reached another app.
  *
- * `SetWindowRgn` is kept as the fallback when the window-proc hook cannot be
- * installed, so a locked-down host still gets click-through.
+ * A transparent window sees no mouse messages, so a small cursor poll flips
+ * the style as the pointer enters and leaves the island. The style is written
+ * only on a crossing; a resting cursor costs nothing.
  */
-private class Win32HitTest(private val window: Window) : WindowPassthroughPlatform {
+private class Win32ClickThrough(private val window: Window) : WindowPassthroughPlatform {
+
+    override val pollsCursor = true
+
     private val hwnd = resolvePeerLong(windowPeer(window), "getHWnd").also {
         if (it == null || it == 0L) {
             System.err.println("QuickNotch: Windows overlay passthrough off (HWND resolve failed)")
         }
     }
 
-    @Volatile
-    private var lastRect: Rectangle? = null
+    /** Last value pushed to the window; false means the island takes input. */
+    private var clickThrough = false
 
-    @Volatile
-    private var originalProc: Pointer? = null
-
-    private val windowProc = object : Win32WindowProc {
-        override fun callback(
-            hWnd: WinDef.HWND,
-            msg: Int,
-            wParam: WinDef.WPARAM,
-            lParam: WinDef.LPARAM
-        ): WinDef.LRESULT = onMessage(hWnd, msg, wParam, lParam)
-    }
-
-    private val hitTestInstalled: Boolean = hwnd?.takeIf { it != 0L }?.let(::install) ?: false
+    private var reported = false
 
     init {
         val h = hwnd
@@ -211,14 +203,12 @@ private class Win32HitTest(private val window: Window) : WindowPassthroughPlatfo
                 // WS_EX_TOOLWINDOW hides it from the taskbar and Alt+Tab;
                 // WS_EX_NOACTIVATE keeps a click on the island from yanking
                 // focus off whatever the user was typing into.
-                val gwlExStyle = -20
-                val wsExToolWindow = 0x00000080
-                val wsExNoActivate = 0x08000000
-                val style = User32.INSTANCE.GetWindowLong(WinDef.HWND(Pointer(h)), gwlExStyle)
+                val handle = WinDef.HWND(Pointer(h))
+                val style = User32.INSTANCE.GetWindowLong(handle, GwlExStyle)
                 User32.INSTANCE.SetWindowLong(
-                    WinDef.HWND(Pointer(h)),
-                    gwlExStyle,
-                    style or wsExToolWindow or wsExNoActivate
+                    handle,
+                    GwlExStyle,
+                    style or WsExToolWindow or WsExNoActivate
                 )
             } catch (_: Throwable) {
                 System.err.println("QuickNotch: Windows overlay taskbar removal failed")
@@ -226,123 +216,87 @@ private class Win32HitTest(private val window: Window) : WindowPassthroughPlatfo
         }
     }
 
-    private fun install(h: Long): Boolean = try {
-        val proc = CallbackReference.getFunctionPointer(windowProc)
-        val previous = User32.INSTANCE.SetWindowLongPtr(
-            WinDef.HWND(Pointer(h)),
-            GwlpWndProc,
-            proc
-        )
-        if (previous == null) {
-            System.err.println("QuickNotch: Windows hit-test hook off (SetWindowLongPtr failed)")
-            false
-        } else {
-            originalProc = previous
-            true
-        }
-    } catch (_: Throwable) {
-        System.err.println("QuickNotch: Windows hit-test hook off")
-        false
+    override fun apply(rect: Rectangle?) {
+        val interactive = rect == null || cursorOver(rect)
+        setClickThrough(!interactive)
     }
 
-    private fun onMessage(
-        hWnd: WinDef.HWND,
-        msg: Int,
-        wParam: WinDef.WPARAM,
-        lParam: WinDef.LPARAM
-    ): WinDef.LRESULT {
-        if (msg == WmNcHitTest) {
-            FrameDiagnostics.onHitTest()
-            val rect = lastRect
-            if (rect != null && !contains(hWnd, lParam, rect)) {
-                FrameDiagnostics.onHitTestTransparent()
-                return WinDef.LRESULT(HtTransparent)
+    /** Physical px end to end: the cursor, the window origin and the island rect. */
+    private fun cursorOver(rect: Rectangle): Boolean {
+        val h = hwnd
+        val point = WinDef.POINT()
+        val origin = WinDef.RECT()
+        // Fail open: a probe that cannot be resolved keeps the island interactive.
+        val readable = h != null && h != 0L &&
+            User32.INSTANCE.GetCursorPos(point) &&
+            User32.INSTANCE.GetWindowRect(WinDef.HWND(Pointer(h)), origin)
+        if (!readable) return true
+        val x = point.x - origin.left
+        val y = point.y - origin.top
+        return x >= rect.x && x < rect.x + rect.width &&
+            y >= rect.y && y < rect.y + rect.height
+    }
+
+    private fun setClickThrough(through: Boolean) {
+        val h = hwnd
+        if (through == clickThrough || h == null || h == 0L) return
+        val handle = WinDef.HWND(Pointer(h))
+        val style = User32.INSTANCE.GetWindowLong(handle, GwlExStyle)
+        val next = if (through) {
+            style or WsExTransparent or WsExLayered
+        } else {
+            (style and WsExTransparent.inv()) or WsExLayered
+        }
+        User32.INSTANCE.SetWindowLong(handle, GwlExStyle, next)
+        val applied = (User32.INSTANCE.GetWindowLong(handle, GwlExStyle) and WsExTransparent) != 0
+        if (applied != through) {
+            if (!reported) {
+                reported = true
+                System.err.println(
+                    "QuickNotch: Windows overlay passthrough off (WS_EX_TRANSPARENT refused)"
+                )
+            }
+        } else {
+            clickThrough = through
+            if (!through) {
+                // The window was receiving no moves while click-through; give
+                // Compose the "enter" the pointer is already past.
+                synthesizeEnter()
             }
         }
-        val previous = originalProc
-        return if (previous != null) {
-            User32.INSTANCE.CallWindowProc(previous, hWnd, msg, wParam, lParam)
-        } else {
-            WinDef.LRESULT(0L)
-        }
     }
 
-    /** The point is in screen pixels; the island rect is in window-client pixels. */
-    private fun contains(hWnd: WinDef.HWND, lParam: WinDef.LPARAM, rect: Rectangle): Boolean {
-        val packed = lParam.toInt()
-        val screenX = (packed and 0xFFFF).toShort().toInt()
-        val screenY = ((packed ushr 16) and 0xFFFF).toShort().toInt()
-        val origin = WinDef.RECT()
-        // Fail open: a hit test that cannot be resolved keeps the island interactive.
-        if (!User32.INSTANCE.GetWindowRect(hWnd, origin)) return true
-        val x = screenX - origin.left
-        val y = screenY - origin.top
-        return x >= rect.x - HitSlop &&
-            x < rect.x + rect.width + HitSlop &&
-            y >= rect.y - HitSlop &&
-            y < rect.y + rect.height + HitSlop
-    }
-
-    override fun apply(rect: Rectangle?) {
-        if (rect == lastRect) return
-        lastRect = rect?.clone() as Rectangle?
-        if (!hitTestInstalled) applyRegion(rect)
-    }
-
-    private fun applyRegion(rect: Rectangle?) {
-        val h = hwnd ?: return
-        // Rect comes in the window's *physical* pixels (Compose px = dp x
-        // density), exactly what the Win32 region wants on a DPI-aware
-        // process. A couple of points of slack on every side keep a click
-        // that grazes the pill's edge on the island instead of dropping
-        // through to whatever sits underneath.
-        val rgn = if (rect == null || rect.width <= 0 || rect.height <= 0) {
-            null
-        } else {
-            GDI32.INSTANCE.CreateRectRgn(
-                rect.x - HitSlop,
-                rect.y - HitSlop,
-                rect.x + rect.width + HitSlop,
-                rect.y + rect.height + HitSlop
+    private fun synthesizeEnter() {
+        try {
+            val cursor = MouseInfo.getPointerInfo()?.location ?: return
+            val origin = window.locationOnScreen
+            val event = MouseEvent(
+                window,
+                MouseEvent.MOUSE_MOVED,
+                System.currentTimeMillis(),
+                0,
+                cursor.x - origin.x - window.insets.left,
+                cursor.y - origin.y - window.insets.top,
+                0,
+                false
             )
+            // AWT events belong on the event thread; the poll does not.
+            SwingUtilities.invokeLater { window.dispatchEvent(event) }
+        } catch (_: Throwable) {
         }
-        FrameDiagnostics.onRegionApplied()
-        User32.INSTANCE.SetWindowRgn(WinDef.HWND(Pointer(h)), rgn, true)
     }
 
     override fun close() {
-        val h = hwnd ?: return
-        val previous = originalProc
-        if (previous != null) {
-            try {
-                User32.INSTANCE.SetWindowLongPtr(WinDef.HWND(Pointer(h)), GwlpWndProc, previous)
-            } catch (_: Throwable) {
-            }
-            originalProc = null
-        } else {
-            try {
-                User32.INSTANCE.SetWindowRgn(WinDef.HWND(Pointer(h)), null, true)
-            } catch (_: Throwable) {
-            }
-        }
+        setClickThrough(false)
     }
 
     private companion object {
-        const val GwlpWndProc = -4
-        const val WmNcHitTest = 0x0084
-        const val HtTransparent = -1L
-        const val HitSlop = 2
+        const val GwlExStyle = -20
+        const val WsExTransparent = 0x00000020
+        const val WsExLayered = 0x00080000
+        const val WsExToolWindow = 0x00000080
+        const val WsExNoActivate = 0x08000000
     }
-}
-
-/** JNA callback for the window-proc chain; [Win32HitTest.windowProc] keeps it alive. */
-private interface Win32WindowProc : StdCallLibrary.StdCallCallback {
-    fun callback(
-        hWnd: WinDef.HWND,
-        msg: Int,
-        wParam: WinDef.WPARAM,
-        lParam: WinDef.LPARAM
-    ): WinDef.LRESULT
 }
 
 // macOS: whole-window mouse transparency, cursor-gated.

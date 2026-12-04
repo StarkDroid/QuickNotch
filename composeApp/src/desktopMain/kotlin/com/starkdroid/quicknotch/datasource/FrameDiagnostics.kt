@@ -9,8 +9,8 @@ import kotlin.math.roundToInt
  *
  * Enable it with `-Dquicknotch.diagnostics=true`, `QUICKNOTCH_DIAGNOSTICS=1`,
  * or a `diagnostics` file in the config dir. Reports land in `quicknotch.log`
- * while the island is visible; the passthrough counters show whether the
- * native region is still being re-applied when the island is idle.
+ * while the island is visible; the passthrough counters show how often the
+ * island geometry moved and the backdrop blur re-applied its region.
  */
 internal object FrameDiagnostics {
     private const val Capacity = 240
@@ -33,12 +33,8 @@ internal object FrameDiagnostics {
 
     private val regionApplies = AtomicLong()
     private val rectChanges = AtomicLong()
-    private val hitTests = AtomicLong()
-    private val transparentHits = AtomicLong()
     private var reportedApplies = 0L
     private var reportedChanges = 0L
-    private var reportedHitTests = 0L
-    private var reportedTransparentHits = 0L
 
     @Synchronized
     fun record(frameNanos: Long) {
@@ -67,14 +63,6 @@ internal object FrameDiagnostics {
         if (enabled) rectChanges.incrementAndGet()
     }
 
-    fun onHitTest() {
-        if (enabled) hitTests.incrementAndGet()
-    }
-
-    fun onHitTestTransparent() {
-        if (enabled) transparentHits.incrementAndGet()
-    }
-
     @Synchronized
     fun logNow(label: String) {
         if (!enabled || samples == 0) return
@@ -84,8 +72,6 @@ internal object FrameDiagnostics {
         ordered.sort()
         val applies = regionApplies.get()
         val changes = rectChanges.get()
-        val hits = hitTests.get()
-        val transparent = transparentHits.get()
         AppLog.line(
             "$label frames: p50=${millis(percentile(ordered, 0.50))}ms " +
                 "p95=${millis(percentile(ordered, 0.95))}ms " +
@@ -93,14 +79,10 @@ internal object FrameDiagnostics {
                 "hitches=$hitches/$samples " +
                 "renderer=${RendererInfo.label.value} " +
                 "passthrough=${changes - reportedChanges} moves/" +
-                "${applies - reportedApplies} blur regions/" +
-                "${hits - reportedHitTests} hit-tests " +
-                "(${transparent - reportedTransparentHits} transparent)"
+                "${applies - reportedApplies} blur regions"
         )
         reportedApplies = applies
         reportedChanges = changes
-        reportedHitTests = hits
-        reportedTransparentHits = transparent
         samples = 0
         cursor = 0
         hitches = 0
@@ -113,18 +95,12 @@ internal object FrameDiagnostics {
         if (!enabled) return
         val applies = regionApplies.get()
         val changes = rectChanges.get()
-        val hits = hitTests.get()
-        val transparent = transparentHits.get()
         AppLog.line(
             "passthrough: ${changes - reportedChanges} moves, " +
-                "${applies - reportedApplies} blur region updates, " +
-                "${hits - reportedHitTests} hit-tests " +
-                "(${transparent - reportedTransparentHits} transparent)"
+                "${applies - reportedApplies} blur region updates"
         )
         reportedApplies = applies
         reportedChanges = changes
-        reportedHitTests = hits
-        reportedTransparentHits = transparent
     }
 
     private fun percentile(sorted: LongArray, fraction: Double): Long =
