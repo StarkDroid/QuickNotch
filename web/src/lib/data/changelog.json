@@ -1,8 +1,45 @@
 {
   "schema": 1,
-  "latest": "2.1.1",
-  "updatedAt": "2026-11-09T05:34:31.933Z",
+  "latest": "2.2.0",
+  "updatedAt": "2026-12-04T19:24:50.004Z",
   "releases": [
+    {
+      "version": "2.2.0",
+      "date": "2026-12-04",
+      "title": "Gaming HUD, a richer Windows installer and a cleaner app list",
+      "pr": 15,
+      "highlights": [
+        "Add a gaming HUD with live FPS from PresentMon and per-metric switches",
+        "Add a richer Windows installer with welcome, license, task and finish pages, including an optional desktop shortcut",
+        "Add spring motion to the notch and dock, and adapt decorative animation to the machine's power and CPU budget"
+      ],
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a gaming HUD with live FPS from PresentMon and per-metric switches"
+        },
+        {
+          "kind": "new",
+          "text": "Add a richer Windows installer with welcome, license, task and finish pages, including an optional desktop shortcut"
+        },
+        {
+          "kind": "new",
+          "text": "Add spring motion to the notch and dock, and adapt decorative animation to the machine's power and CPU budget"
+        },
+        {
+          "kind": "new",
+          "text": "Let the installed-app list include Settings and Store apps such as Xbox while filtering out installers, updaters, redistributables and administrative tools"
+        },
+        {
+          "kind": "improved",
+          "text": "Open Settings on a tray double-click and put the Ko-fi link in the sidebar"
+        },
+        {
+          "kind": "fixed",
+          "text": "Fix the FPS readout by decoding PresentMon's UTF-16 output and capturing to a temp file"
+        }
+      ]
+    },
     {
       "version": "2.1.1",
       "date": "2026-11-09",
