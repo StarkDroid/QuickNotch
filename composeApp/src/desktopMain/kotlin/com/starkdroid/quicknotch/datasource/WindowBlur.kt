@@ -26,12 +26,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Opt-in DWM blur-behind prototype (`-Dquicknotch.dwmBlur=true`). DWM takes a
- * blur region, so the effect follows the rounded silhouette, but it only blurs
- * behind a shaped window and reads as legacy glass. The captured strip is the
- * default and stays the fallback when DWM refuses the region.
+ * DWM blur-behind over a rounded region, used by the dedicated helper window.
+ * DWM only blurs behind a shaped window, so the helper's window region and its
+ * blur region are the same rounded silhouette. The Compose overlay is never
+ * shaped, which keeps its content and progress ring intact.
  */
-private class WindowsDwmBlur(
+internal class WindowsDwmBlur(
     private val hwnd: WinDef.HWND,
     private val padPx: Int
 ) {
@@ -209,9 +209,9 @@ private interface DwmApi : StdCallLibrary {
     fun DwmEnableBlurBehindWindow(hWnd: WinDef.HWND, data: DwmBlurBehind): Int
 }
 /**
- * Backdrop blur: a macOS helper panel; on Windows the captured strip by
- * default, with an opt-in DWM blur-behind prototype. Missing bridge keeps the
- * last frame or painted glass.
+ * Backdrop blur: a macOS helper panel; on Windows a native DWM blur helper,
+ * with the captured strip as the fallback. Missing bridge keeps the last frame
+ * or painted glass.
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
@@ -245,12 +245,8 @@ internal class WindowsBackdropBlur private constructor(
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
-    /** Compositor blur-behind; [frame] stays empty while this is true. */
-    private val dwm = WindowsDwmBlur(
-        overlayHwnd,
-        (3 * scale).roundToInt().coerceAtLeast(1)
-    )
-    val nativeActive: StateFlow<Boolean> = dwm.active
+    /** Native backdrop surface; [frame] stays empty while it is active. */
+    private val helper = WindowsBlurHelper(overlayHwnd)
 
     @Volatile
     private var shapeRadiusPx: Float = 0f
@@ -262,33 +258,30 @@ internal class WindowsBackdropBlur private constructor(
         captureLoop()
     }
 
-    private val nativeBlurRequested = System.getProperty("quicknotch.dwmBlur")
-        ?.equals("true", ignoreCase = true) == true
-
     fun setBlur(enabled: Boolean, intensity: Int) {
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
         if (!enabled) {
-            dwm.disable()
+            helper.disable()
             _frame.value = null
-        } else if (nativeBlurRequested &&
-            dwm.enable(lastRect, shapeRadiusPx, shapeRoundTop)
-        ) {
-            _frame.value = null
+        } else {
+            helper.setEnabled(true)
+            helper.update(lastRect, shapeRadiusPx, shapeRoundTop)
+            if (helper.active.value) _frame.value = null
         }
     }
 
-    /** Keeps the compositor region on the same rounded silhouette as the island. */
+    /** Keeps the native surface on the same rounded silhouette as the island. */
     fun updateIsland(rect: Rectangle?, radiusPx: Float, roundTop: Boolean) {
         lastRect = rect?.clone() as Rectangle?
         shapeRadiusPx = radiusPx
         shapeRoundTop = roundTop
-        dwm.updateIsland(lastRect, radiusPx, roundTop)
+        if (enabled) helper.update(lastRect, radiusPx, roundTop)
     }
 
     fun close() {
         closed = true
-        dwm.close()
+        helper.close()
     }
 
     /**
@@ -299,7 +292,7 @@ internal class WindowsBackdropBlur private constructor(
         val thread = Thread({
             while (!closed) {
                 val rect = lastRect.drawableOrNull()
-                if (!enabled || dwm.active.value || rect == null) {
+                if (!enabled || helper.active.value || rect == null) {
                     runCatching { Thread.sleep(IdlePollMs) }
                     continue
                 }
