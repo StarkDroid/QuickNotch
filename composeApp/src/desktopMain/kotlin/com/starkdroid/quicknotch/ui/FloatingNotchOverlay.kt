@@ -710,8 +710,9 @@ internal fun FloatingNotchOverlay(
 }
 
 /**
- * Windows backdrop frost: the captured strip behind the island, already inpainted and blurred,
- * drawn 1:1 under the scrim. The frame is read in this leaf only, so a capture tick redraws the
+ * Windows backdrop: the captured strip when the native helper is unavailable, drawn 1:1 under
+ * the scrim. With the native helper active the frame is null and this leaf paints only the scrim
+ * over the helper window. The frame is read in this leaf only, so a capture tick redraws the
  * island and never recomposes the overlay.
  */
 @Composable
