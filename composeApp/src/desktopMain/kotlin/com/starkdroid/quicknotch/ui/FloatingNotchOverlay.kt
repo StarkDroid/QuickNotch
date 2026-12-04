@@ -339,12 +339,14 @@ internal fun FloatingNotchOverlay(
     // NotchSurface entry, so the three materials keep their meaning everywhere else.
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val blurNative = windowsBlur != null || macBlur.available
+    val nativeBlurActive = windowsBlur?.nativeActive?.collectAsState()?.value == true
     // Both carriers are switched off, not hidden, or the panel/frost would paint back the body.
     val blurActive = !gameTransparent && config.surface == NotchSurface.TRANSLUCENT && blurNative
     val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
+    val blurRadiusPx = with(density) { notchCornerRadius(islandExpanded, config.style).toPx() }
     // Windows paints its frost inside the window, so the painted body must get out of the way;
     // macOS keeps the painted scrim over the native panel.
-    val frostActive = blurActive && windowsBlur != null
+    val frostActive = blurActive && windowsBlur != null && !nativeBlurActive
     val surface = remember(config.surface, accent, blurActive, blurIntensity, gameTransparent) {
         IslandSurface.styleFor(config.surface, accent, blurActive, blurIntensity, gameTransparent)
     }
@@ -374,7 +376,7 @@ internal fun FloatingNotchOverlay(
     fun publishTouchTarget(coords: LayoutCoordinates?) {
         if (coords == null || !coords.isAttached) {
             onTouchTargetChange(null)
-            windowsBlur?.updateIsland(null)
+            windowsBlur?.updateIsland(null, blurRadiusPx, config.style.capsule)
             return
         }
         val windowOffset = coords.localToWindow(Offset.Zero)
@@ -386,7 +388,7 @@ internal fun FloatingNotchOverlay(
             sizePx.height
         )
         onTouchTargetChange(rect)
-        windowsBlur?.updateIsland(rect)
+        windowsBlur?.updateIsland(rect, blurRadiusPx, config.style.capsule)
     }
 
     // The progress outline straddles the island edge, so its outer half needs a margin that exists

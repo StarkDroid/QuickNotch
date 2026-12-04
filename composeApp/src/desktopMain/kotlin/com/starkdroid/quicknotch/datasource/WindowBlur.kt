@@ -5,11 +5,14 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.sun.jna.Memory
+import com.sun.jna.Native
 import com.sun.jna.Pointer
+import com.sun.jna.Structure
 import com.sun.jna.platform.win32.GDI32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinGDI
+import com.sun.jna.win32.StdCallLibrary
 import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.Window
@@ -23,9 +26,180 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Backdrop blur: a macOS helper panel; on Windows a clamped screen capture,
- * the island hole inpainted, blurred on the CPU. Missing bridge keeps the
- * last frame or painted glass.
+ * Compositor blur-behind for the island. DWM takes a blur region, so the
+ * effect follows the rounded silhouette (and the progress ring's reach)
+ * without clipping the window itself. Falls back to the capture path when
+ * DWM refuses the region.
+ */
+private class WindowsDwmBlur(
+    private val hwnd: WinDef.HWND,
+    private val padPx: Int
+) {
+    private val _active = MutableStateFlow(false)
+    val active: StateFlow<Boolean> = _active.asStateFlow()
+
+    @Volatile
+    private var lastRect: Rectangle? = null
+
+    @Volatile
+    private var radiusPx: Int = 0
+
+    @Volatile
+    private var roundTop: Boolean = true
+
+    private var wanted = false
+    private var appliedRect: Rectangle? = null
+    private var appliedRadius: Int = -1
+    private var appliedRoundTop = false
+    private var currentRegion: WinDef.HRGN? = null
+
+    fun enable(rect: Rectangle?, radius: Float, roundTop: Boolean): Boolean {
+        wanted = true
+        updateShape(rect, radius, roundTop)
+        return applyIfReady()
+    }
+
+    fun disable() {
+        wanted = false
+        _active.value = false
+        appliedRect = null
+        appliedRadius = -1
+        setBlurRegion(null)
+    }
+
+    fun updateIsland(rect: Rectangle?, radius: Float, roundTop: Boolean) {
+        updateShape(rect, radius, roundTop)
+        if (wanted) applyIfReady()
+    }
+
+    fun close() {
+        disable()
+    }
+
+    private fun updateShape(rect: Rectangle?, radius: Float, roundTop: Boolean) {
+        lastRect = rect?.clone() as Rectangle?
+        radiusPx = radius.roundToInt().coerceAtLeast(0)
+        this.roundTop = roundTop
+    }
+
+    private fun applyIfReady(): Boolean {
+        val rect = lastRect ?: return false
+        val regionRect = Rectangle(
+            rect.x - padPx,
+            rect.y - padPx,
+            rect.width + padPx * 2,
+            rect.height + padPx * 2
+        )
+        val radius = radiusPx.coerceIn(0, minOf(regionRect.width, regionRect.height) / 2)
+        val sameRect = _active.value && regionRect == appliedRect
+        val sameShape = radius == appliedRadius && roundTop == appliedRoundTop
+        return if (sameRect && sameShape) true else applyRegion(regionRect, radius)
+    }
+
+    private fun applyRegion(regionRect: Rectangle, radius: Int): Boolean {
+        val region = createRegion(regionRect, radius) ?: return false
+        val applied = setBlurRegion(region)
+        if (applied) {
+            val wasActive = _active.value
+            appliedRect = regionRect
+            appliedRadius = radius
+            appliedRoundTop = roundTop
+            _active.value = true
+            if (!wasActive) AppLog.line("backdrop: DWM blur active")
+        } else {
+            GDI32.INSTANCE.DeleteObject(region)
+            _active.value = false
+            wanted = false
+        }
+        return applied
+    }
+
+    private fun createRegion(rect: Rectangle, radius: Int): WinDef.HRGN? = try {
+        if (radius <= 0) {
+            GDI32.INSTANCE.CreateRectRgn(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
+        } else {
+            val rounded = GDI32.INSTANCE.CreateRoundRectRgn(
+                rect.x,
+                rect.y,
+                rect.x + rect.width,
+                rect.y + rect.height,
+                radius * 2,
+                radius * 2
+            )
+            if (roundTop) {
+                rounded
+            } else {
+                // Flush style: square the two corners that touch the screen edge.
+                val top = GDI32.INSTANCE.CreateRectRgn(
+                    rect.x,
+                    rect.y,
+                    rect.x + rect.width,
+                    rect.y + radius
+                )
+                val combined = GDI32.INSTANCE.CreateRectRgn(0, 0, 0, 0)
+                GDI32.INSTANCE.CombineRgn(combined, rounded, top, WinGDI.RGN_OR)
+                GDI32.INSTANCE.DeleteObject(rounded)
+                GDI32.INSTANCE.DeleteObject(top)
+                combined
+            }
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun setBlurRegion(region: WinDef.HRGN?): Boolean = try {
+        val data = DwmBlurBehind().apply {
+            dwFlags = if (region == null) DwmBbEnable else DwmBbEnable or DwmBbBlurRegion
+            fEnable = if (region == null) 0 else 1
+            hRgnBlur = region
+            fTransitionOnMaximized = 0
+            write()
+        }
+        val result = DwmApi.INSTANCE.DwmEnableBlurBehindWindow(hwnd, data)
+        if (result != 0) {
+            AppLog.line("backdrop: DWM blur refused (hr=$result)")
+            false
+        } else {
+            replaceRegion(region)
+            FrameDiagnostics.onRegionApplied()
+            true
+        }
+    } catch (_: Throwable) {
+        AppLog.line("backdrop: DWM blur call failed")
+        false
+    }
+
+    private fun replaceRegion(region: WinDef.HRGN?) {
+        currentRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
+        currentRegion = region
+    }
+
+    private companion object {
+        const val DwmBbEnable = 0x1
+        const val DwmBbBlurRegion = 0x2
+    }
+}
+
+@Structure.FieldOrder("dwFlags", "fEnable", "hRgnBlur", "fTransitionOnMaximized")
+internal class DwmBlurBehind : Structure() {
+    @JvmField var dwFlags: Int = 0
+    @JvmField var fEnable: Int = 0
+    @JvmField var hRgnBlur: WinDef.HRGN? = null
+    @JvmField var fTransitionOnMaximized: Int = 0
+}
+
+@Suppress("FunctionNaming")
+private interface DwmApi : StdCallLibrary {
+    companion object {
+        val INSTANCE: DwmApi = Native.load("dwmapi", DwmApi::class.java)
+    }
+
+    fun DwmEnableBlurBehindWindow(hWnd: WinDef.HWND, data: DwmBlurBehind): Int
+}
+/**
+ * Backdrop blur: a macOS helper panel; on Windows DWM blur-behind over a
+ * rounded region, with the captured strip as the fallback. Missing bridge
+ * keeps the last frame or painted glass.
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
@@ -59,6 +233,19 @@ internal class WindowsBackdropBlur private constructor(
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
+    /** Compositor blur-behind; [frame] stays empty while this is true. */
+    private val dwm = WindowsDwmBlur(
+        overlayHwnd,
+        (3 * scale).roundToInt().coerceAtLeast(1)
+    )
+    val nativeActive: StateFlow<Boolean> = dwm.active
+
+    @Volatile
+    private var shapeRadiusPx: Float = 0f
+
+    @Volatile
+    private var shapeRoundTop: Boolean = true
+
     init {
         captureLoop()
     }
@@ -66,19 +253,25 @@ internal class WindowsBackdropBlur private constructor(
     fun setBlur(enabled: Boolean, intensity: Int) {
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        if (!enabled) _frame.value = null
+        if (!enabled) {
+            dwm.disable()
+            _frame.value = null
+        } else if (dwm.enable(lastRect, shapeRadiusPx, shapeRoundTop)) {
+            _frame.value = null
+        }
     }
 
-    /**
-     * Tracks the island rect in window-client pixels so the capture follows
-     * every layout pass.
-     */
-    fun updateIsland(rect: Rectangle?) {
+    /** Keeps the compositor region on the same rounded silhouette as the island. */
+    fun updateIsland(rect: Rectangle?, radiusPx: Float, roundTop: Boolean) {
         lastRect = rect?.clone() as Rectangle?
+        shapeRadiusPx = radiusPx
+        shapeRoundTop = roundTop
+        dwm.updateIsland(lastRect, radiusPx, roundTop)
     }
 
     fun close() {
         closed = true
+        dwm.close()
     }
 
     /**
@@ -89,7 +282,7 @@ internal class WindowsBackdropBlur private constructor(
         val thread = Thread({
             while (!closed) {
                 val rect = lastRect.drawableOrNull()
-                if (!enabled || rect == null) {
+                if (!enabled || dwm.active.value || rect == null) {
                     runCatching { Thread.sleep(IdlePollMs) }
                     continue
                 }
