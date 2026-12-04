@@ -12,12 +12,15 @@ config dir), on the 165 Hz development display:
 
 - Renderer: `DIRECT3D`.
 - Idle overlay: `passthrough: 0 moves, 0 blur region updates` per 15 s window.
-  The old 30 ms cursor poll was removed on Windows.
+  The Windows click-through poll runs at 30 ms but writes the window style only
+  when the pointer crosses the island edge.
 - Expand + collapse: p50 `6.1 ms`, p95 `6.4 ms`, max `6.7 ms` in steady state.
-- The same gesture drives ~36-38 window + DWM blur region updates, one per
-  layout frame of the spring. The CPU screen-capture path is idle whenever DWM
-  accepts the region.
-- Idle process cost with blur active: ~0.5% of one core on this machine.
+- The default blur is the captured strip: ~30 fps while enabled, idle otherwise.
+- A DWM blur-behind prototype is available behind `-Dquicknotch.dwmBlur=true`.
+  It needs the window itself shaped and still looks like legacy glass, not
+  Terminal's acrylic.
+- Idle process cost with the captured strip idle: ~0.5% of one core on this
+  machine.
 
 Startup adds a one-off p95 of ~25-28 ms and a ~450 ms first frame; that is
 composition/JIT, not the steady-state animation path.
@@ -26,29 +29,28 @@ composition/JIT, not the steady-state animation path.
 
 - Opt-in frame diagnostics (p50/p95/max, hitch count, actual renderer).
 - Passthrough counters so idle region work is visible.
-- Windows `WM_NCHITTEST` hit-testing: the window stays rectangular and the
-  transparent margins report `HTTRANSPARENT`, so the hit-test path no longer
-  calls `SetWindowRgn` on every spring frame. The old region path remains as a
-  fallback if the window-proc hook cannot be installed.
-- Windows backdrop blur now uses `DwmEnableBlurBehindWindow` with a rounded
-  blur region, padded by 3 dp for the progress ring. DWM only visibly blurs
-  behind a shaped window, so the same region is applied to the window itself;
-  the `WM_NCHITTEST` hook covers blur-off mode where no window region is used.
-  The BitBlt + inpaint + Gaussian capture remains the fallback when DWM refuses
-  the region.
+- Windows click-through is a cursor gate over `WS_EX_TRANSPARENT` on the
+  layered window: clicks pass to any app underneath while the pointer is off
+  the island. The earlier `WM_NCHITTEST`/`HTTRANSPARENT` route was removed —
+  Windows only forwards that result to windows in the owning thread, so the
+  overlay's margin swallowed clicks meant for other processes.
+- Windows backdrop blur stays on the captured strip. The DWM blur-behind
+  experiment is gated behind `-Dquicknotch.dwmBlur=true`; it shapes the window
+  to make DWM blur visible, which is why it is not the default.
 - The Settings footer shows the renderer Skiko actually selected instead of a
   hard-coded label.
 
-## Phase 1 — coalesce the blur region and verify older Windows
+## Phase 1 — a compositor backdrop, not DWM blur
 
-- The DWM window + blur region still updates per animation frame. Measure a
-  coalesced update (for example, 30-60 Hz) against the current one; keep the
-  current path if the hit is invisible.
-- Verify `DwmEnableBlurBehindWindow` on the oldest supported Windows builds and
-  keep the capture fallback green where the region is ignored.
-- If DWM blur proves too legacy, move the same rounded region to a
-  DirectComposition backdrop effect. Avoid `SetWindowCompositionAttribute`
-  acrylic: it decorates the whole rectangular window and ignores the region.
+- DWM blur-behind is legacy: it only blurs behind a shaped window and does not
+  match Windows Terminal's acrylic. `SetWindowCompositionAttribute` acrylic is
+  worse for this app because it decorates the whole rectangular window and
+  ignores the region.
+- The real target is a compositor backdrop (DirectComposition or
+  Windows.UI.Composition) that can clip an acrylic/backdrop effect to the
+  rounded island while keeping the window unshaped and click-through clean.
+- Keep the captured strip as the fallback until that backdrop is proven.
+- Verify the hit-test bridge on the oldest supported Windows builds.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.
 
@@ -69,8 +71,8 @@ composition/JIT, not the steady-state animation path.
   the painted surface, never a crash.
 - No new required runtime dependency; JNA and the existing bridges are enough
   for phase 1.
-- The idle overlay must not subscribe to the frame clock and must not poll the
-  cursor on Windows, where `WM_NCHITTEST` answers hit-testing.
+- The idle overlay must not subscribe to the frame clock. The click-through
+  poll may read the cursor, but it must write window state only on a crossing.
 - Diagnostics stay opt-in and go through `quicknotch.log`.
 
 ## Measuring a change
