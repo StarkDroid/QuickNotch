@@ -26,10 +26,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Compositor blur-behind for the island. DWM takes a blur region, so the
- * effect follows the rounded silhouette (and the progress ring's reach)
- * without clipping the window itself. Falls back to the capture path when
- * DWM refuses the region.
+ * Opt-in DWM blur-behind prototype (`-Dquicknotch.dwmBlur=true`). DWM takes a
+ * blur region, so the effect follows the rounded silhouette, but it only blurs
+ * behind a shaped window and reads as legacy glass. The captured strip is the
+ * default and stays the fallback when DWM refuses the region.
  */
 private class WindowsDwmBlur(
     private val hwnd: WinDef.HWND,
@@ -209,9 +209,9 @@ private interface DwmApi : StdCallLibrary {
     fun DwmEnableBlurBehindWindow(hWnd: WinDef.HWND, data: DwmBlurBehind): Int
 }
 /**
- * Backdrop blur: a macOS helper panel; on Windows DWM blur-behind over a
- * rounded region, with the captured strip as the fallback. Missing bridge
- * keeps the last frame or painted glass.
+ * Backdrop blur: a macOS helper panel; on Windows the captured strip by
+ * default, with an opt-in DWM blur-behind prototype. Missing bridge keeps the
+ * last frame or painted glass.
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
@@ -262,13 +262,18 @@ internal class WindowsBackdropBlur private constructor(
         captureLoop()
     }
 
+    private val nativeBlurRequested = System.getProperty("quicknotch.dwmBlur")
+        ?.equals("true", ignoreCase = true) == true
+
     fun setBlur(enabled: Boolean, intensity: Int) {
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
         if (!enabled) {
             dwm.disable()
             _frame.value = null
-        } else if (dwm.enable(lastRect, shapeRadiusPx, shapeRoundTop)) {
+        } else if (nativeBlurRequested &&
+            dwm.enable(lastRect, shapeRadiusPx, shapeRoundTop)
+        ) {
             _frame.value = null
         }
     }
