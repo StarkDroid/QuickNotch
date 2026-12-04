@@ -5,7 +5,7 @@ to make feel native are all at the Windows/macOS shell boundary: per-pixel
 transparency, hit-testing, backdrop blur and frame pacing. The plan is to grow
 a thin native bridge under those boundaries, not to rewrite the app.
 
-## Baseline (Windows, 4 Dec 2026)
+## Baseline (Windows, 5 Dec 2026)
 
 Measured with `-Dquicknotch.diagnostics=true` (or a `diagnostics` file in the
 config dir), on the 165 Hz development display:
@@ -14,13 +14,15 @@ config dir), on the 165 Hz development display:
 - Idle overlay: `passthrough: 0 moves, 0 blur region updates` per 15 s window.
   The Windows click-through poll runs at 30 ms but writes the window style only
   when the pointer crosses the island edge.
-- Expand + collapse: p50 `6.1 ms`, p95 `6.4 ms`, max `6.7 ms` in steady state.
-- The default blur is the captured strip: ~30 fps while enabled, idle otherwise.
-- A DWM blur-behind prototype is available behind `-Dquicknotch.dwmBlur=true`.
-  It needs the window itself shaped and still looks like legacy glass, not
-  Terminal's acrylic.
-- Idle process cost with the captured strip idle: ~0.5% of one core on this
-  machine.
+- Expand + collapse: p50 `6.1 ms`, p95 `6.9 ms`, max `12.7 ms` in steady state.
+  The helper moves its window and updates its blur region on the spring's
+  layout frames (43 region updates for one collapse).
+- The default blur is a native DWM helper window. The capture thread is idle
+  while it is active.
+- The captured strip remains the fallback when the helper or DWM is unavailable.
+- Idle process cost after the 2.2.0 merge: ~3.4% of one core with a solid
+  surface; the native helper adds ~0.8%. The captured strip ran a 30 fps
+  BitBlt + Gaussian while blur was on.
 
 Startup adds a one-off p95 of ~25-28 ms and a ~450 ms first frame; that is
 composition/JIT, not the steady-state animation path.
@@ -34,22 +36,32 @@ composition/JIT, not the steady-state animation path.
   the island. The earlier `WM_NCHITTEST`/`HTTRANSPARENT` route was removed —
   Windows only forwards that result to windows in the owning thread, so the
   overlay's margin swallowed clicks meant for other processes.
-- Windows backdrop blur stays on the captured strip. The DWM blur-behind
-  experiment is gated behind `-Dquicknotch.dwmBlur=true`; it shapes the window
-  to make DWM blur visible, which is why it is not the default.
+- Windows backdrop blur is a dedicated helper popup inserted directly under the
+  overlay. It is a plain non-layered window, so DWM blur-behind works reliably,
+  and its rounded window region is also its blur region. The Compose window
+  stays unshaped, so its content and progress ring are never clipped. The
+  overlay paints only the scrim and content above the helper.
+- `WS_EX_NOACTIVATE` is re-checked on the click-through poll because AWT clears
+  it after the frame is shown; clicks on the island no longer steal focus.
 - The Settings footer shows the renderer Skiko actually selected instead of a
   hard-coded label.
 
-## Phase 1 — a compositor backdrop, not DWM blur
+## Phase 1 — clipping the backdrop
 
-- DWM blur-behind is legacy: it only blurs behind a shaped window and does not
-  match Windows Terminal's acrylic. `SetWindowCompositionAttribute` acrylic is
-  worse for this app because it decorates the whole rectangular window and
-  ignores the region.
-- The real target is a compositor backdrop (DirectComposition or
-  Windows.UI.Composition) that can clip an acrylic/backdrop effect to the
-  rounded island while keeping the window unshaped and click-through clean.
-- Keep the captured strip as the fallback until that backdrop is proven.
+Tested on Windows 11 26H2 (build 26300) with a high-contrast backdrop:
+
+- `SetWindowCompositionAttribute` acrylic does blur the windows behind the
+  target, but it always covers the whole window rectangle. `SetWindowRgn`,
+  `DWMWA_WINDOW_CORNER_PREFERENCE`, and a layered alpha mask do not clip it, so
+  it cannot follow the notch's rounded silhouette.
+- `DWMWA_SYSTEMBACKDROP_TYPE` (Mica/acrylic) is rectangular too, and on this
+  build it sampled the wallpaper rather than the windows behind the overlay.
+- `DwmEnableBlurBehindWindow` on the helper does blur the stacked windows and
+  honors the rounded region. That is why the helper is the Phase 1 surface.
+- Remaining work: verify the helper on Windows 10 and older Windows 11 builds,
+  measure its cost during the spring, and decide whether the legacy-glass look
+  needs a DirectComposition/Win2D backdrop for true acrylic noise. Keep the
+  captured strip as the fallback.
 - Verify the hit-test bridge on the oldest supported Windows builds.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.
@@ -72,7 +84,8 @@ composition/JIT, not the steady-state animation path.
 - No new required runtime dependency; JNA and the existing bridges are enough
   for phase 1.
 - The idle overlay must not subscribe to the frame clock. The click-through
-  poll may read the cursor, but it must write window state only on a crossing.
+  poll may read the cursor and ex-style, but it must write only when the
+  crossing state or a missing style bit actually changes.
 - Diagnostics stay opt-in and go through `quicknotch.log`.
 
 ## Measuring a change

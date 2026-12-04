@@ -339,14 +339,13 @@ internal fun FloatingNotchOverlay(
     // NotchSurface entry, so the three materials keep their meaning everywhere else.
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val blurNative = windowsBlur != null || macBlur.available
-    val nativeBlurActive = windowsBlur?.nativeActive?.collectAsState()?.value == true
     // Both carriers are switched off, not hidden, or the panel/frost would paint back the body.
     val blurActive = !gameTransparent && config.surface == NotchSurface.TRANSLUCENT && blurNative
     val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
     val blurRadiusPx = with(density) { notchCornerRadius(islandExpanded, config.style).toPx() }
-    // Windows paints its frost inside the window, so the painted body must get out of the way;
-    // macOS keeps the painted scrim over the native panel.
-    val frostActive = blurActive && windowsBlur != null && !nativeBlurActive
+    // Windows paints the backdrop in a helper window (or the capture fallback), so the painted
+    // body must get out of the way; the scrim still goes over it for contrast.
+    val frostActive = blurActive && windowsBlur != null
     val surface = remember(config.surface, accent, blurActive, blurIntensity, gameTransparent) {
         IslandSurface.styleFor(config.surface, accent, blurActive, blurIntensity, gameTransparent)
     }
@@ -402,7 +401,7 @@ internal fun FloatingNotchOverlay(
     val outlineRadius = notchCornerRadius(islandExpanded, config.style)
 
     // Native blur follows the surface, not a toggle; both carriers fail soft to the painted surfaces.
-    LaunchedEffect(blurActive, blurIntensity, islandExpanded, config.style) {
+    LaunchedEffect(blurActive, blurIntensity, islandExpanded, config.style, config.alwaysOnTop) {
         windowsBlur?.setBlur(blurActive, blurIntensity)
         if (blurActive) {
             // Per-frame geometry without per-frame composition: a snapshotFlow relays each spring tick.
