@@ -14,9 +14,9 @@ config dir), on the 165 Hz development display:
 - Idle overlay: `passthrough: 0 moves, 0 blur region updates` per 15 s window.
   The old 30 ms cursor poll was removed on Windows.
 - Expand + collapse: p50 `6.1 ms`, p95 `6.4 ms`, max `6.7 ms` in steady state.
-- The same gesture drives ~36-38 DWM blur region updates, one per layout frame
-  of the spring. The CPU screen-capture path is idle whenever DWM accepts the
-  region.
+- The same gesture drives ~36-38 window + DWM blur region updates, one per
+  layout frame of the spring. The CPU screen-capture path is idle whenever DWM
+  accepts the region.
 - Idle process cost with blur active: ~0.5% of one core on this machine.
 
 Startup adds a one-off p95 of ~25-28 ms and a ~450 ms first frame; that is
@@ -30,18 +30,20 @@ composition/JIT, not the steady-state animation path.
   transparent margins report `HTTRANSPARENT`, so the hit-test path no longer
   calls `SetWindowRgn` on every spring frame. The old region path remains as a
   fallback if the window-proc hook cannot be installed.
-- Windows backdrop blur now uses `DwmEnableBlurBehindWindow` with a rounded blur
-  region, padded by 3 dp for the progress ring. DWM clips the blur itself, so
-  the effect follows the silhouette without clipping the window. The BitBlt +
-  inpaint + Gaussian capture remains the fallback when DWM refuses the region.
+- Windows backdrop blur now uses `DwmEnableBlurBehindWindow` with a rounded
+  blur region, padded by 3 dp for the progress ring. DWM only visibly blurs
+  behind a shaped window, so the same region is applied to the window itself;
+  the `WM_NCHITTEST` hook covers blur-off mode where no window region is used.
+  The BitBlt + inpaint + Gaussian capture remains the fallback when DWM refuses
+  the region.
 - The Settings footer shows the renderer Skiko actually selected instead of a
   hard-coded label.
 
 ## Phase 1 — coalesce the blur region and verify older Windows
 
-- The DWM blur region still updates per animation frame. Measure a coalesced
-  update (for example, 30-60 Hz) against the current one; keep the current path
-  if the hit is invisible.
+- The DWM window + blur region still updates per animation frame. Measure a
+  coalesced update (for example, 30-60 Hz) against the current one; keep the
+  current path if the hit is invisible.
 - Verify `DwmEnableBlurBehindWindow` on the oldest supported Windows builds and
   keep the capture fallback green where the region is ignored.
 - If DWM blur proves too legacy, move the same rounded region to a

@@ -65,6 +65,7 @@ private class WindowsDwmBlur(
         appliedRect = null
         appliedRadius = -1
         setBlurRegion(null)
+        User32.INSTANCE.SetWindowRgn(hwnd, null, true)
     }
 
     fun updateIsland(rect: Rectangle?, radius: Float, roundTop: Boolean) {
@@ -97,19 +98,30 @@ private class WindowsDwmBlur(
     }
 
     private fun applyRegion(regionRect: Rectangle, radius: Int): Boolean {
-        val region = createRegion(regionRect, radius) ?: return false
-        val applied = setBlurRegion(region)
-        if (applied) {
-            val wasActive = _active.value
-            appliedRect = regionRect
-            appliedRadius = radius
-            appliedRoundTop = roundTop
-            _active.value = true
-            if (!wasActive) AppLog.line("backdrop: DWM blur active")
+        val windowRegion = createRegion(regionRect, radius)
+        val blurRegion = createRegion(regionRect, radius)
+        var applied = false
+        if (windowRegion != null && blurRegion != null) {
+            // DWM only visibly blurs behind a shaped window; the same padded
+            // rounded region feeds both the window and the blur.
+            User32.INSTANCE.SetWindowRgn(hwnd, windowRegion, true)
+            applied = setBlurRegion(blurRegion)
+            if (applied) {
+                val wasActive = _active.value
+                appliedRect = regionRect
+                appliedRadius = radius
+                appliedRoundTop = roundTop
+                _active.value = true
+                if (!wasActive) AppLog.line("backdrop: DWM blur active")
+            } else {
+                User32.INSTANCE.SetWindowRgn(hwnd, null, true)
+                GDI32.INSTANCE.DeleteObject(blurRegion)
+                _active.value = false
+                wanted = false
+            }
         } else {
-            GDI32.INSTANCE.DeleteObject(region)
-            _active.value = false
-            wanted = false
+            windowRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
+            blurRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
         }
         return applied
     }
