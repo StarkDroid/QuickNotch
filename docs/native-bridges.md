@@ -11,34 +11,42 @@ Measured with `-Dquicknotch.diagnostics=true` (or a `diagnostics` file in the
 config dir), on the 165 Hz development display:
 
 - Renderer: `DIRECT3D`.
-- Idle overlay: `passthrough: 0 applies/0 moves` per 15 s window. The old
-  30 ms cursor poll was removed on Windows.
-- Expand + collapse: p50 `6.1 ms`, p95 `6.4 ms`, max `9.9 ms`, 4 frames over
-  25 ms out of 240.
-- The same gesture still drives ~57 `SetWindowRgn` updates, one per layout
-  frame of the spring.
+- Idle overlay: `passthrough: 0 moves, 0 blur region updates` per 15 s window.
+  The old 30 ms cursor poll was removed on Windows.
+- Expand + collapse: p50 `6.1 ms`, p95 `6.4 ms`, max `6.7 ms` in steady state.
+- The same gesture drives ~36-38 DWM blur region updates, one per layout frame
+  of the spring. The CPU screen-capture path is idle whenever DWM accepts the
+  region.
+- Idle process cost with blur active: ~0.5% of one core on this machine.
 
-Startup adds a one-off p95 of ~28 ms and a ~400 ms first frame; that is
+Startup adds a one-off p95 of ~25-28 ms and a ~450 ms first frame; that is
 composition/JIT, not the steady-state animation path.
 
 ## Phase 0 — this branch
 
 - Opt-in frame diagnostics (p50/p95/max, hitch count, actual renderer).
 - Passthrough counters so idle region work is visible.
-- Windows passthrough no longer polls at 33 Hz: the window region is applied
-  from `update(rect)` only, and the cursor-gated loop stays macOS-only.
+- Windows `WM_NCHITTEST` hit-testing: the window stays rectangular and the
+  transparent margins report `HTTRANSPARENT`, so the hit-test path no longer
+  calls `SetWindowRgn` on every spring frame. The old region path remains as a
+  fallback if the window-proc hook cannot be installed.
+- Windows backdrop blur now uses `DwmEnableBlurBehindWindow` with a rounded blur
+  region, padded by 3 dp for the progress ring. DWM clips the blur itself, so
+  the effect follows the silhouette without clipping the window. The BitBlt +
+  inpaint + Gaussian capture remains the fallback when DWM refuses the region.
 - The Settings footer shows the renderer Skiko actually selected instead of a
   hard-coded label.
 
-## Phase 1 — remove the remaining region churn and CPU blur
+## Phase 1 — coalesce the blur region and verify older Windows
 
-- Handle `WM_NCHITTEST` in a window-proc subclass and return `HTTRANSPARENT`
-  outside the island. The window can stay rectangular; the region no longer
-  changes on every spring frame.
-- Replace the BitBlt + inpaint + Gaussian path in `WindowsBackdropBlur` with a
-  compositor blur (`SetWindowCompositionAttribute` acrylic or a
-  DirectComposition effect) behind a capability check. Keep the capture path
-  as the fallback for systems where the compositor refuses.
+- The DWM blur region still updates per animation frame. Measure a coalesced
+  update (for example, 30-60 Hz) against the current one; keep the current path
+  if the hit is invisible.
+- Verify `DwmEnableBlurBehindWindow` on the oldest supported Windows builds and
+  keep the capture fallback green where the region is ignored.
+- If DWM blur proves too legacy, move the same rounded region to a
+  DirectComposition backdrop effect. Avoid `SetWindowCompositionAttribute`
+  acrylic: it decorates the whole rectangular window and ignores the region.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.
 
@@ -60,7 +68,7 @@ composition/JIT, not the steady-state animation path.
 - No new required runtime dependency; JNA and the existing bridges are enough
   for phase 1.
 - The idle overlay must not subscribe to the frame clock and must not poll the
-  cursor on platforms that clip the window themselves.
+  cursor on Windows, where `WM_NCHITTEST` answers hit-testing.
 - Diagnostics stay opt-in and go through `quicknotch.log`.
 
 ## Measuring a change
