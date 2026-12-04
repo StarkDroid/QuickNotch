@@ -35,6 +35,7 @@ import com.starkdroid.quicknotch.datasource.UpdateState
 import com.starkdroid.quicknotch.datasource.MacDockPresence
 import com.starkdroid.quicknotch.datasource.MacOverlayWindowPolicy
 import com.starkdroid.quicknotch.datasource.ProjectLinks
+import com.starkdroid.quicknotch.datasource.RendererInfo
 import com.starkdroid.quicknotch.datasource.WindowPassthrough
 import com.starkdroid.quicknotch.datasource.WindowsOverlayWindowPolicy
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -315,6 +316,7 @@ fun main(args: Array<String>) {
                 resizable = true
             ) {
                 val settingsWindow = window
+                LaunchedEffect(settingsWindow) { RendererInfo.attach(settingsWindow) }
                 DisposableEffect(settingsWindow) {
                     val listener = object : WindowFocusListener {
                         override fun windowGainedFocus(e: WindowEvent?) {
@@ -438,6 +440,7 @@ private fun NotchOverlayWindow(
         alwaysOnTop = config.alwaysOnTop
     ) {
         val awtWindow = window
+        LaunchedEffect(awtWindow) { RendererInfo.attach(awtWindow) }
 
         // Keep the fixed window's transparent margin click-through: only the drawn island is a
         // touch target. Fails soft, with no passthrough when the native handle cannot be resolved.

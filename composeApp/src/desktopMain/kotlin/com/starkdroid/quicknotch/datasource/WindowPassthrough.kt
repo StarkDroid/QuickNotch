@@ -41,26 +41,43 @@ internal class WindowPassthrough private constructor(
     private val applyOnEventThread = HostPlatform.isWindows
 
     init {
-        scope.launch {
-            while (isActive) {
-                try {
-                    val rect = islandRect
-                    if (applyOnEventThread) {
-                        SwingUtilities.invokeLater { impl.apply(rect) }
-                    } else {
-                        // Off-EDT: cursor math and the dylib's main-queue dispatch are thread-safe here.
-                        impl.apply(rect)
+        // Windows clips the window itself, so a rect update is enough; only the
+        // cursor-gated macOS strategy needs to keep watching the pointer.
+        if (impl.pollsCursor) {
+            scope.launch {
+                while (isActive) {
+                    try {
+                        apply(islandRect)
+                    } catch (_: Throwable) {
+                        // Fail soft: a single bad tick must never take the overlay down.
                     }
-                } catch (_: Throwable) {
-                    // Fail soft: a single bad tick must never take the overlay down.
+                    delay(30)
                 }
-                delay(30)
             }
         }
     }
 
     fun update(rect: Rectangle?) {
+        if (rect == islandRect) return
         islandRect = rect
+        FrameDiagnostics.onRectChanged()
+        if (!impl.pollsCursor) {
+            try {
+                apply(rect)
+            } catch (_: Throwable) {
+                // Fail soft: a bad layout pass must not take the overlay down.
+            }
+        }
+    }
+
+    private fun apply(rect: Rectangle?) {
+        if (applyOnEventThread) {
+            // Keep the window-region work off the layout pass that produced it.
+            SwingUtilities.invokeLater { impl.apply(rect) }
+        } else {
+            // Off-EDT: cursor math and the dylib's main-queue dispatch are thread-safe here.
+            impl.apply(rect)
+        }
     }
 
     override fun close() {
@@ -90,6 +107,9 @@ internal class WindowPassthrough private constructor(
 
 /** Per-OS strategy for clipping the window to [rect] (window pixels); null means the whole window. */
 internal interface WindowPassthroughPlatform {
+    /** True when the platform must re-check the real pointer instead of clipping the window. */
+    val pollsCursor: Boolean get() = false
+
     fun apply(rect: Rectangle?)
     fun close()
 }
@@ -216,6 +236,7 @@ private class Win32Region(private val window: Window) : WindowPassthroughPlatfor
                 rect.y + rect.height + pad
             )
         }
+        FrameDiagnostics.onRegionApplied()
         User32.INSTANCE.SetWindowRgn(WinDef.HWND(Pointer(h)), rgn, true)
     }
 
@@ -236,6 +257,8 @@ private class Win32Region(private val window: Window) : WindowPassthroughPlatfor
  * bridge's CG origin.
  */
 private class MacClickThrough(private val window: Window) : WindowPassthroughPlatform {
+
+    override val pollsCursor = true
 
     // Owns the delayed synthetic-enter hops (see setIgnoring).
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

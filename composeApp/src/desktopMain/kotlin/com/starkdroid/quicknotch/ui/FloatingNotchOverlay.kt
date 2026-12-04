@@ -333,6 +333,7 @@ internal fun FloatingNotchOverlay(
 
     // The dock is the island's sibling, so the fading dock is not clipped by the shrinking pill.
     val islandExpanded = isExpanded || dockState.currentState || dockState.targetState
+    FrameDiagnosticsSampler(active = islandExpanded)
 
     // Applies to the collapsed HUD only; the expanded dock keeps the picked material. Not a
     // NotchSurface entry, so the three materials keep their meaning everywhere else.
