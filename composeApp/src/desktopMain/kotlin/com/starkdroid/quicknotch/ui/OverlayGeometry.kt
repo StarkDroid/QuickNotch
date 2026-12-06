@@ -253,11 +253,10 @@ fun overlayScreenLocation(
 
 /**
  * Capsule styles round every corner. The default flush notch keeps its top
- * edge on the screen, but its sides leave that edge through curved shoulders
- * and meet the bottom in generous corners, so it reads as a hanging tab rather
- * than a plain rectangle. The geometry is proportional to the laid-out size,
- * so the shoulders deepen and the bottom corners open continuously while the
- * size spring runs instead of flipping between two fixed radii.
+ * corners square on the screen edge and rounds only the two bottom corners
+ * generously, so it reads as part of the display rather than a floating pill.
+ * The bottom radius is proportional to the laid-out size, so the corners open
+ * continuously while the size spring runs instead of flipping between radii.
  */
 internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
     if (style.capsule) {
@@ -271,28 +270,19 @@ internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
     }
 }
 
-/** The flush notch silhouette inside [left]..[right] x [top]..[bottom]. */
+/** The flush notch silhouette inside [left]..[right] x [top]..[bottom]: square top corners, rounded bottom corners. */
 private fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
     val w = right - left
     val h = bottom - top
     return Path().apply {
         if (w > 0f && h > 0f) {
-            val inset = (w * 0.055f).coerceAtMost(h * 0.55f)
-            val bottomR = (h * 0.30f).coerceAtMost(w * 0.08f)
-            val shoulder = (h * 0.32f).coerceAtMost((h - bottomR) * 0.9f)
-            moveTo(left + inset, top)
-            lineTo(right - inset, top)
-            cubicTo(
-                right - inset * 0.18f, top,
-                right, top + shoulder * 0.45f,
-                right, top + shoulder
-            )
+            val bottomR = (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtMost(h * 0.5f)
+            moveTo(left, top)
+            lineTo(right, top)
             lineTo(right, bottom - bottomR)
             quadraticTo(right, bottom, right - bottomR, bottom)
             lineTo(left + bottomR, bottom)
             quadraticTo(left, bottom, left, bottom - bottomR)
-            lineTo(left, top + shoulder)
-            cubicTo(left, top + shoulder * 0.45f, left + inset * 0.18f, top, left + inset, top)
             close()
         }
     }
@@ -324,10 +314,10 @@ internal fun Modifier.notchBorder(
 
 /**
  * Bottom-corner radius for the blur panel and helper region. The flush notch
- * has no single radius (its shoulders are curved), so this mirrors its bottom
- * corners; capsule styles use their shape radius.
+ * has square top corners, so this mirrors only its bottom corners; capsule
+ * styles use their shape radius.
  */
 internal fun notchCornerRadius(expanded: Boolean, style: NotchStyle): Dp {
     if (style.capsule) return if (expanded) 18.dp else 14.dp
-    return if (expanded) 25.dp else 10.dp
+    return if (expanded) 30.dp else 13.dp
 }

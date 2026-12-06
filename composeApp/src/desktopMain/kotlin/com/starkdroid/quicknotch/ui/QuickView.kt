@@ -434,21 +434,17 @@ private fun DrawScope.drawNotchProgress(
             // Top edge of the island in canvas coords (flush, no top margin).
             val oy = 0f
             val capsule = spec.roundTop
-            // The flush notch's bottom radius and shoulders are proportional to
-            // the island, exactly as in notchShape; capsule styles use their
-            // fixed shape radius and square top corners.
+            // The flush notch keeps its top corners square and rounds only the
+            // bottom corners, proportionally to the island, exactly as in
+            // notchShape; capsule styles use their fixed shape radius.
             val r = if (capsule) {
                 spec.radius.toPx().coerceAtLeast(0f)
             } else {
-                (h * 0.30f).coerceAtMost(w * 0.08f).coerceAtLeast(0f)
+                (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtLeast(0f)
             }
             val top = if (capsule) r else 0f
-            val inset = if (capsule) 0f else (w * 0.055f).coerceAtMost(h * 0.55f)
-            val shoulder = if (capsule) {
-                top
-            } else {
-                (h * 0.32f).coerceAtMost((h - r) * 0.9f)
-            }
+            val inset = 0f
+            val shoulder = if (capsule) top else 0f
             // Perimeter from the island's top-left clockwise; Android angles run
             // clockwise, so the bottom quarters sweep negative. The flush style
             // starts at its shoulder inset and ends at the matching inset, so
