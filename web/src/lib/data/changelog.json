@@ -1,8 +1,33 @@
 {
   "schema": 1,
-  "latest": "2.2.0",
-  "updatedAt": "2026-12-04T19:24:50.004Z",
+  "latest": "2.3.0",
+  "updatedAt": "2026-12-06T11:56:53.278Z",
   "releases": [
+    {
+      "version": "2.3.0",
+      "date": "2026-12-06",
+      "title": "Windows backdrop blur, click-through and frame diagnostics",
+      "pr": 16,
+      "highlights": [
+        "Click-through margin. Clicks on the transparent margin reach the app underneath, while island clicks stay in QuickNotch",
+        "System Accent. Dark Windows accents are read correctly instead of being misread",
+        "Diagnostics and renderer. Opt-in frame counters, and Settings shows the renderer that was actually selected"
+      ],
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Click-through margin. Clicks on the transparent margin reach the app underneath, while island clicks stay in QuickNotch"
+        },
+        {
+          "kind": "improved",
+          "text": "System Accent. Dark Windows accents are read correctly instead of being misread"
+        },
+        {
+          "kind": "improved",
+          "text": "Diagnostics and renderer. Opt-in frame counters, and Settings shows the renderer that was actually selected"
+        }
+      ]
+    },
     {
       "version": "2.2.0",
       "date": "2026-12-04",
