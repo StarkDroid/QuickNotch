@@ -713,10 +713,9 @@ internal fun FloatingNotchOverlay(
 }
 
 /**
- * Windows backdrop: the captured strip when the native helper is unavailable, drawn 1:1 under
- * the scrim. With the native helper active the frame is null and this leaf paints only the scrim
- * over the helper window. The frame is read in this leaf only, so a capture tick redraws the
- * island and never recomposes the overlay.
+ * Windows backdrop: the captured strip, drawn 1:1 and clipped by the island shape. No scrim or
+ * sheen is added, so the slider only changes the blur strength. The frame is read in this leaf
+ * only, so a capture tick redraws the island and never recomposes the overlay.
  */
 @Composable
 private fun WindowsFrost(
@@ -724,20 +723,12 @@ private fun WindowsFrost(
     modifier: Modifier = Modifier
 ) {
     val frame by blur.frame.collectAsState()
-    Box(modifier = modifier) {
-        frame?.let {
-            Image(
-                bitmap = it,
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        // Scrim above the frost: bright wallpapers would otherwise wash the white quickview out.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .islandSurface(NotchSurface.TRANSLUCENT, null, true)
+    frame?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = modifier
         )
     }
 }

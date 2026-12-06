@@ -49,32 +49,15 @@ internal object IslandSurface {
     )
 
     /**
-     * Constant scrim over the captured frost. The slider drives the blur's
-     * sigma, not the tint: darkening the glass as it blurred made the slider
-     * read as a brightness control instead of a blur control.
+     * The blurred surface is the captured backdrop itself: no scrim, sheen or
+     * rim, so the slider only changes the blur strength and the desktop's own
+     * colours show through.
      */
-    private fun blurScrim(): Style = Style(
-        fill = SolidColor(Color.Black.copy(alpha = BlurScrimAlpha)),
-        sheen = blurSheen,
-        // No rim in blurred mode: the frost's own edge already delimits the
-        // island against the desktop, and a white hairline drawn over it
-        // reads as a bright border around the blur.
+    private fun blurGlass(): Style = Style(
+        fill = SolidColor(Color.Transparent),
+        sheen = null,
         border = Color.Transparent,
         borderWidth = 0f
-    )
-
-    /** Fixed depth so changing the blur strength never changes the tint. */
-    private const val BlurScrimAlpha = 0.12f
-
-    /**
-     * Brighter sheen for the blurred surface, which has no bright body of
-     * its own.
-     */
-    private val blurSheen = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.16f),
-        0.35f to Color.White.copy(alpha = 0.05f),
-        0.7f to Color.Transparent,
-        1f to Color.White.copy(alpha = 0.07f)
     )
 
     // The accent style is a function of the OS accent, so it can't live in the
@@ -104,7 +87,7 @@ internal object IslandSurface {
         if (transparentInGame) {
             gameTransparent
         } else if (blurred) {
-            blurScrim()
+            blurGlass()
         } else if (surface == NotchSurface.SYSTEM_ACCENT) {
             styleForAccent(accent)
         } else {
