@@ -39,9 +39,9 @@ composition/JIT, not the steady-state animation path.
 - Windows backdrop blur is the captured strip, cropped to the island and
   clipped by Compose's rounded shape. The Compose window stays unshaped, so its
   content and progress ring are never clipped. The overlay paints the island
-  content above the frost; the blurred surface itself adds no scrim, sheen or
-  tint, so the slider only changes the blur strength. The experimental native
-  accent helper is opt-in.
+  content above the frost; the blurred surface adds no tint unless the Black
+  Tint switch is on, so the slider only changes the blur strength. The
+  experimental native accent helper is opt-in.
 - The overlay carries `WS_EX_TOOLWINDOW` (no taskbar/Alt+Tab entry) and
   `WS_EX_NOACTIVATE`, re-checked on the click-through poll because AWT clears
   the bit after the frame is shown. The bit does not stop a click from
@@ -69,8 +69,8 @@ Tested on Windows 11 26H2 (build 26300) with a high-contrast backdrop:
 - The captured strip is the default again. It is the only path that follows the
   rounded silhouette: Compose draws the blurred bitmap inside the island clip.
   The capture now inflates by the current sigma instead of the maximum, runs at
-  20 fps, adds no tint over the blur, and is disabled entirely when the
-  intensity is zero.
+  20 fps, and is disabled entirely when the intensity is zero. The optional
+  Black Tint switch adds a fixed 12% scrim; it never mixes with the slider.
 - Remaining work: a DirectComposition visual with a rounded clip around a
   D3D-captured backdrop is the way to get a clipped native blur without the
   capture cost. The acrylic helper stays behind `-Dquicknotch.nativeBlur=1`

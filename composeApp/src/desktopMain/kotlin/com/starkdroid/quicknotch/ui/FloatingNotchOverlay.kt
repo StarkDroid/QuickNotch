@@ -351,8 +351,8 @@ internal fun FloatingNotchOverlay(
     // Windows paints the backdrop in the capture thread, so the painted body must get out of
     // the way; the scrim still goes over it for contrast.
     val frostActive = blurActive && windowsBlur != null
-    val surface = remember(config.surface, accent, blurSurface, gameTransparent) {
-        IslandSurface.styleFor(config.surface, accent, blurSurface, gameTransparent)
+    val surface = remember(config.surface, accent, blurSurface, config.blurTint, gameTransparent) {
+        IslandSurface.styleFor(config.surface, accent, blurSurface, config.blurTint, gameTransparent)
     }
 
     // Wrapping branches report their measured width and the island shrinks to exactly that;
@@ -478,6 +478,7 @@ internal fun FloatingNotchOverlay(
                                 config.surface,
                                 accent,
                                 blurSurface,
+                                config.blurTint,
                                 gameTransparent
                             )
                         }
@@ -493,6 +494,15 @@ internal fun FloatingNotchOverlay(
                         blur = frostBlur,
                         modifier = Modifier.matchParentSize()
                     )
+                    // Optional contrast scrim above the frost; the overlay body is skipped
+                    // while the captured frame is active, so the tint is drawn here.
+                    if (config.blurTint) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .islandSurface(NotchSurface.TRANSLUCENT, null, true, true)
+                        )
+                    }
                 }
                 // Keep the quickview up until the dock is visible so the two surfaces cross at once;
                 // idle slides down like a curtain while the dock scales up from behind it.

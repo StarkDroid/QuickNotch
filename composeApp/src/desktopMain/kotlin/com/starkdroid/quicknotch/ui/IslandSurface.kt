@@ -49,16 +49,23 @@ internal object IslandSurface {
     )
 
     /**
-     * The blurred surface is the captured backdrop itself: no scrim, sheen or
-     * rim, so the slider only changes the blur strength and the desktop's own
-     * colours show through.
+     * The blurred surface is the captured backdrop itself. The optional black
+     * tint adds contrast on bright wallpapers; with it off, the desktop's own
+     * colours show through unchanged.
      */
-    private fun blurGlass(): Style = Style(
-        fill = SolidColor(Color.Transparent),
+    private fun blurGlass(tint: Boolean): Style = Style(
+        fill = if (tint) {
+            SolidColor(Color.Black.copy(alpha = BlurTintAlpha))
+        } else {
+            SolidColor(Color.Transparent)
+        },
         sheen = null,
         border = Color.Transparent,
         borderWidth = 0f
     )
+
+    /** Fixed scrim depth for the optional tint; never driven by the slider. */
+    private const val BlurTintAlpha = 0.12f
 
     // The accent style is a function of the OS accent, so it can't live in the
     // static map above; it is rebuilt only when the accent value changes (a
@@ -82,12 +89,13 @@ internal object IslandSurface {
         surface: NotchSurface,
         accent: Color?,
         blurred: Boolean = false,
+        blurTint: Boolean = false,
         transparentInGame: Boolean = false
     ): Style =
         if (transparentInGame) {
             gameTransparent
         } else if (blurred) {
-            blurGlass()
+            blurGlass(blurTint)
         } else if (surface == NotchSurface.SYSTEM_ACCENT) {
             styleForAccent(accent)
         } else {
@@ -139,9 +147,10 @@ internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
     blurred: Boolean = false,
+    blurTint: Boolean = false,
     transparentInGame: Boolean = false
 ): Modifier {
-    val style = IslandSurface.styleFor(surface, accent, blurred, transparentInGame)
+    val style = IslandSurface.styleFor(surface, accent, blurred, blurTint, transparentInGame)
     var m = this.background(style.fill)
     if (style.sheen != null) m = m.background(style.sheen)
     return m

@@ -217,11 +217,12 @@ data class NotchConfig(
      */
     val transparentInGame: Boolean = false,
     /**
-     * Backdrop blur intensity for the Blurred surface (macOS compositor blur
-     * radius; on Windows it scales the acrylic tint instead, since DWM has no
-     * radius knob). Old files load the default.
+     * Backdrop blur strength for the Blurred surface: the captured strip's
+     * Gaussian sigma in dp. Old files load the default.
      */
     val blurRadius: Int = 22,
+    /** Optional black scrim over the blurred backdrop; off keeps the raw blur. */
+    val blurTint: Boolean = false,
     val widgets: WidgetsConfig = WidgetsConfig(),
     val dockScaleFactor: Float = 1.35f,
     val baseIconSizeDp: Int = 38,
