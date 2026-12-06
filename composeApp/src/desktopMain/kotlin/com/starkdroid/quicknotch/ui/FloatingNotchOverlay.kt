@@ -340,7 +340,12 @@ internal fun FloatingNotchOverlay(
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val blurNative = windowsBlur != null || macBlur.available
     // Both carriers are switched off, not hidden, or the panel/frost would paint back the body.
-    val blurActive = !gameTransparent && config.surface == NotchSurface.TRANSLUCENT && blurNative
+    // Intensity zero means no backdrop blur at all: the native acrylic radius is fixed, so
+    // leaving the helper on would keep the strongest blur even at the slider's floor.
+    val blurActive = !gameTransparent &&
+        config.surface == NotchSurface.TRANSLUCENT &&
+        blurNative &&
+        config.blurRadius > BlurRadiusMin
     val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
     val blurRadiusPx = with(density) { notchCornerRadius(islandExpanded, config.style).toPx() }
     // Windows paints the backdrop in a helper window (or the capture fallback), so the painted

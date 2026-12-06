@@ -26,14 +26,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Acrylic blur behind a rounded window region, used by the dedicated helper.
+ * Acrylic blur for the experimental native helper.
  *
  * `DwmEnableBlurBehindWindow` is a no-op on Windows 8 and later, so the helper
- * uses `SetWindowCompositionAttribute` with the acrylic accent. Acrylic covers
- * the whole window rectangle by itself, but on a non-layered window the window
- * region clips it, so the helper's rounded region is also the blur's clip. The
- * Compose overlay stays unshaped, which keeps its content and progress ring
- * intact.
+ * uses `SetWindowCompositionAttribute` with the acrylic accent. Measured on
+ * Windows 11 26H2, the accent fills the whole window rectangle and ignores
+ * both `SetWindowRgn` and a layered window's alpha, so it cannot follow the
+ * island's rounded silhouette. The captured strip stays the default; this
+ * helper is opt-in (`-Dquicknotch.nativeBlur=1`) until a DirectComposition
+ * visual can clip the native backdrop.
  */
 internal class WindowsAcrylicBlur(
     private val hwnd: WinDef.HWND,
@@ -215,16 +216,13 @@ internal interface User32Ex : StdCallLibrary {
     ): Int
 }
 /**
- * Backdrop blur: a macOS helper panel; on Windows a native DWM blur helper,
- * with the captured strip as the fallback. Missing bridge keeps the last frame
- * or painted glass.
+ * Backdrop blur: a macOS helper panel; on Windows a captured and blurred strip
+ * clipped by Compose to the island shape. The experimental native helper is
+ * opt-in because its accent cannot be clipped on this build. Missing bridge
+ * keeps the last frame or painted glass.
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
-    /** Physical px to capture beyond the island on every side — at least the
-     *  maximum blur sigma, so every pixel under the island samples real
-     *  backdrop before the clamped edge treatment can reach it. */
-    private val inflatePx: Int,
     /** System scale (dp→px), the same density Compose draws with. */
     private val scale: Float
 ) {
@@ -251,8 +249,19 @@ internal class WindowsBackdropBlur private constructor(
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
+    /**
+     * The native acrylic helper is opt-in. On this build both
+     * `SetWindowCompositionAttribute` accents ignore the window region *and*
+     * the layered alpha, so the helper's blur spills past the island's rounded
+     * silhouette as a square rectangle. The captured strip is the default
+     * because Compose can clip it to the shape; the helper stays available for
+     * the DirectComposition follow-up that can clip a native backdrop.
+     */
+    private val nativeHelper = System.getProperty("quicknotch.nativeBlur") == "1"
+
     /** Native backdrop surface; [frame] stays empty while it is active. */
-    private val helper = WindowsBlurHelper(overlayHwnd) { _frame.value = null }
+    private val helper: WindowsBlurHelper? =
+        if (nativeHelper) WindowsBlurHelper(overlayHwnd) { _frame.value = null } else null
 
     @Volatile
     private var shapeRadiusPx: Float = 0f
@@ -268,12 +277,14 @@ internal class WindowsBackdropBlur private constructor(
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
         if (!enabled) {
-            helper.disable()
+            helper?.disable()
             _frame.value = null
-        } else {
+        } else if (helper != null) {
             helper.setEnabled(true)
             helper.update(lastRect, shapeRadiusPx, shapeRoundTop)
             if (helper.active.value) _frame.value = null
+        } else {
+            _frame.value = null
         }
     }
 
@@ -282,12 +293,12 @@ internal class WindowsBackdropBlur private constructor(
         lastRect = rect?.clone() as Rectangle?
         shapeRadiusPx = radiusPx
         shapeRoundTop = roundTop
-        if (enabled) helper.update(lastRect, radiusPx, roundTop)
+        if (enabled) helper?.update(lastRect, radiusPx, roundTop)
     }
 
     fun close() {
         closed = true
-        helper.close()
+        helper?.close()
     }
 
     /**
@@ -298,7 +309,7 @@ internal class WindowsBackdropBlur private constructor(
         val thread = Thread({
             while (!closed) {
                 val rect = lastRect.drawableOrNull()
-                if (!enabled || helper.active.value || rect == null) {
+                if (!enabled || helper?.active?.value == true || rect == null) {
                     runCatching { Thread.sleep(IdlePollMs) }
                     continue
                 }
@@ -319,21 +330,32 @@ internal class WindowsBackdropBlur private constructor(
         // units.
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
-        val wantX = islandX - inflatePx
-        val wantY = islandY - inflatePx
-        val wantW = rect.width + inflatePx * 2
-        val wantH = rect.height + inflatePx * 2
+        val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
+        // Capture only as far past the island as the current Gaussian reaches.
+        // The old fixed band was sized for the maximum intensity and was
+        // wasted work at every lower setting.
+        val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
+            .roundToInt()
+            .coerceAtLeast(1)
+        val wantX = islandX - inflate
+        val wantY = islandY - inflate
+        val wantW = rect.width + inflate * 2
+        val wantH = rect.height + inflate * 2
         // Clamp into the virtual screen: the island is flush at the top, so
         // the wanted rect always pokes above y=0 and an unclamped BitBlt
-        // would fail every frame.
+        // would fail every frame. Clamp both edges independently — shifting
+        // the origin up must also shrink the height, or the capture runs a
+        // wasted band below the island.
         val vx = User32.INSTANCE.GetSystemMetrics(SmXVirtualScreen)
         val vy = User32.INSTANCE.GetSystemMetrics(SmYVirtualScreen)
         val vw = User32.INSTANCE.GetSystemMetrics(SmCxVirtualScreen)
         val vh = User32.INSTANCE.GetSystemMetrics(SmCyVirtualScreen)
         val capX = if (vw > 0) wantX.coerceIn(vx, vx + vw - 1) else wantX
         val capY = if (vh > 0) wantY.coerceIn(vy, vy + vh - 1) else wantY
-        val capW = wantW.coerceAtMost(if (vw > 0) vx + vw - capX else wantW)
-        val capH = wantH.coerceAtMost(if (vh > 0) vy + vh - capY else wantH)
+        val capX2 = if (vw > 0) (wantX + wantW).coerceAtMost(vx + vw) else wantX + wantW
+        val capY2 = if (vh > 0) (wantY + wantH).coerceAtMost(vy + vh) else wantY + wantH
+        val capW = capX2 - capX
+        val capH = capY2 - capY
         val captured = (
             if (located && capW > 0 && capH > 0) {
                 captureScreen(capX, capY, capW, capH)
@@ -352,8 +374,7 @@ internal class WindowsBackdropBlur private constructor(
             cap,
             Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2)
         )
-        val sigmaPx = (FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp) * scale
-        blurArgb(captured, cap, sigmaPx)
+        blurArgb(captured, cap, sigmaDp * scale)
         // The crop makes the published bitmap exactly island-sized — the
         // frost leaf blits it 1:1 under the scrim.
         _frame.value = cropBuffer(
@@ -508,9 +529,9 @@ internal class WindowsBackdropBlur private constructor(
         private const val SmCxVirtualScreen = 78
         private const val SmCyVirtualScreen = 79
 
-        /** Frame cadence while the notch is visible (matches the pill's
-         *  animation budget); idle poll while disabled or unmeasured. */
-        private const val CaptureFrameMs = 33L
+        /** Capture cadence while the notch is visible. The blur sits behind the
+         *  island, so 20 fps is enough; extra frames only cost BitBlt + Gaussian. */
+        private const val CaptureFrameMs = 50L
         private const val IdlePollMs = 120L
 
         fun install(window: Window?): WindowsBackdropBlur? {
@@ -531,7 +552,6 @@ internal class WindowsBackdropBlur private constructor(
             }.getOrDefault(1f).coerceAtLeast(1f)
             return WindowsBackdropBlur(
                 overlayHwnd = WinDef.HWND(Pointer(handle)),
-                inflatePx = (FrostInflateDp * scale).roundToInt().coerceAtLeast(1),
                 scale = scale
             )
         }
@@ -646,18 +666,18 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 }
 
 /**
- * Gaussian sigma the capture thread blurs with; FrostInflateDp must stay
- * above this maximum.
+ * Gaussian sigma the capture thread blurs with: 4dp at intensity 1, rising
+ * half a dp per slider step to 24dp at the maximum.
  */
 private const val FrostRadiusBaseDp = 4f
 private const val FrostRadiusPerStepDp = 0.5f
-private const val FrostMaxRadiusDp = 24f
 
-/** Capture inflation beyond the island: three sigmas plus margin, so the
- *  Gaussian's entire sample window at the island rim is real captured
- *  backdrop rather than the inpainted hole (at the max intensity 3σ reaches
- *  72px — the old 40px band left the rim sampling its own reconstruction). */
-private const val FrostInflateDp = FrostMaxRadiusDp * 3f + 8f
+/** Capture inflation beyond the island: three sigmas plus a margin, so the
+ *  Gaussian's whole sample window at the island rim is real captured backdrop
+ *  rather than the inpainted hole. Scaled by the current intensity, because a
+ *  fixed band sized for the maximum wastes work at every lower setting. */
+private const val FrostSigmaReach = 3f
+private const val FrostInflateMarginDp = 6f
 
 /** How far past the island edge the self-drawn hole extends when inpainting
  *  — the progress outline ring straddles that edge (2dp pad + stroke) and

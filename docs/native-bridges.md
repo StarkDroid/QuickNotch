@@ -15,14 +15,14 @@ config dir), on the 165 Hz development display:
   The Windows click-through poll runs at 30 ms but writes the window style only
   when the pointer crosses the island edge.
 - Expand + collapse: p50 `6.1 ms`, p95 `6.9 ms`, max `12.7 ms` in steady state.
-  The helper moves its window and updates its blur region on the spring's
-  layout frames (43 region updates for one collapse).
-- The default blur is a native helper window. The capture thread is idle
-  while it is active.
-- The captured strip remains the fallback when the helper is unavailable.
-- Idle process cost after the 2.2.0 merge: ~3.4% of one core with a solid
-  surface; the native helper adds ~0.8%. The captured strip ran a 30 fps
-  BitBlt + Gaussian while blur was on.
+  The old DWM helper moved its window and updated its blur region on the
+  spring's layout frames (43 region updates for one collapse).
+- The default blur is the captured strip: BitBlt, inpaint, Gaussian, cropped to
+  the island and clipped by Compose to its rounded shape. The native accent
+  helper is opt-in and off by default.
+- Idle process cost after the 2.2.0 merge: ~8.5% of one core on this dev box
+  (its probe PowerShells dominate that number). The captured strip adds about
+  6–8% at 20 fps; intensity 0 turns the backdrop blur off completely.
 
 Startup adds a one-off p95 of ~25-28 ms and a ~450 ms first frame; that is
 composition/JIT, not the steady-state animation path.
@@ -36,11 +36,10 @@ composition/JIT, not the steady-state animation path.
   the island. The earlier `WM_NCHITTEST`/`HTTRANSPARENT` route was removed —
   Windows only forwards that result to windows in the owning thread, so the
   overlay's margin swallowed clicks meant for other processes.
-- Windows backdrop blur is a dedicated helper popup inserted directly under the
-  overlay. It is a plain non-layered window, so a native accent can paint on it,
-  and its rounded window region also clips that accent. The Compose window
-  stays unshaped, so its content and progress ring are never clipped. The
-  overlay paints only the scrim and content above the helper.
+- Windows backdrop blur is the captured strip, cropped to the island and
+  clipped by Compose's rounded shape. The Compose window stays unshaped, so its
+  content and progress ring are never clipped. The overlay paints the scrim and
+  content above the frost. The experimental native accent helper is opt-in.
 - The overlay carries `WS_EX_TOOLWINDOW` (no taskbar/Alt+Tab entry) and
   `WS_EX_NOACTIVATE`, re-checked on the click-through poll because AWT clears
   the bit after the frame is shown. The bit does not stop a click from
@@ -57,21 +56,22 @@ Tested on Windows 11 26H2 (build 26300) with a high-contrast backdrop:
 - `DwmEnableBlurBehindWindow` returns success but paints nothing on this
   build: a 1 px line behind the helper stayed razor sharp, with or without a
   window region. The Phase 0 DWM helper never actually blurred.
-- `SetWindowCompositionAttribute` acrylic does blur the windows behind the
-  helper. On a non-layered window the accent is clipped by `SetWindowRgn`, so
-  the helper's rounded region is also the blur's silhouette. An earlier note
-  claimed the region could not clip acrylic; that held for a layered window
-  and is wrong for this helper.
+- `SetWindowCompositionAttribute` accents do blur the windows behind the
+  helper, but every accent fills the helper's whole window rectangle. On this
+  build acrylic (state 4) and the legacy blur-behind accent (state 3) both
+  ignore `SetWindowRgn` on a plain non-layered helper, and acrylic ignores a
+  layered window's alpha too. A probe of the helper's region reported a
+  complex, rounded shape while the blur stayed square in the corners.
 - `DWMWA_SYSTEMBACKDROP_TYPE` (Mica/acrylic) is rectangular too, and on this
   build it sampled the wallpaper rather than the windows behind the overlay.
-- The helper now runs acrylic with a 1/255-alpha tint, so the Compose scrim
-  controls the surface colour. Idle cost is indistinguishable from a solid
-  surface in the same session (both ~8.5% of one core on the dev box, whose
-  probe PowerShells dominate that number); the helper itself adds no
-  measurable idle CPU.
-- Remaining work: verify the helper on Windows 10 and older Windows 11 builds,
-  and decide whether the legacy-glass look needs a DirectComposition/Win2D
-  backdrop for true acrylic noise. Keep the captured strip as the fallback.
+- The captured strip is the default again. It is the only path that follows the
+  rounded silhouette: Compose draws the blurred bitmap inside the island clip.
+  The capture now inflates by the current sigma instead of the maximum, runs at
+  20 fps, and is disabled entirely when the intensity is zero.
+- Remaining work: a DirectComposition visual with a rounded clip around a
+  D3D-captured backdrop is the way to get a clipped native blur without the
+  capture cost. The acrylic helper stays behind `-Dquicknotch.nativeBlur=1`
+  for that follow-up.
 - Verify the hit-test bridge on the oldest supported Windows builds.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.

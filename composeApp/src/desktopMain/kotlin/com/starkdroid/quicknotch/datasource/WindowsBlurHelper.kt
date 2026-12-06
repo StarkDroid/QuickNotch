@@ -11,14 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * A dedicated top-level window that paints the acrylic blur behind the island.
+ * The experimental native backdrop helper (opt-in via
+ * `-Dquicknotch.nativeBlur=1`).
  *
- * The Compose window is layered and per-pixel transparent, and the acrylic
- * accent covers the whole window rectangle; shaping it to show the blur also
- * clips the island's own content. This helper is a plain, non-layered popup
- * inserted directly under the overlay. Its rounded window region clips the
- * acrylic, so DWM blurs the real backdrop inside the island silhouette while
- * the overlay keeps painting the content and the scrim above it.
+ * The Compose window is layered and per-pixel transparent, so the acrylic
+ * accent cannot be applied to it without covering the transparent margin. This
+ * helper is a plain, non-layered popup inserted directly under the overlay, and
+ * it carries the accent instead. Measured on Windows 11 26H2, the accent fills
+ * the helper's whole rectangle and ignores the rounded window region, so the
+ * blur spills past the island silhouette as a square. The captured strip is the
+ * default until a DirectComposition visual can clip a native backdrop.
  */
 internal class WindowsBlurHelper(
     private val overlay: WinDef.HWND,
