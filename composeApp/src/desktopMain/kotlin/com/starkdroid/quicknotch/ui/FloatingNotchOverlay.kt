@@ -787,7 +787,7 @@ private fun WindowsFrost(
         Image(
             bitmap = it,
             contentDescription = null,
-            contentScale = ContentScale.FillBounds,
+            contentScale = ContentScale.Crop,
             modifier = modifier
         )
     }

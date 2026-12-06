@@ -375,6 +375,7 @@ internal class WindowsBackdropBlur private constructor(
             Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2)
         )
         blurArgb(captured, cap, sigmaDp * scale)
+        addGrain(captured, cap)
         // The crop makes the published bitmap exactly island-sized — the
         // frost leaf blits it 1:1 under the scrim.
         _frame.value = cropBuffer(
@@ -433,8 +434,10 @@ internal class WindowsBackdropBlur private constructor(
         }
 
     /**
-     * Replaces the self-drawn hole with the average of a row lerp and a
-     * column blend; under the Gaussian the seam disappears.
+     * Replaces the self-drawn hole (the notch's own pixels in the capture) with
+     * an isotropic multi-scale fill: a heavily blurred copy of the whole strip,
+     * feathered into the hole. The old row-lerp/column-blend average streaked
+     * horizontally and vertically, which read as directional smear at low blur.
      */
     private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
         val x0 = hole.x.coerceIn(0, cap.width)
@@ -442,9 +445,27 @@ internal class WindowsBackdropBlur private constructor(
         val y0 = hole.y.coerceIn(0, cap.height)
         val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
         if (x1 - x0 < 2 || y1 <= y0) return
-        val bounds = Rectangle(x0, y0, x1 - x0, y1 - y0)
-        lerpRows(pixels, cap, bounds)
-        blendColumns(pixels, cap, bounds)
+        val filled = pixels.copyOf()
+        val holeMin = minOf(x1 - x0, y1 - y0).toFloat()
+        blurArgb(filled, cap, (holeMin * FillSigmaFraction).coerceAtLeast(MinFillSigmaPx))
+        val feather = (holeMin * FeatherFraction).coerceAtLeast(MinFeatherPx)
+        for (y in y0 until y1) {
+            val row = y * cap.width
+            for (x in x0 until x1) {
+                val dist = minOf(x - x0, x1 - 1 - x, y - y0, y1 - 1 - y).toFloat()
+                val weight = (dist / feather).coerceIn(0f, 1f)
+                if (weight <= 0f) continue
+                val idx = row + x
+                val from = pixels[idx]
+                val to = filled[idx]
+                val r = ((from and 0xFF) * (1f - weight) + (to and 0xFF) * weight).roundToInt()
+                val g = (((from shr 8) and 0xFF) * (1f - weight) +
+                    ((to shr 8) and 0xFF) * weight).roundToInt()
+                val b = (((from shr 16) and 0xFF) * (1f - weight) +
+                    ((to shr 16) and 0xFF) * weight).roundToInt()
+                pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
+            }
+        }
     }
 
     /**
@@ -569,6 +590,31 @@ private const val OpaqueAlpha = 0xFF000000.toInt()
 private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
 
 /**
+ * Fine luminance grain over the blurred strip, like the noise in a real
+ * acrylic frost. The pattern is a fixed hash of the pixel position, so it
+ * sits still instead of crawling at the capture rate. Amplitude is a few
+ * levels either way — texture, not sparkle.
+ */
+private fun addGrain(pixels: IntArray, cap: Rectangle) {
+    for (y in 0 until cap.height) {
+        val row = y * cap.width
+        for (x in 0 until cap.width) {
+            var h = x * 374761393 + y * 668265263
+            h = h xor (h ushr 13)
+            h *= 1274126177
+            val delta = (((h ushr 24) and 0xFF) - 128) / FrostGrainDivisor
+            if (delta == 0) continue
+            val idx = row + x
+            val p = pixels[idx]
+            val r = ((p and 0xFF) + delta).coerceIn(0, 255)
+            val g = (((p shr 8) and 0xFF) + delta).coerceIn(0, 255)
+            val b = (((p shr 16) and 0xFF) + delta).coerceIn(0, 255)
+            pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
+        }
+    }
+}
+
+/**
  * Box widths whose three-pass cascade approximates a Gaussian of [sigma].
  * Standard mapping (three boxes ≈ Gaussian); clamped so a hairline sigma
  * still yields valid, non-negative radii.
@@ -582,71 +628,6 @@ private fun gaussianBoxes(sigma: Float): IntArray {
     val mIdeal = (12f * sigma * sigma - n * lo * lo - 4f * n * lo - 3f * n) / (-4f * lo - 4)
     val m = round(mIdeal).toInt()
     return IntArray(n) { if (it < m) lo else hi }
-}
-
-/** Horizontal half of the hole reconstruction: each row becomes a linear
- *  blend between the real columns flanking the hole, keeping its own
- *  top-to-bottom neighbours. [bounds] is the clamped hole, capture-local. */
-private fun lerpRows(pixels: IntArray, cap: Rectangle, bounds: Rectangle) {
-    val x0 = bounds.x
-    val x1 = bounds.x + bounds.width
-    val leftX = (x0 - 1).coerceAtLeast(0)
-    val rightX = x1.coerceAtMost(cap.width - 1)
-    val span = (rightX - leftX).coerceAtLeast(1)
-    for (y in bounds.y until bounds.y + bounds.height) {
-        val row = y * cap.width
-        val left = pixels[row + leftX]
-        val right = pixels[row + rightX]
-        val dR = ((right and 0xFF) - (left and 0xFF))
-        val dG = (((right shr 8) and 0xFF) - ((left shr 8) and 0xFF))
-        val dB = (((right shr 16) and 0xFF) - ((left shr 16) and 0xFF))
-        for (x in x0 until x1) {
-            val t = (x - leftX).toFloat() / span
-            val r = ((left and 0xFF) + dR * t).roundToInt()
-            val g = (((left shr 8) and 0xFF) + dG * t).roundToInt()
-            val b = (((left shr 16) and 0xFF) + dB * t).roundToInt()
-            pixels[row + x] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-        }
-    }
-}
-
-/**
- * Blends each column between the real rows above and below, then averages
- * with lerpRows.
- */
-private fun blendColumns(pixels: IntArray, cap: Rectangle, bounds: Rectangle) {
-    val x0 = bounds.x
-    val x1 = bounds.x + bounds.width
-    val y0 = bounds.y
-    val y1 = bounds.y + bounds.height
-    // The screen edge may take the row above the hole; below is always real
-    // (the capture extends past the island on every side that exists).
-    val topY = (y0 - 1).coerceAtLeast(0)
-    val bottomY = y1.coerceAtMost(cap.height - 1)
-    val spanY = (bottomY - topY).coerceAtLeast(1)
-    for (x in x0 until x1) {
-        val top = pixels[topY * cap.width + x]
-        val bottom = pixels[bottomY * cap.width + x]
-        for (y in y0 until y1) {
-            val vy = ((y - topY).toFloat() / spanY).coerceIn(0f, 1f)
-            val blended = averageChannels(top, bottom, vy)
-            val i = y * cap.width + x
-            val lerped = pixels[i]
-            val r = ((lerped and 0xFF) + (blended and 0xFF)) / 2
-            val g = (((lerped shr 8) and 0xFF) + ((blended shr 8) and 0xFF)) / 2
-            val b = (((lerped shr 16) and 0xFF) + ((blended shr 16) and 0xFF)) / 2
-            pixels[i] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-        }
-    }
-}
-
-/** One pixel: the per-channel linear blend of [top] toward [bottom] at
- *  [vy] (0 = top row, 1 = bottom row). */
-private fun averageChannels(top: Int, bottom: Int, vy: Float): Int {
-    val r = ((top and 0xFF) + (((bottom and 0xFF) - (top and 0xFF)) * vy)).roundToInt()
-    val g = (((top shr 8) and 0xFF) + (((bottom shr 8) and 0xFF) - ((top shr 8) and 0xFF)) * vy).roundToInt()
-    val b = (((top shr 16) and 0xFF) + (((bottom shr 16) and 0xFF) - ((top shr 16) and 0xFF)) * vy).roundToInt()
-    return OpaqueAlpha or (b shl 16) or (g shl 8) or r
 }
 
 /** Crops the blurred strip to [crop] (clamped defensively, so a screen-edge
@@ -672,6 +653,16 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
  */
 private const val FrostRadiusBaseDp = 0f
 private const val FrostRadiusPerStepDp = 0.6f
+
+/** Hole fill: blur sigma as a fraction of the hole's smaller side, feathered
+ *  over a matching fraction of the rim so no seam survives the final blur. */
+private const val FillSigmaFraction = 0.35f
+private const val MinFillSigmaPx = 12f
+private const val FeatherFraction = 0.22f
+private const val MinFeatherPx = 6f
+
+/** Grain strength: per-pixel luminance noise is divided by this (±7 levels). */
+private const val FrostGrainDivisor = 18
 
 /** Capture inflation beyond the island: three sigmas plus a margin, so the
  *  Gaussian's whole sample window at the island rim is real captured backdrop
