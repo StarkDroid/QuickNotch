@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +53,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -231,8 +233,10 @@ private fun MusicPage(
 }
 
 /**
- * Vinyl left in an album-tinted halo with a live dot, metadata in the middle over a thicker
- * playhead, rings above a roomier transport cluster; the title block crossfades on track change.
+ * Album-led player: the spinning vinyl sits in an art-tinted halo, the metadata
+ * and seekable playhead own the middle, and the transport cluster anchors the
+ * right edge under a small glass pill holding the level rings. The title block
+ * crossfades on track change.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,19 +264,29 @@ private fun MusicContent(
             .filter { it.isNotEmpty() }
             .joinToString(" — ")
     }
+    val accent = session.artTint ?: LiveAccent
 
     Row(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .padding(horizontal = 16.dp),
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        accent.copy(alpha = 0.12f),
+                        accent.copy(alpha = 0.04f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // The vinyl slot swaps records on a track change: keyed on the artwork, so the entrance
         // fires when the next cover decodes and a cover that lands a poll late still gets one.
         Box(
-            modifier = discModifier.size(62.dp),
+            modifier = discModifier.size(66.dp),
             contentAlignment = Alignment.Center
         ) {
             // Ambient halo tinted by the cover's dominant colour (accent cyan with no cover).
@@ -280,8 +294,8 @@ private fun MusicContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background((session.artTint ?: LiveAccent).copy(alpha = 0.18f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                    .background(accent.copy(alpha = 0.18f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
             )
             AnimatedContent(
                 targetState = session.artwork,
@@ -313,7 +327,7 @@ private fun MusicContent(
                 VinylDisc(
                     art = art,
                     playing = playing,
-                    size = 56.dp,
+                    size = 60.dp,
                     // null while inactive: the clickable modifier only exists when onClick != null,
                     // so an inactive page contributes no hit node.
                     onClick = if (interactive) {
@@ -336,6 +350,14 @@ private fun MusicContent(
                     .border(2.dp, Color(0xFF0B0D12).copy(alpha = 0.9f), CircleShape)
             )
         }
+
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color.White.copy(alpha = 0.09f))
+        )
 
         // Title block floats above the progress strip, which hugs the bottom edge to share the
         // transport cluster's baseline.
@@ -364,8 +386,8 @@ private fun MusicContent(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         MarqueeText(
                             text = session.title,
-                            color = Color.White.copy(alpha = 0.96f),
-                            fontSize = 15.sp,
+                            color = Color.White.copy(alpha = 0.97f),
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = titleModifier
                         )
@@ -402,69 +424,77 @@ private fun MusicContent(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Both rings reuse the quickview's shapes so volume and battery read the same everywhere;
-        // the fixed stack of 30 + 4 + 36 + 4 = 74dp keeps the minimum island depth fitting.
+        // Level rings sit in a small glass pill above the transport cluster; both reuse
+        // the quickview's shapes so volume and battery read the same everywhere. The fixed
+        // stack (pill ~34dp + transport 40dp) fits the minimum island depth.
         Column(
             modifier = Modifier.fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (volumePercent != null) {
-                    // The expanded ring doubles as the mute toggle: one click flips the OS mute and
-                    // the ring empties to level 0 with a dimmed glyph.
-                    val mutedNow = volumeMuted == true
-                    val muteLabel = stringResource(
-                        if (mutedNow) Res.string.music_unmute else Res.string.music_mute
-                    )
-                    Box(
-                        modifier = volumeRingModifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .then(
-                                if (interactive) {
-                                    Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
+            if (volumePercent != null || battery != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.055f))
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (volumePercent != null) {
+                        // The expanded ring doubles as the mute toggle: one click flips the OS mute and
+                        // the ring empties to level 0 with a dimmed glyph.
+                        val mutedNow = volumeMuted == true
+                        val muteLabel = stringResource(
+                            if (mutedNow) Res.string.music_unmute else Res.string.music_mute
+                        )
+                        Box(
+                            modifier = volumeRingModifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (interactive) {
+                                        Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LevelRing(
+                                level = if (mutedNow) 0 else volumePercent,
+                                icon = volumePainter(),
+                                contentDescription = muteLabel,
+                                modifier = Modifier.size(28.dp),
+                                tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
+                                ringColor = if (mutedNow) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+                            )
+                        }
+                    }
+                    if (battery != null) {
                         LevelRing(
-                            level = if (mutedNow) 0 else volumePercent,
-                            icon = volumePainter(),
-                            contentDescription = muteLabel,
-                            modifier = Modifier.size(30.dp),
-                            tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
-                            ringColor = if (mutedNow) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+                            level = battery.levelPercent,
+                            icon = batteryPainter(battery.isAudio),
+                            badgeCount = battery.connectedCount.takeIf { it > 1 },
+                            contentDescription = stringResource(
+                                Res.string.music_battery,
+                                battery.name?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(Res.string.music_audio_device)
+                            ),
+                            modifier = batteryRingModifier.size(28.dp),
+                            lowTint = BatteryLowTint,
+                            lowThreshold = BatteryLowThreshold
                         )
                     }
                 }
-                if (battery != null) {
-                    LevelRing(
-                        level = battery.levelPercent,
-                        icon = batteryPainter(battery.isAudio),
-                        badgeCount = battery.connectedCount.takeIf { it > 1 },
-                        contentDescription = stringResource(
-                            Res.string.music_battery,
-                            battery.name?.takeIf { it.isNotBlank() }
-                                ?: stringResource(Res.string.music_audio_device)
-                        ),
-                        modifier = batteryRingModifier.size(30.dp),
-                        lowTint = BatteryLowTint,
-                        lowThreshold = BatteryLowThreshold
-                    )
-                }
+                Spacer(modifier = Modifier.height(4.dp))
             }
-            Spacer(modifier = Modifier.height(4.dp))
             TransportControls(
                 state = session.state,
                 enabled = interactive,
                 media = media,
-                accent = session.artTint ?: LiveAccent
+                accent = accent
             )
             Spacer(modifier = Modifier.height(4.dp))
         }

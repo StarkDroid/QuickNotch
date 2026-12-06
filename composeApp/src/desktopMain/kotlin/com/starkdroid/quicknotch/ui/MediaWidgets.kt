@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
@@ -175,14 +176,43 @@ internal fun VinylDisc(
                 .background(VinylDiscFill)
                 .border(1.dp, VinylRing, CircleShape)
         )
+        // At expanded size the cover sits inside a real record rim: groove rings on the
+        // black vinyl around it, plus a rim marker so the turn reads even on square art.
+        // The small collapsed disc keeps the full-bleed cover instead.
+        val detailed = size >= 40.dp
+        if (detailed) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val grooveStroke = 1.dp.toPx()
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val radii = listOf(0.485f, 0.44f, 0.395f, 0.35f)
+                radii.forEachIndexed { index, fraction ->
+                    drawCircle(
+                        color = if (index % 2 == 0) {
+                            Color.White.copy(alpha = 0.16f)
+                        } else {
+                            Color.Black.copy(alpha = 0.42f)
+                        },
+                        radius = this.size.minDimension * fraction / 2f,
+                        center = center,
+                        style = Stroke(width = grooveStroke)
+                    )
+                }
+            }
+        }
         if (art != null) {
             Image(
                 bitmap = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
+                modifier = if (detailed) {
+                    Modifier
+                        .size(size * 0.79f)
+                        .clip(CircleShape)
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                }
             )
         } else {
             Icon(
@@ -192,13 +222,31 @@ internal fun VinylDisc(
                 modifier = Modifier.size(size * 0.5f)
             )
         }
+        if (detailed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = size * 0.045f)
+                    .size(size * 0.05f)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.55f))
+            )
+        }
         Box(
             modifier = Modifier
-                .size(size * 0.22f)
+                .size(size * if (detailed) 0.15f else 0.22f)
                 .clip(CircleShape)
                 .background(Color(0xFF07080C))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-        )
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(size * 0.045f)
+                    .clip(CircleShape)
+                    .background(LiveAccent.copy(alpha = 0.9f))
+            )
+        }
     }
 }
 
@@ -311,10 +359,10 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
     ) {
         Text(
             text = formatMs(ms),
-            color = Color.White.copy(alpha = 0.5f),
+            color = Color.White.copy(alpha = 0.62f),
             fontSize = 10.sp,
             lineHeight = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
@@ -334,13 +382,13 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val barHeight = 4.dp
-    val headSize = 10.dp
+    val barHeight = 5.dp
+    val headSize = 11.dp
     val laneInset = headSize / 2
     val clamped = fraction.coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(16.dp)
+            .height(18.dp)
             .then(
                 if (canSeek) {
                     Modifier.pointerInput(durationMs) {
@@ -433,30 +481,30 @@ internal fun TransportControls(
     val showPlaying = pendingPlay ?: (state == PlaybackState.PLAYING)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Plain sized-Box clickables instead of IconButton: Material3 inflates every IconButton
-        // to a 48dp target, which on this 4dp-apart row made clicks land on the neighbour.
+        // to a 48dp target, which on this 6dp-apart row made clicks land on the neighbour.
         TransportButton(
             onClick = {
                 media.previous()
             },
             enabled = enabled,
-            size = 30.dp,
-            iconSize = 19.dp,
+            size = 32.dp,
+            iconSize = 20.dp,
             icon = Icons.Default.SkipPrevious,
             contentDescription = stringResource(Res.string.music_previous),
             tint = tint
         )
         var playHovered by remember { mutableStateOf(false) }
         val playScale by animateFloatAsState(
-            targetValue = if (playHovered && enabled) 1.12f else 1f,
+            targetValue = if (playHovered && enabled) 1.08f else 1f,
             animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
             label = "playHover"
         )
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(40.dp)
                 .graphicsLayer {
                     scaleX = playScale
                     scaleY = playScale
@@ -493,7 +541,7 @@ internal fun TransportControls(
                     if (showPlaying) Res.string.music_pause else Res.string.music_play
                 ),
                 tint = Color.Black.copy(alpha = 0.85f),
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         TransportButton(
@@ -501,8 +549,8 @@ internal fun TransportControls(
                 media.next()
             },
             enabled = enabled,
-            size = 30.dp,
-            iconSize = 19.dp,
+            size = 32.dp,
+            iconSize = 20.dp,
             icon = Icons.Default.SkipNext,
             contentDescription = stringResource(Res.string.music_next),
             tint = tint
@@ -528,7 +576,7 @@ private fun TransportButton(
     // Slight spring scale-up on hover: the affordance that the button is
     // clickable, matching the play button's hover.
     val scale by animateFloatAsState(
-        targetValue = if (hovered && enabled) 1.16f else 1f,
+        targetValue = if (hovered && enabled) 1.12f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
         label = "transportHover"
     )
