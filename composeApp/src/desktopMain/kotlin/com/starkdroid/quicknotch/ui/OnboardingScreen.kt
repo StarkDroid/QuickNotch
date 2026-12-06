@@ -212,7 +212,7 @@ internal fun OnboardingScreen(
                         .height(islandHeight)
                         .clip(shape)
                         .islandSurface(config.surface)
-                        .border(1.dp, NotchBorder, shape),
+                        .notchBorder(1.dp, NotchBorder, expanded, config.style),
                     contentAlignment = Alignment.Center
                 ) {
                     NotchPreviewContent(step = step, style = config.style, surface = config.surface, favorites = favorites)
@@ -611,7 +611,7 @@ private fun StyleCards(
                                     .height(DockLayout.DragHandleHeightDp.dp)
                                     .clip(notchShape(expanded = false, style = style))
                                     .islandSurface(NotchSurface.SOLID)
-                                    .border(1.dp, NotchBorder, notchShape(expanded = false, style = style)),
+                                    .notchBorder(1.dp, NotchBorder, false, style),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
@@ -628,7 +628,7 @@ private fun StyleCards(
                                     .height(30.dp)
                                     .clip(notchShape(expanded = false, style = style))
                                     .islandSurface(NotchSurface.SOLID)
-                                    .border(1.dp, NotchBorder, notchShape(expanded = false, style = style)),
+                                    .notchBorder(1.dp, NotchBorder, false, style),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(

@@ -1,10 +1,17 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.foundation.border
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
@@ -30,8 +37,8 @@ internal object DockLayout {
      * expand/collapse size spring can overshoot without clipping. The island
      * stays centred/top-aligned inside it and the margin stays click-through.
      */
-    val SpringOvershootWidth: Dp = 18.dp
-    val SpringOvershootHeight: Dp = 8.dp
+    val SpringOvershootWidth: Dp = 26.dp
+    val SpringOvershootHeight: Dp = 12.dp
 
     /** Collapsed cross-axis thickness (dp) of the slim drag-handle style. */
     const val DragHandleHeightDp: Int = 8
@@ -245,26 +252,82 @@ fun overlayScreenLocation(
 }
 
 /**
- * Rounds only the two corners facing away from the anchored edge; the corners
- * touching the screen edge stay square so the notch reads as flush with the
- * display, like a hardware notch.
+ * Capsule styles round every corner. The default flush notch keeps its top
+ * edge on the screen, but its sides leave that edge through curved shoulders
+ * and meet the bottom in generous corners, so it reads as a hanging tab rather
+ * than a plain rectangle. The geometry is proportional to the laid-out size,
+ * so the shoulders deepen and the bottom corners open continuously while the
+ * size spring runs instead of flipping between two fixed radii.
  */
-internal fun notchShape(expanded: Boolean, style: NotchStyle): CornerBasedShape {
+internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
     if (style.capsule) {
         // Round all four corners; a generous radius clamps to a stadium at the
         // slim collapsed height and a soft pill when expanded.
         val corner = if (expanded) 18.dp else 14.dp
         return RoundedCornerShape(corner)
     }
-    val corner = if (expanded) 18.dp else 13.dp
-    return RoundedCornerShape(bottomStart = corner, bottomEnd = corner)
+    return GenericShape { size, _ ->
+        addPath(flushNotchPath(0f, 0f, size.width, size.height))
+    }
+}
+
+/** The flush notch silhouette inside [left]..[right] x [top]..[bottom]. */
+private fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
+    val w = right - left
+    val h = bottom - top
+    return Path().apply {
+        if (w > 0f && h > 0f) {
+            val inset = (w * 0.055f).coerceAtMost(h * 0.55f)
+            val bottomR = (h * 0.30f).coerceAtMost(w * 0.08f)
+            val shoulder = (h * 0.32f).coerceAtMost((h - bottomR) * 0.9f)
+            moveTo(left + inset, top)
+            lineTo(right - inset, top)
+            cubicTo(
+                right - inset * 0.18f, top,
+                right, top + shoulder * 0.45f,
+                right, top + shoulder
+            )
+            lineTo(right, bottom - bottomR)
+            quadraticTo(right, bottom, right - bottomR, bottom)
+            lineTo(left + bottomR, bottom)
+            quadraticTo(left, bottom, left, bottom - bottomR)
+            lineTo(left, top + shoulder)
+            cubicTo(left, top + shoulder * 0.45f, left + inset * 0.18f, top, left + inset, top)
+            close()
+        }
+    }
 }
 
 /**
- * Corner radius as a value for the outline ring and the Mac blur panel,
- * matching notchShape.
+ * Border matching [notchShape]. The flush notch is a generic outline, and
+ * `Modifier.border` renders generic outlines through an offscreen bitmap that
+ * fails on a zero-size first frame, so its rim is stroked directly instead.
+ * Capsule styles keep the cheaper rounded border.
+ */
+internal fun Modifier.notchBorder(
+    width: Dp,
+    color: Color,
+    expanded: Boolean,
+    style: NotchStyle
+): Modifier = when {
+    width.value <= 0f -> this
+    style.capsule -> border(width, color, RoundedCornerShape(if (expanded) 18.dp else 14.dp))
+    else -> drawBehind {
+        val stroke = width.toPx()
+        val half = stroke / 2f
+        if (size.width > stroke && size.height > stroke) {
+            val path = flushNotchPath(half, half, size.width - half, size.height - half)
+            drawPath(path, color, style = Stroke(width = stroke))
+        }
+    }
+}
+
+/**
+ * Bottom-corner radius for the blur panel and helper region. The flush notch
+ * has no single radius (its shoulders are curved), so this mirrors its bottom
+ * corners; capsule styles use their shape radius.
  */
 internal fun notchCornerRadius(expanded: Boolean, style: NotchStyle): Dp {
     if (style.capsule) return if (expanded) 18.dp else 14.dp
-    return if (expanded) 18.dp else 13.dp
+    return if (expanded) 25.dp else 10.dp
 }

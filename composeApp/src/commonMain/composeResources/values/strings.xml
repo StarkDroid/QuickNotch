@@ -59,6 +59,7 @@
     <string name="reset">Reset</string>
     <string name="notch_style">Notch Style</string>
     <string name="surface_theme">Surface Theme</string>
+    <string name="welcome_greeting">Welcome, %1$s</string>
     <string name="blur_intensity_title">Blur Intensity</string>
     <string name="blur_tint_title">Black Tint</string>
     <string name="fisheye_title">Icon Fish-eye Magnification</string>

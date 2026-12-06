@@ -14,7 +14,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -68,6 +67,8 @@ import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.model.WaveformTint
+import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.welcome_greeting
 import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
@@ -82,6 +83,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Point
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 
 /** Root of the overlay: state and choreography; drawing lives in the sibling files. */
 /** Hugs the measured width, bounded by the fixed native window. */
@@ -152,6 +154,18 @@ internal fun FloatingNotchOverlay(
     val favorites by repository.favorites.collectAsState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+
+    // Fresh launch only: the animated greeting owns the pill until it leaves, then the
+    // QuickView crossfades in underneath it.
+    var welcomeVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(WelcomeHoldMs)
+        welcomeVisible = false
+    }
+    val welcomeText = stringResource(
+        Res.string.welcome_greeting,
+        remember { welcomeDisplayName() }
+    )
 
     // AWT screen coordinates go stale once macOS parks the island above the menu bar, so track the drift.
     // The native read must stay off this dispatcher: a synchronous EDT to AppKit hop can deadlock both.
@@ -367,12 +381,27 @@ internal fun FloatingNotchOverlay(
         formula = formulaCollapsed,
         window = metrics.window
     )
-    val targetSize = if (islandExpanded) metrics.islandFor(true)
-    else formulaCollapsed.copy(width = collapsedWidth)
+    val targetSize = when {
+        islandExpanded -> metrics.islandFor(true)
+        welcomeVisible -> formulaCollapsed.copy(
+            width = maxOf(collapsedWidth, (welcomeText.length * 11f).dp + 36.dp)
+                .coerceAtMost(metrics.window.width),
+            height = maxOf(formulaCollapsed.height, 42.dp)
+        )
+        else -> formulaCollapsed.copy(width = collapsedWidth)
+    }
     // Kept as State (not `by`): a composition-phase read recomposes this whole overlay on every
     // spring frame, the dominant jank source. These are read only in layout/snapshot phases.
-    val animatedWidth = animateDpAsState(targetSize.width, notchSizeSpring(), label = "notchWidth")
-    val animatedHeight = animateDpAsState(targetSize.height, notchSizeSpring(), label = "notchHeight")
+    val animatedWidth = animateDpAsState(
+        targetSize.width,
+        notchSizeSpring(islandExpanded, config.style),
+        label = "notchWidth"
+    )
+    val animatedHeight = animateDpAsState(
+        targetSize.height,
+        notchSizeSpring(islandExpanded, config.style),
+        label = "notchHeight"
+    )
     val shape = notchShape(islandExpanded, config.style)
 
     // Publishes the island rect in window-client pixels for click-through; null means the whole
@@ -483,7 +512,7 @@ internal fun FloatingNotchOverlay(
                             )
                         }
                     )
-                    .border(surface.borderWidth.dp, surface.border, shape),
+                    .notchBorder(surface.borderWidth.dp, surface.border, islandExpanded, config.style),
                 contentAlignment = Alignment.Center
             ) {
                 // The captured strip, already inpainted and blurred on the daemon thread, drawn 1:1
@@ -503,6 +532,23 @@ internal fun FloatingNotchOverlay(
                                 .islandSurface(NotchSurface.TRANSLUCENT, null, true, true)
                         )
                     }
+                }
+                // Launch greeting first: it owns the pill on a fresh start, then leaves
+                // so the QuickView can crossfade in below.
+                AnimatedVisibility(
+                    visible = welcomeVisible && !showDock,
+                    enter = fadeIn(tween(180)) +
+                        scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = tween(260)
+                        ),
+                    exit = fadeOut(tween(260)) +
+                        scaleOut(
+                            targetScale = 0.96f,
+                            animationSpec = tween(260)
+                        )
+                ) {
+                    WelcomeGreeting(text = welcomeText)
                 }
                 // Keep the quickview up until the dock is visible so the two surfaces cross at once;
                 // idle slides down like a curtain while the dock scales up from behind it.
@@ -545,7 +591,7 @@ internal fun FloatingNotchOverlay(
                     WaveformWhite
                 }
                 AnimatedVisibility(
-                    visible = !showDock,
+                    visible = !showDock && !welcomeVisible,
                     enter = quickEnter,
                     exit = quickExit
                 ) {
@@ -763,6 +809,18 @@ private fun Modifier.animatedIslandSize(
 
 // How often the System Accent surface re-reads the OS accent.
 private const val SystemAccentPollMs = 3000L
+
+/** How long the launch greeting owns the pill before the QuickView takes over. */
+private const val WelcomeHoldMs = 2_050L
+
+/** First-name form of the OS account name for the launch greeting. */
+private fun welcomeDisplayName(): String {
+    val raw = System.getProperty("user.name").orEmpty()
+    val account = raw.substringAfter('\\').substringBefore('@').trim()
+    val first = account.split(Regex("[\\s._-]+")).firstOrNull { it.isNotBlank() }
+        ?: return "there"
+    return first.take(18).replaceFirstChar { it.uppercaseChar() }
+}
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width

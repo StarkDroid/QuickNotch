@@ -26,11 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -378,8 +380,46 @@ internal fun NotchProgressOutlineForSession(
     // and draws nothing of its own besides the outline stroke.
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            val f = eased
-            if (f <= 0f) return@Canvas
+            drawNotchProgress(spec, eased, accent)
+        }
+    }
+}
+
+/** Length of a cubic Bezier segment, sampled along the curve. */
+private fun cubicLength(
+    from: Offset,
+    control1: Offset,
+    control2: Offset,
+    to: Offset
+): Float {
+    var length = 0f
+    var px = from.x
+    var py = from.y
+    val steps = 12
+    for (i in 1..steps) {
+        val t = i / steps.toFloat()
+        val u = 1f - t
+        val x = u * u * u * from.x + 3f * u * u * t * control1.x +
+            3f * u * t * t * control2.x + t * t * t * to.x
+        val y = u * u * u * from.y + 3f * u * u * t * control1.y +
+            3f * u * t * t * control2.y + t * t * t * to.y
+        val dx = x - px
+        val dy = y - py
+        length += kotlin.math.sqrt(dx * dx + dy * dy)
+        px = x
+        py = y
+    }
+    return length
+}
+
+@Suppress("LongMethod")
+private fun DrawScope.drawNotchProgress(
+    spec: NotchOutlineSpec,
+    fraction: Float,
+    accent: Color
+) {
+    val f = fraction
+    if (f <= 0f) return
             // The stroke rides CENTRED on the island's edge: the island's own
             // clip would cut the outer half, so this canvas lives in the
             // padded wrapper as the island's sibling, with the island's
@@ -387,18 +427,43 @@ internal fun NotchProgressOutlineForSession(
             // island hugs the screen edge.
             val strokePx = 2.dp.toPx()
             val padPx = spec.outerPad.toPx()
-            val r = spec.radius.toPx().coerceAtLeast(0f)
             val w = size.width - padPx * 2f
             val h = size.height - padPx
-            if (w <= 0f || h <= 0f) return@Canvas
+            if (w <= 0f || h <= 0f) return
             val ox = padPx
             // Top edge of the island in canvas coords (flush, no top margin).
             val oy = 0f
-            val top = if (spec.roundTop) r else 0f
-            // Perimeter from top-left clockwise; Android angles run clockwise, so the
-            // bottom quarters sweep negative.
+            val capsule = spec.roundTop
+            // The flush notch's bottom radius and shoulders are proportional to
+            // the island, exactly as in notchShape; capsule styles use their
+            // fixed shape radius and square top corners.
+            val r = if (capsule) {
+                spec.radius.toPx().coerceAtLeast(0f)
+            } else {
+                (h * 0.30f).coerceAtMost(w * 0.08f).coerceAtLeast(0f)
+            }
+            val top = if (capsule) r else 0f
+            val inset = if (capsule) 0f else (w * 0.055f).coerceAtMost(h * 0.55f)
+            val shoulder = if (capsule) {
+                top
+            } else {
+                (h * 0.32f).coerceAtMost((h - r) * 0.9f)
+            }
+            // Perimeter from the island's top-left clockwise; Android angles run
+            // clockwise, so the bottom quarters sweep negative. The flush style
+            // starts at its shoulder inset and ends at the matching inset, so
+            // the ring traces the visible silhouette instead of the screen edge.
             val path = Path().apply {
-                moveTo(ox, oy + top)
+                if (capsule) {
+                    moveTo(ox, oy + top)
+                } else {
+                    moveTo(ox + inset, oy)
+                    cubicTo(
+                        ox + inset * 0.18f, oy,
+                        ox, oy + shoulder * 0.45f,
+                        ox, oy + shoulder
+                    )
+                }
                 lineTo(ox, oy + h - r)
                 arcTo(
                     rect = Rect(ox, oy + h - 2f * r, ox + 2f * r, oy + h),
@@ -413,12 +478,30 @@ internal fun NotchProgressOutlineForSession(
                     sweepAngleDegrees = -90f,
                     forceMoveTo = false
                 )
-                lineTo(ox + w, oy + top)
+                lineTo(ox + w, oy + shoulder)
+                if (!capsule) {
+                    cubicTo(
+                        ox + w, oy + shoulder * 0.45f,
+                        ox + w - inset * 0.18f, oy,
+                        ox + w - inset, oy
+                    )
+                }
             }
-            // Analytic length (straights + two quarter arcs): dashing needs the
-            // real perimeter, and there is no public path measurer to ask.
-            val straights = 2f * (h - r - top) + (w - 2f * r)
-            val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
+            // Analytic length for the dash: the capsule's straights plus its
+            // corner arcs, or the flush notch's shoulders sampled along the
+            // same cubic the path uses.
+            val shoulderLength = if (capsule) {
+                0f
+            } else {
+                cubicLength(
+                    Offset(ox + inset, oy),
+                    Offset(ox + inset * 0.18f, oy),
+                    Offset(ox, oy + shoulder * 0.45f),
+                    Offset(ox, oy + shoulder)
+                )
+            }
+            val straights = 2f * (h - shoulder - r) + (w - 2f * r)
+            val total = (straights + 2f * shoulderLength + Math.PI.toFloat() * r).coerceAtLeast(1f)
             drawPath(
                 path = path,
                 color = accent,
@@ -431,6 +514,4 @@ internal fun NotchProgressOutlineForSession(
                     )
                 )
             )
-        }
-    }
 }

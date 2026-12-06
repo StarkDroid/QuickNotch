@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.starkdroid.quicknotch.model.NotchStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -18,12 +19,19 @@ import kotlin.math.cos
 // never overshoots its window footprint (which would clip) yet still feels
 // organic rather than linear.
 
-internal fun notchSizeSpring() = spring(
-    // A real settle, not a linear stop. The native window carries a transparent
-    // overshoot margin (DockLayout.SpringOvershoot*), so the island can bounce
-    // without clipping at the window edge.
-    dampingRatio = 0.75f,
-    stiffness = 400f,
+internal fun notchSizeSpring(
+    expanded: Boolean = false,
+    style: NotchStyle = NotchStyle.NOTCH
+) = spring(
+    // The default flush notch gets a visibly springy character: it overshoots
+    // a little on the way out and settles with a small rebound on the way in.
+    // Capsule styles keep the calmer near-critical spring.
+    dampingRatio = if (style == NotchStyle.NOTCH) {
+        if (expanded) 0.62f else 0.72f
+    } else {
+        0.75f
+    },
+    stiffness = if (style == NotchStyle.NOTCH) 360f else 400f,
     visibilityThreshold = Dp.VisibilityThreshold
 )
 
@@ -53,21 +61,21 @@ internal val DockFadeOut = tween<Float>(90)
 // it. Live music skips this because the shared-element morph carries the
 // content.
 internal val QuickViewSlideIn = spring<IntOffset>(
-    dampingRatio = 0.8f,
-    stiffness = 320f,
+    dampingRatio = 0.68f,
+    stiffness = 300f,
     visibilityThreshold = IntOffset.VisibilityThreshold
 )
 internal val QuickViewSlideOut = spring<IntOffset>(
-    dampingRatio = 0.9f,
-    stiffness = 380f,
+    dampingRatio = 0.78f,
+    stiffness = 340f,
     visibilityThreshold = IntOffset.VisibilityThreshold
 )
 internal val QuickViewFadeOut = tween<Float>(420)
 
 /** A clip-safe scale pop for the quickview handoff (it only shrinks). */
 internal fun quickViewPopSpring() = spring(
-    dampingRatio = 0.9f,
-    stiffness = 520f,
+    dampingRatio = 0.75f,
+    stiffness = 460f,
     visibilityThreshold = 0.001f
 )
 internal const val QuickViewPopScale = 0.96f
@@ -88,8 +96,8 @@ internal val IdleDockFadeIn = tween<Float>(300, easing = FastOutSlowInEasing)
 internal val IdleDockFadeOut = tween<Float>(180)
 
 internal fun dockRevealSpring() = spring(
-    dampingRatio = 0.86f,
-    stiffness = 340f,
+    dampingRatio = 0.78f,
+    stiffness = 330f,
     visibilityThreshold = 0.001f
 )
 
@@ -125,7 +133,7 @@ internal const val DockLabelFontSizeFactor = 0.145f
  * Hard limit on waiting for the size spring, so an interrupted animation
  * cannot leave the notch stuck.
  */
-internal const val IslandSettleTimeoutMs = 650L
+internal const val IslandSettleTimeoutMs = 800L
 
 /**
  * Cosine-squared falloff peaking at the cursor and easing to 1.0 at
