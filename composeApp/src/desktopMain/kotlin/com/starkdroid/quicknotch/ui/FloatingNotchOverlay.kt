@@ -333,19 +333,26 @@ internal fun FloatingNotchOverlay(
 
     // The dock is the island's sibling, so the fading dock is not clipped by the shrinking pill.
     val islandExpanded = isExpanded || dockState.currentState || dockState.targetState
+    FrameDiagnosticsSampler(active = islandExpanded)
 
     // Applies to the collapsed HUD only; the expanded dock keeps the picked material. Not a
     // NotchSurface entry, so the three materials keep their meaning everywhere else.
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val blurNative = windowsBlur != null || macBlur.available
-    // Both carriers are switched off, not hidden, or the panel/frost would paint back the body.
-    val blurActive = !gameTransparent && config.surface == NotchSurface.TRANSLUCENT && blurNative
+    // The blurred material follows the surface, not the slider. The slider changes the
+    // frost's sigma only; the tint stays fixed so dragging it never just darkens the glass.
+    // Zero keeps the same glass but stops the capture entirely.
+    val blurSurface = !gameTransparent &&
+        config.surface == NotchSurface.TRANSLUCENT &&
+        blurNative
+    val blurActive = blurSurface && config.blurRadius > BlurRadiusMin
     val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
-    // Windows paints its frost inside the window, so the painted body must get out of the way;
-    // macOS keeps the painted scrim over the native panel.
+    val blurRadiusPx = with(density) { notchCornerRadius(islandExpanded, config.style).toPx() }
+    // Windows paints the backdrop in the capture thread, so the painted body must get out of
+    // the way; the scrim still goes over it for contrast.
     val frostActive = blurActive && windowsBlur != null
-    val surface = remember(config.surface, accent, blurActive, blurIntensity, gameTransparent) {
-        IslandSurface.styleFor(config.surface, accent, blurActive, blurIntensity, gameTransparent)
+    val surface = remember(config.surface, accent, blurSurface, config.blurTint, gameTransparent) {
+        IslandSurface.styleFor(config.surface, accent, blurSurface, config.blurTint, gameTransparent)
     }
 
     // Wrapping branches report their measured width and the island shrinks to exactly that;
@@ -373,7 +380,7 @@ internal fun FloatingNotchOverlay(
     fun publishTouchTarget(coords: LayoutCoordinates?) {
         if (coords == null || !coords.isAttached) {
             onTouchTargetChange(null)
-            windowsBlur?.updateIsland(null)
+            windowsBlur?.updateIsland(null, blurRadiusPx, config.style.capsule)
             return
         }
         val windowOffset = coords.localToWindow(Offset.Zero)
@@ -385,7 +392,7 @@ internal fun FloatingNotchOverlay(
             sizePx.height
         )
         onTouchTargetChange(rect)
-        windowsBlur?.updateIsland(rect)
+        windowsBlur?.updateIsland(rect, blurRadiusPx, config.style.capsule)
     }
 
     // The progress outline straddles the island edge, so its outer half needs a margin that exists
@@ -399,7 +406,7 @@ internal fun FloatingNotchOverlay(
     val outlineRadius = notchCornerRadius(islandExpanded, config.style)
 
     // Native blur follows the surface, not a toggle; both carriers fail soft to the painted surfaces.
-    LaunchedEffect(blurActive, blurIntensity, islandExpanded, config.style) {
+    LaunchedEffect(blurActive, blurIntensity, islandExpanded, config.style, config.alwaysOnTop) {
         windowsBlur?.setBlur(blurActive, blurIntensity)
         if (blurActive) {
             // Per-frame geometry without per-frame composition: a snapshotFlow relays each spring tick.
@@ -470,8 +477,8 @@ internal fun FloatingNotchOverlay(
                             Modifier.islandSurface(
                                 config.surface,
                                 accent,
-                                blurActive,
-                                blurIntensity,
+                                blurSurface,
+                                config.blurTint,
                                 gameTransparent
                             )
                         }
@@ -485,9 +492,17 @@ internal fun FloatingNotchOverlay(
                 if (frostBlur != null) {
                     WindowsFrost(
                         blur = frostBlur,
-                        intensity = blurIntensity,
                         modifier = Modifier.matchParentSize()
                     )
+                    // Optional contrast scrim above the frost; the overlay body is skipped
+                    // while the captured frame is active, so the tint is drawn here.
+                    if (config.blurTint) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .islandSurface(NotchSurface.TRANSLUCENT, null, true, true)
+                        )
+                    }
                 }
                 // Keep the quickview up until the dock is visible so the two surfaces cross at once;
                 // idle slides down like a curtain while the dock scales up from behind it.
@@ -708,31 +723,22 @@ internal fun FloatingNotchOverlay(
 }
 
 /**
- * Windows backdrop frost: the captured strip behind the island, already inpainted and blurred,
- * drawn 1:1 under the scrim. The frame is read in this leaf only, so a capture tick redraws the
- * island and never recomposes the overlay.
+ * Windows backdrop: the captured strip, drawn 1:1 and clipped by the island shape. No scrim or
+ * sheen is added, so the slider only changes the blur strength. The frame is read in this leaf
+ * only, so a capture tick redraws the island and never recomposes the overlay.
  */
 @Composable
 private fun WindowsFrost(
     blur: WindowsBackdropBlur,
-    intensity: Int,
     modifier: Modifier = Modifier
 ) {
     val frame by blur.frame.collectAsState()
-    Box(modifier = modifier) {
-        frame?.let {
-            Image(
-                bitmap = it,
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        // Scrim above the frost: bright wallpapers would otherwise wash the white quickview out.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .islandSurface(NotchSurface.TRANSLUCENT, null, true, intensity)
+    frame?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = modifier
         )
     }
 }

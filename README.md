@@ -110,7 +110,8 @@ site, run `npm run dev:oauth` in `web/`, then start the app with
 `QUICKNOTCH_WEB_BASE=http://localhost:5173 ./gradlew :composeApp:run`.
 
 Run the app with `:composeApp:run`, not `java -jar`. The plain jar has no manifest and
-the bridges are synced by the build.
+the bridges are synced by the build. A dev run replaces the previous instance, so the
+notch always shows the tree you just built.
 
 Calendar sign-in needs a Google OAuth client, and this repository carries
 neither half of it: the client id names this project's client, the secret
@@ -164,8 +165,11 @@ feed the app and the [website changelog](https://quicknotch.app/changelog) read.
 | `release:patch`, `patch`, `fix`, `bug` | patch |
 | anything else | minor |
 
-A PR that only touches `web/`, docs or CI merges without producing a build. Local builds
-report `2.0.0` unless CI passes the published number with `-PappVersion=x.y.z`.
+A PR that only touches `web/`, docs or CI merges without producing a build. A local
+build takes the latest published version from `web/src/lib/data/changelog.json` and
+appends the checked-out commit (`2.3.0-dev+48d82b7`, plus `.dirty` when the tree has
+uncommitted changes), so `./gradlew :composeApp:run` needs no `-PappVersion`. Release CI
+still passes the planned number.
 
 ## Contributing
 

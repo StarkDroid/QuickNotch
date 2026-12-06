@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import com.starkdroid.quicknotch.datasource.BlurRadiusMax
-import com.starkdroid.quicknotch.datasource.BlurRadiusMin
 import com.starkdroid.quicknotch.model.NotchSurface
 
 /**
@@ -51,40 +49,23 @@ internal object IslandSurface {
     )
 
     /**
-     * Dark scrim over the native blur for contrast, with the sheen that
-     * sells the frost; the slider drives its depth.
+     * The blurred surface is the captured backdrop itself. The optional black
+     * tint adds contrast on bright wallpapers; with it off, the desktop's own
+     * colours show through unchanged.
      */
-    private fun blurScrimFor(level: Int): Style {
-        val clamped = level.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        val alpha = (ScrimBaseAlpha + clamped * ScrimAlphaPerStep).coerceIn(0f, 0.6f)
-        return Style(
-            fill = SolidColor(Color.Black.copy(alpha = alpha)),
-            sheen = blurSheen,
-            // No rim in blurred mode: the frost's own edge already delimits the
-            // island against the desktop, and a white hairline drawn over it
-            // reads as a bright border around the blur.
-            border = Color.Transparent,
-            borderWidth = 0f
-        )
-    }
-
-    // Scrim ramp for the blurred surface: the native frost blurs without
-    // adding light, so the scrim alpha carries the intensity slider end to
-    // end (near-clear glass at 0, deep frost at the max) while staying light
-    // enough that the frost texture survives it.
-    private const val ScrimBaseAlpha = 0.04f
-    private const val ScrimAlphaPerStep = 0.006f
-
-    /**
-     * Brighter sheen for the blurred surface, which has no bright body of
-     * its own.
-     */
-    private val blurSheen = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.16f),
-        0.35f to Color.White.copy(alpha = 0.05f),
-        0.7f to Color.Transparent,
-        1f to Color.White.copy(alpha = 0.07f)
+    private fun blurGlass(tint: Boolean): Style = Style(
+        fill = if (tint) {
+            SolidColor(Color.Black.copy(alpha = BlurTintAlpha))
+        } else {
+            SolidColor(Color.Transparent)
+        },
+        sheen = null,
+        border = Color.Transparent,
+        borderWidth = 0f
     )
+
+    /** Fixed scrim depth for the optional tint; never driven by the slider. */
+    private const val BlurTintAlpha = 0.12f
 
     // The accent style is a function of the OS accent, so it can't live in the
     // static map above; it is rebuilt only when the accent value changes (a
@@ -108,13 +89,13 @@ internal object IslandSurface {
         surface: NotchSurface,
         accent: Color?,
         blurred: Boolean = false,
-        blurLevel: Int = BlurRadiusMax,
+        blurTint: Boolean = false,
         transparentInGame: Boolean = false
     ): Style =
         if (transparentInGame) {
             gameTransparent
         } else if (blurred) {
-            blurScrimFor(blurLevel)
+            blurGlass(blurTint)
         } else if (surface == NotchSurface.SYSTEM_ACCENT) {
             styleForAccent(accent)
         } else {
@@ -138,15 +119,15 @@ internal object IslandSurface {
      * the notch stays glassy rather than reading as a solid colour swatch.
      */
     private fun buildAccented(accent: Color): Style {
-        val accentRim = accent.copy(alpha = 0.55f)
+        val accentRim = accent.copy(alpha = 0.7f)
         return Style(
             fill = Brush.verticalGradient(
-                0f to lerp(Color(0xC01C2637), accent, 0.16f),
-                0.55f to lerp(Color(0xAB101723), accent, 0.13f),
-                1f to lerp(Color(0xB80A0D15), accent, 0.10f)
+                0f to lerp(Color(0xC01C2637), accent, 0.30f),
+                0.55f to lerp(Color(0xAB101723), accent, 0.24f),
+                1f to lerp(Color(0xB80A0D15), accent, 0.18f)
             ),
             sheen = Brush.linearGradient(
-                0f to accent.copy(alpha = 0.20f),
+                0f to accent.copy(alpha = 0.30f),
                 0.35f to Color.White.copy(alpha = 0.025f),
                 0.7f to Color.Transparent,
                 1f to Color.White.copy(alpha = 0.05f)
@@ -166,10 +147,10 @@ internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
     blurred: Boolean = false,
-    blurLevel: Int = BlurRadiusMax,
+    blurTint: Boolean = false,
     transparentInGame: Boolean = false
 ): Modifier {
-    val style = IslandSurface.styleFor(surface, accent, blurred, blurLevel, transparentInGame)
+    val style = IslandSurface.styleFor(surface, accent, blurred, blurTint, transparentInGame)
     var m = this.background(style.fill)
     if (style.sheen != null) m = m.background(style.sheen)
     return m

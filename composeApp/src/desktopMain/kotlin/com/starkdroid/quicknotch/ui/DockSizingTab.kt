@@ -25,6 +25,7 @@ import com.starkdroid.quicknotch.datasource.BlurRadiusMax
 import com.starkdroid.quicknotch.datasource.BlurRadiusMin
 import com.starkdroid.quicknotch.generated.resources.base_icon_size_title
 import com.starkdroid.quicknotch.generated.resources.blur_intensity_title
+import com.starkdroid.quicknotch.generated.resources.blur_tint_title
 import com.starkdroid.quicknotch.generated.resources.clock_24h
 import com.starkdroid.quicknotch.generated.resources.clock_date_format
 import com.starkdroid.quicknotch.generated.resources.clock_show_date
@@ -126,6 +127,14 @@ internal fun DockSizingTab(
                             ).toFloat(),
                             valueRange = BlurRadiusMin.toFloat()..BlurRadiusMax.toFloat(),
                             onValueChange = { onUpdate { cfg -> cfg.copy(blurRadius = it.toInt()) } }
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        BehaviorSwitchRow(
+                            title = stringResource(Res.string.blur_tint_title),
+                            checked = config.blurTint,
+                            onCheckedChange = { checked ->
+                                onUpdate { cfg -> cfg.copy(blurTint = checked) }
+                            }
                         )
                     }
                 }

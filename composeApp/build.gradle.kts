@@ -30,9 +30,39 @@ detekt {
 
 // The release workflow owns the real number: it passes `-PappVersion=x.y.z`
 // computed from the published changelog, so CI never mutates a tracked file.
-// A local build falls back to the 2.0.0 series so the settings window and the
-// updater compare against something meaningful.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("2.0.0")
+//
+// A local build derives that base from the site changelog and stamps the
+// checked-out commit on top, e.g. `2.3.0-dev+48d82b7.dirty`. `./gradlew run`
+// therefore always builds the current tree with no hand-entered number, and
+// the Settings/Changelog footer names the exact code that is running. The
+// stamp is build metadata, so the updater still compares it as `2.3.0`.
+fun git(vararg args: String): String? = runCatching {
+    providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine(listOf("git") + args)
+    }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() }
+
+val publishedVersion: String = runCatching {
+    Regex("\"latest\"\\s*:\\s*\"([^\"]+)\"")
+        .find(rootProject.file("web/src/lib/data/changelog.json").readText())
+        ?.groupValues
+        ?.get(1)
+}.getOrNull()?.takeIf { it.isNotBlank() }
+    ?: git("describe", "--tags", "--abbrev=0")?.removePrefix("v")?.substringBefore('-')
+    ?: "0.0.0"
+
+val requestedVersion = providers.gradleProperty("appVersion").orNull
+// Packaging tasks need a plain x.y.z; the develop stamp only goes in the
+// binary's AppVersion.VERSION.
+version = requestedVersion ?: publishedVersion
+val appVersion = requestedVersion ?: run {
+    val stamp = listOfNotNull(
+        git("rev-parse", "--short=7", "HEAD"),
+        "dirty".takeIf { git("status", "--porcelain", "--untracked-files=normal") != null }
+    ).joinToString(".")
+    if (stamp.isEmpty()) "$publishedVersion-dev" else "$publishedVersion-dev+$stamp"
+}
 
 // Neither half of the Google OAuth client is in this repository. Both are read
 // from the environment (what CI uses) or from a maintainer's ignored
@@ -58,8 +88,6 @@ fun oauthSetting(property: String, environment: String): String =
 val googleClientId: String = oauthSetting("googleClientId", "QUICKNOTCH_GOOGLE_CLIENT_ID")
 val googleClientSecret: String = oauthSetting("googleClientSecret", "QUICKNOTCH_GOOGLE_CLIENT_SECRET")
 
-version = appVersion
-
 // `AppVersion.VERSION` is generated rather than hardcoded in a string resource:
 // the updater has to compare the running version with a release tag, and a
 // hand-edited string drifts from what the installer was actually built as.
@@ -77,8 +105,7 @@ val generateAppVersion by tasks.registering {
 
             /**
              * The version this binary was built as. Injected by the
-             * `generateAppVersion` Gradle task from `project.version`; never
-             * edit by hand.
+             * `generateAppVersion` Gradle task; never edit by hand.
              */
             internal object AppVersion {
                 const val VERSION: String = "$current"
@@ -214,7 +241,9 @@ val packageInnoInstaller by tasks.registering {
     dependsOn("packageMsi", generateAppVersion)
     onlyIf { hostIsWindows }
 
-    val msi = layout.buildDirectory.file("compose/binaries/main/msi/QuickNotch-$appVersion.msi")
+    // `project.version` is the plain x.y.z even for a local build; the develop
+    // stamp lives only in AppVersion.VERSION and must not leak into MSI names.
+    val msi = layout.buildDirectory.file("compose/binaries/main/msi/QuickNotch-$version.msi")
     val outputDir = layout.buildDirectory.dir("compose/binaries/main/inno")
     val script = project.file("installer/quicknotch.iss")
     val license = project.file("../LICENSE")
@@ -239,7 +268,7 @@ val packageInnoInstaller by tasks.registering {
         project.exec {
             commandLine(
                 iscc.absolutePath,
-                "/DMyAppVersion=$appVersion",
+                "/DMyAppVersion=$version",
                 "/DMyMsi=${msi.get().asFile.absolutePath}",
                 "/DMyOutputDir=${out.absolutePath}",
                 "/DMyLicense=${license.absolutePath}",
@@ -414,6 +443,15 @@ if (hostIsMac) {
         (this as JavaExec).doFirst {
             args("-ApplePersistenceIgnoreStateQuietly", "YES")
         }
+    }
+}
+
+// A dev run takes over the app's single-instance lock (see `takeInstanceLock`
+// in main.kt), so `./gradlew run` shows the tree that was just built instead of
+// exiting behind a previous instance. Installed builds never set this marker.
+tasks.matching { it.name == "run" }.configureEach {
+    (this as JavaExec).doFirst {
+        environment("QUICKNOTCH_DEV_RUN", "1")
     }
 }
 
