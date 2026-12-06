@@ -28,6 +28,7 @@ import com.starkdroid.quicknotch.calendar.GoogleCalendar
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.calendar.calendarUpcomingCount
 import com.starkdroid.quicknotch.datasource.AppPaths
+import com.starkdroid.quicknotch.datasource.AppLog
 import com.starkdroid.quicknotch.datasource.AppUpdates
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.StartupManager
@@ -78,33 +79,101 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.awt.Toolkit
 import java.awt.event.MouseWheelListener
-import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
+import java.time.Instant
+import java.util.concurrent.TimeUnit
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
 /** File lock held for the whole process lifetime; released on exit. */
 private var instanceLockChannel: FileChannel? = null
 
+/** How long a dev run waits for the previous process to release the lock. */
+private const val LockAttempts = 8
+private const val RetryLockMs = 200L
+private const val StopTimeoutMs = 3_000L
+private const val StartTimeSlackMs = 1_000L
+
+/** Set by the Gradle `run` task, never by an installed build. */
+private fun isDevRun(): Boolean = System.getenv("QUICKNOTCH_DEV_RUN") == "1"
+
+private data class LockOwner(val pid: Long, val startedAt: Long)
+
+private fun readLockOwner(): LockOwner? = try {
+    val parts = AppPaths.configDir.resolve("instance.owner").readText().trim().split('|')
+    if (parts.size < 2) null else LockOwner(parts[0].toLong(), parts[1].toLong())
+} catch (_: Exception) {
+    null
+}
+
+private fun writeLockOwner() {
+    val self = ProcessHandle.current()
+    val startedAt = self.info().startInstant().orElse(Instant.EPOCH).toEpochMilli()
+    runCatching {
+        AppPaths.configDir.resolve("instance.owner").writeText("${self.pid()}|$startedAt")
+    }
+}
+
+/**
+ * Stops the previous app instance so a developer run replaces it. The owner
+ * file records the PID *and* its start time, so a recycled PID is never killed.
+ */
+private fun replacePreviousRun(): Boolean {
+    val owner = readLockOwner()
+    val previous = owner?.let { ProcessHandle.of(it.pid).orElse(null) }
+    val startedAt = previous?.info()?.startInstant()?.orElse(null)?.toEpochMilli()
+    var replaced = false
+    if (owner != null && previous != null && startedAt != null) {
+        if (abs(startedAt - owner.startedAt) <= StartTimeSlackMs) {
+            AppLog.line("instance: replacing the previous run (pid ${owner.pid})")
+            previous.destroy()
+            runCatching { previous.onExit().get(StopTimeoutMs, TimeUnit.MILLISECONDS) }
+            if (previous.isAlive) previous.destroyForcibly()
+            replaced = true
+        }
+    }
+    return replaced
+}
+
 /**
  * Ensures one notch: a second process would stack an identical overlay that reads as a single
- * frozen pill. Fails open, since a lock hiccup must never prevent launch.
+ * frozen pill. A Gradle dev run takes over the running instance instead, so `./gradlew run`
+ * always shows the freshly built tree rather than silently leaving the previous build on
+ * screen. Fails open, since a lock hiccup must never prevent launch.
  */
 private fun takeInstanceLock(): Boolean = try {
     val lockFile = AppPaths.configDir.resolve("instance.lock")
     lockFile.parentFile?.mkdirs()
-    val channel = FileOutputStream(lockFile, true).channel
-    if (channel.tryLock() == null) {
+    var replaced = false
+    repeat(LockAttempts) {
+        val raf = RandomAccessFile(lockFile, "rw")
+        val channel = raf.channel
+        try {
+            if (channel.tryLock() != null) {
+                instanceLockChannel = channel
+                writeLockOwner()
+                return true
+            }
+        } catch (_: Exception) {
+            // tryLock can throw on some filesystems; treat it as not acquired.
+        }
         channel.close()
-        false
-    } else {
-        instanceLockChannel = channel
-        true
+        // Only a dev run replaces the previous app; an installed copy exits,
+        // so double-launching it can never kill a running notch.
+        if (!isDevRun()) return false
+        if (!replaced) {
+            if (!replacePreviousRun()) return false
+            replaced = true
+        }
+        Thread.sleep(RetryLockMs)
     }
+    false
 } catch (_: Exception) {
     true
 }
