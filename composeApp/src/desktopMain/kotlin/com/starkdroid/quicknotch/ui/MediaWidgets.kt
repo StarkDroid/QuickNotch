@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +50,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,9 +85,11 @@ import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.theme.TextPrimary
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 
@@ -368,8 +374,11 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
 }
 
 /**
- * Playhead strip: a track, an album-coloured fill and a head when seeking is available; macOS
- * stays display-only, matching MediaRemote. The accent is a plain Color, never a per-frame brush.
+ * Material 3 wavy playhead: a sine track in the accent colour up to the thumb,
+ * faded behind it, with a round thumb when seeking is available; macOS stays
+ * display-only, matching MediaRemote. Dragging scrubs locally and seeks once
+ * on release — seeking per drag event spawned a PowerShell per event and
+ * could swamp the media app.
  */
 @Composable
 internal fun TrackProgress(
@@ -382,73 +391,84 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val barHeight = 5.dp
     val headSize = 11.dp
-    val laneInset = headSize / 2
-    val clamped = fraction.coerceIn(0f, 1f)
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    val effective = (scrub ?: fraction).coerceIn(0f, 1f)
+    fun ratio(x: Float, width: Int): Float =
+        (x / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(18.dp)
+            .height(20.dp)
             .then(
                 if (canSeek) {
                     Modifier.pointerInput(durationMs) {
                         detectTapGestures { position ->
-                            val ratio = (position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            onSeek((durationMs.toFloat() * ratio).roundToInt().toLong())
+                            onSeek((durationMs * ratio(position.x, size.width)).roundToLong())
                         }
                     }.pointerInput(durationMs) {
-                        detectDragGestures { change, _ ->
-                            val ratio = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            onSeek((durationMs.toFloat() * ratio).roundToInt().toLong())
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                scrub = ratio(offset.x, size.width)
+                            },
+                            onDragEnd = {
+                                val target = scrub
+                                scrub = null
+                                if (target != null) {
+                                    onSeek((durationMs * target).roundToLong())
+                                }
+                            },
+                            onDragCancel = { scrub = null }
+                        ) { change, _ ->
+                            change.consume()
+                            scrub = ratio(change.position.x, size.width)
                         }
                     }
                 } else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Track + fill share an inset lane so the head can sit flush with the
-        // 0% and 100% marks without spilling off the leading/trailing edges.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = laneInset),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(barHeight)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-            )
-            if (clamped > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clamped)
-                        .height(barHeight)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
-        }
-        // The head tracks the fill tip inside the same inset lane.
-        if (canSeek) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = laneInset),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(Modifier.fillMaxWidth(clamped)) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(headSize)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(2.dp, accent, CircleShape)
-                    )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val inset = (headSize / 2).toPx()
+            val left = inset
+            val right = size.width - inset
+            val laneW = right - left
+            if (laneW <= 0f) return@Canvas
+            val centerY = size.height / 2f
+            val amplitude = 3.dp.toPx()
+            val wavelength = 34.dp.toPx()
+            val stepPx = 3.dp.toPx()
+            fun wavePath(endX: Float): Path {
+                val path = Path()
+                var x = left
+                path.moveTo(x, centerY)
+                while (x < endX) {
+                    val nx = minOf(x + stepPx, endX)
+                    val fx = (nx - left) / laneW
+                    val envelope = minOf(1f, fx / 0.05f, (1f - fx) / 0.05f)
+                    val y = centerY +
+                        sin(2.0 * PI * (nx - left) / wavelength).toFloat() * amplitude * envelope
+                    path.lineTo(nx, y)
+                    x = nx
                 }
+                return path
+            }
+            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawPath(wavePath(right), Color.White.copy(alpha = 0.18f), style = stroke)
+            val tipX = left + effective * laneW
+            if (effective > 0f) {
+                drawPath(wavePath(tipX), accent, style = stroke)
+            }
+            if (canSeek) {
+                val radius = headSize.toPx() / 2f
+                drawCircle(Color.White, radius = radius, center = Offset(tipX, centerY))
+                drawCircle(
+                    accent,
+                    radius = radius,
+                    center = Offset(tipX, centerY),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            } else {
+                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, centerY))
             }
         }
     }
@@ -497,8 +517,14 @@ internal fun TransportControls(
             tint = tint
         )
         var playHovered by remember { mutableStateOf(false) }
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPressed by playInteraction.collectIsPressedAsState()
         val playScale by animateFloatAsState(
-            targetValue = if (playHovered && enabled) 1.08f else 1f,
+            targetValue = when {
+                playPressed && enabled -> 0.9f
+                playHovered && enabled -> 1.08f
+                else -> 1f
+            },
             animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
             label = "playHover"
         )
@@ -522,8 +548,8 @@ internal fun TransportControls(
                             .onPointerEvent(PointerEventType.Enter) { playHovered = true }
                             .onPointerEvent(PointerEventType.Exit) { playHovered = false }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                                interactionSource = playInteraction,
+                                indication = ripple(color = Color.White.copy(alpha = 0.35f)),
                                 role = Role.Button
                             ) {
                                 pendingPlay = !(state == PlaybackState.PLAYING)
@@ -561,7 +587,7 @@ internal fun TransportControls(
 /**
  * One flat transport button: hit area equals drawn area, no Material touch-target inflation.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TransportButton(
     onClick: () -> Unit,
@@ -573,10 +599,16 @@ private fun TransportButton(
     tint: Color
 ) {
     var hovered by remember { mutableStateOf(false) }
-    // Slight spring scale-up on hover: the affordance that the button is
-    // clickable, matching the play button's hover.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Hover grows the glyph; a press squashes it, and the spring releases it
+    // with a small bounce back to the hover size.
     val scale by animateFloatAsState(
-        targetValue = if (hovered && enabled) 1.12f else 1f,
+        targetValue = when {
+            pressed && enabled -> 0.88f
+            hovered && enabled -> 1.12f
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
         label = "transportHover"
     )
@@ -587,6 +619,7 @@ private fun TransportButton(
                 scaleX = scale
                 scaleY = scale
             }
+            .clip(CircleShape)
             .then(
                 // Pointer modifiers exist only while the page is interactive: clickable(enabled = false)
                 // still hit-tests, so an inactive page would keep intercepting input in its slot.
@@ -595,8 +628,8 @@ private fun TransportButton(
                         .onPointerEvent(PointerEventType.Enter) { hovered = true }
                         .onPointerEvent(PointerEventType.Exit) { hovered = false }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            interactionSource = interaction,
+                            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
                             role = Role.Button,
                             onClick = onClick
                         )
