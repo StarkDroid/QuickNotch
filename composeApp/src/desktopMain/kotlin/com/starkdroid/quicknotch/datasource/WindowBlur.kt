@@ -26,12 +26,16 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * DWM blur-behind over a rounded region, used by the dedicated helper window.
- * DWM only blurs behind a shaped window, so the helper's window region and its
- * blur region are the same rounded silhouette. The Compose overlay is never
- * shaped, which keeps its content and progress ring intact.
+ * Acrylic blur behind a rounded window region, used by the dedicated helper.
+ *
+ * `DwmEnableBlurBehindWindow` is a no-op on Windows 8 and later, so the helper
+ * uses `SetWindowCompositionAttribute` with the acrylic accent. Acrylic covers
+ * the whole window rectangle by itself, but on a non-layered window the window
+ * region clips it, so the helper's rounded region is also the blur's clip. The
+ * Compose overlay stays unshaped, which keeps its content and progress ring
+ * intact.
  */
-internal class WindowsDwmBlur(
+internal class WindowsAcrylicBlur(
     private val hwnd: WinDef.HWND,
     private val padPx: Int
 ) {
@@ -51,7 +55,6 @@ internal class WindowsDwmBlur(
     private var appliedRect: Rectangle? = null
     private var appliedRadius: Int = -1
     private var appliedRoundTop = false
-    private var currentRegion: WinDef.HRGN? = null
 
     fun enable(rect: Rectangle?, radius: Float, roundTop: Boolean): Boolean {
         wanted = true
@@ -64,7 +67,7 @@ internal class WindowsDwmBlur(
         _active.value = false
         appliedRect = null
         appliedRadius = -1
-        setBlurRegion(null)
+        setAcrylic(false)
         User32.INSTANCE.SetWindowRgn(hwnd, null, true)
     }
 
@@ -98,30 +101,23 @@ internal class WindowsDwmBlur(
     }
 
     private fun applyRegion(regionRect: Rectangle, radius: Int): Boolean {
-        val windowRegion = createRegion(regionRect, radius)
-        val blurRegion = createRegion(regionRect, radius)
-        var applied = false
-        if (windowRegion != null && blurRegion != null) {
-            // DWM only visibly blurs behind a shaped window; the same padded
-            // rounded region feeds both the window and the blur.
-            User32.INSTANCE.SetWindowRgn(hwnd, windowRegion, true)
-            applied = setBlurRegion(blurRegion)
-            if (applied) {
-                val wasActive = _active.value
-                appliedRect = regionRect
-                appliedRadius = radius
-                appliedRoundTop = roundTop
-                _active.value = true
-                if (!wasActive) AppLog.line("backdrop: DWM blur active")
-            } else {
-                User32.INSTANCE.SetWindowRgn(hwnd, null, true)
-                GDI32.INSTANCE.DeleteObject(blurRegion)
-                _active.value = false
-                wanted = false
-            }
+        val windowRegion = createRegion(regionRect, radius) ?: return false
+        User32.INSTANCE.SetWindowRgn(hwnd, windowRegion, true)
+        // The accent is a window attribute, so it only has to be set once; a
+        // later region update just re-clips the same acrylic surface.
+        val applied = _active.value || setAcrylic(true)
+        if (applied) {
+            val wasActive = _active.value
+            appliedRect = regionRect
+            appliedRadius = radius
+            appliedRoundTop = roundTop
+            _active.value = true
+            FrameDiagnostics.onRegionApplied()
+            if (!wasActive) AppLog.line("backdrop: acrylic blur active")
         } else {
-            windowRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
-            blurRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
+            User32.INSTANCE.SetWindowRgn(hwnd, null, true)
+            _active.value = false
+            wanted = false
         }
         return applied
     }
@@ -159,54 +155,64 @@ internal class WindowsDwmBlur(
         null
     }
 
-    private fun setBlurRegion(region: WinDef.HRGN?): Boolean = try {
-        val data = DwmBlurBehind().apply {
-            dwFlags = if (region == null) DwmBbEnable else DwmBbEnable or DwmBbBlurRegion
-            fEnable = if (region == null) 0 else 1
-            hRgnBlur = region
-            fTransitionOnMaximized = 0
+    /**
+     * Toggles the acrylic accent. The colour is nearly transparent so the
+     * Compose scrim, not a native tint, sets the surface colour.
+     */
+    private fun setAcrylic(enabled: Boolean): Boolean = try {
+        val policy = AccentPolicy().apply {
+            nAccentState = if (enabled) AccentAcrylic else AccentDisabled
+            nFlags = 0
+            nColor = AcrylicTint
+            nAnimationId = 0
             write()
         }
-        val result = DwmApi.INSTANCE.DwmEnableBlurBehindWindow(hwnd, data)
-        if (result != 0) {
-            AppLog.line("backdrop: DWM blur refused (hr=$result)")
-            false
-        } else {
-            replaceRegion(region)
-            FrameDiagnostics.onRegionApplied()
-            true
+        val data = WindowCompositionAttributeData().apply {
+            nAttribute = WcaAccentPolicy
+            pData = policy.pointer
+            ulDataSize = policy.size()
+            write()
         }
+        User32Ex.INSTANCE.SetWindowCompositionAttribute(hwnd, data) != 0
     } catch (_: Throwable) {
-        AppLog.line("backdrop: DWM blur call failed")
         false
     }
 
-    private fun replaceRegion(region: WinDef.HRGN?) {
-        currentRegion?.let { GDI32.INSTANCE.DeleteObject(it) }
-        currentRegion = region
-    }
-
     private companion object {
-        const val DwmBbEnable = 0x1
-        const val DwmBbBlurRegion = 0x2
+        const val AccentDisabled = 0
+        const val AccentAcrylic = 4
+        const val WcaAccentPolicy = 19
+
+        /** ABGR with a 1/255 alpha: blur with no visible native tint. */
+        const val AcrylicTint = 0x01000000
     }
 }
 
-@Structure.FieldOrder("dwFlags", "fEnable", "hRgnBlur", "fTransitionOnMaximized")
-internal class DwmBlurBehind : Structure() {
-    @JvmField var dwFlags: Int = 0
-    @JvmField var fEnable: Int = 0
-    @JvmField var hRgnBlur: WinDef.HRGN? = null
-    @JvmField var fTransitionOnMaximized: Int = 0
+@Structure.FieldOrder("nAccentState", "nFlags", "nColor", "nAnimationId")
+internal class AccentPolicy : Structure() {
+    @JvmField var nAccentState: Int = 0
+    @JvmField var nFlags: Int = 0
+    @JvmField var nColor: Int = 0
+    @JvmField var nAnimationId: Int = 0
+}
+
+@Structure.FieldOrder("nAttribute", "pData", "ulDataSize")
+internal class WindowCompositionAttributeData : Structure() {
+    @JvmField var nAttribute: Int = 0
+    @JvmField var pData: Pointer? = null
+    @JvmField var ulDataSize: Int = 0
 }
 
 @Suppress("FunctionNaming")
-private interface DwmApi : StdCallLibrary {
+internal interface User32Ex : StdCallLibrary {
     companion object {
-        val INSTANCE: DwmApi = Native.load("dwmapi", DwmApi::class.java)
+        val INSTANCE: User32Ex = Native.load("user32", User32Ex::class.java)
     }
 
-    fun DwmEnableBlurBehindWindow(hWnd: WinDef.HWND, data: DwmBlurBehind): Int
+    fun SetWindowCompositionAttribute(
+        hwnd: WinDef.HWND,
+        data: WindowCompositionAttributeData
+    ): Int
 }
 /**
  * Backdrop blur: a macOS helper panel; on Windows a native DWM blur helper,

@@ -17,9 +17,9 @@ config dir), on the 165 Hz development display:
 - Expand + collapse: p50 `6.1 ms`, p95 `6.9 ms`, max `12.7 ms` in steady state.
   The helper moves its window and updates its blur region on the spring's
   layout frames (43 region updates for one collapse).
-- The default blur is a native DWM helper window. The capture thread is idle
+- The default blur is a native helper window. The capture thread is idle
   while it is active.
-- The captured strip remains the fallback when the helper or DWM is unavailable.
+- The captured strip remains the fallback when the helper is unavailable.
 - Idle process cost after the 2.2.0 merge: ~3.4% of one core with a solid
   surface; the native helper adds ~0.8%. The captured strip ran a 30 fps
   BitBlt + Gaussian while blur was on.
@@ -37,12 +37,16 @@ composition/JIT, not the steady-state animation path.
   Windows only forwards that result to windows in the owning thread, so the
   overlay's margin swallowed clicks meant for other processes.
 - Windows backdrop blur is a dedicated helper popup inserted directly under the
-  overlay. It is a plain non-layered window, so DWM blur-behind works reliably,
-  and its rounded window region is also its blur region. The Compose window
+  overlay. It is a plain non-layered window, so a native accent can paint on it,
+  and its rounded window region also clips that accent. The Compose window
   stays unshaped, so its content and progress ring are never clipped. The
   overlay paints only the scrim and content above the helper.
-- `WS_EX_NOACTIVATE` is re-checked on the click-through poll because AWT clears
-  it after the frame is shown; clicks on the island no longer steal focus.
+- The overlay carries `WS_EX_TOOLWINDOW` (no taskbar/Alt+Tab entry) and
+  `WS_EX_NOACTIVATE`, re-checked on the click-through poll because AWT clears
+  the bit after the frame is shown. The bit does not stop a click from
+  activating the overlay — AWT answers `WM_MOUSEACTIVATE` with `MA_ACTIVATE`,
+  and the notch keeps keyboard input for its text fields; blocking that was
+  tried and dropped.
 - The Settings footer shows the renderer Skiko actually selected instead of a
   hard-coded label.
 
@@ -50,18 +54,24 @@ composition/JIT, not the steady-state animation path.
 
 Tested on Windows 11 26H2 (build 26300) with a high-contrast backdrop:
 
+- `DwmEnableBlurBehindWindow` returns success but paints nothing on this
+  build: a 1 px line behind the helper stayed razor sharp, with or without a
+  window region. The Phase 0 DWM helper never actually blurred.
 - `SetWindowCompositionAttribute` acrylic does blur the windows behind the
-  target, but it always covers the whole window rectangle. `SetWindowRgn`,
-  `DWMWA_WINDOW_CORNER_PREFERENCE`, and a layered alpha mask do not clip it, so
-  it cannot follow the notch's rounded silhouette.
+  helper. On a non-layered window the accent is clipped by `SetWindowRgn`, so
+  the helper's rounded region is also the blur's silhouette. An earlier note
+  claimed the region could not clip acrylic; that held for a layered window
+  and is wrong for this helper.
 - `DWMWA_SYSTEMBACKDROP_TYPE` (Mica/acrylic) is rectangular too, and on this
   build it sampled the wallpaper rather than the windows behind the overlay.
-- `DwmEnableBlurBehindWindow` on the helper does blur the stacked windows and
-  honors the rounded region. That is why the helper is the Phase 1 surface.
+- The helper now runs acrylic with a 1/255-alpha tint, so the Compose scrim
+  controls the surface colour. Idle cost is indistinguishable from a solid
+  surface in the same session (both ~8.5% of one core on the dev box, whose
+  probe PowerShells dominate that number); the helper itself adds no
+  measurable idle CPU.
 - Remaining work: verify the helper on Windows 10 and older Windows 11 builds,
-  measure its cost during the spring, and decide whether the legacy-glass look
-  needs a DirectComposition/Win2D backdrop for true acrylic noise. Keep the
-  captured strip as the fallback.
+  and decide whether the legacy-glass look needs a DirectComposition/Win2D
+  backdrop for true acrylic noise. Keep the captured strip as the fallback.
 - Verify the hit-test bridge on the oldest supported Windows builds.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.

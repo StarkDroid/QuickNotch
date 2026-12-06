@@ -11,14 +11,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * A dedicated top-level window that paints the DWM blur behind the island.
+ * A dedicated top-level window that paints the acrylic blur behind the island.
  *
- * The Compose window is layered and per-pixel transparent, and DWM blur-behind
- * on it is unreliable; shaping it to show the blur also clips the island's own
- * content. This helper is a plain, non-layered popup inserted directly under
- * the overlay. Its rounded window region is also its blur region, so DWM blurs
- * the real backdrop and clips it to the island silhouette. The overlay keeps
- * painting the content and the acrylic scrim above it.
+ * The Compose window is layered and per-pixel transparent, and the acrylic
+ * accent covers the whole window rectangle; shaping it to show the blur also
+ * clips the island's own content. This helper is a plain, non-layered popup
+ * inserted directly under the overlay. Its rounded window region clips the
+ * acrylic, so DWM blurs the real backdrop inside the island silhouette while
+ * the overlay keeps painting the content and the scrim above it.
  */
 internal class WindowsBlurHelper(
     private val overlay: WinDef.HWND,
@@ -31,7 +31,7 @@ internal class WindowsBlurHelper(
     private val hwnd = AtomicReference<WinDef.HWND?>(null)
 
     @Volatile
-    private var surface: WindowsDwmBlur? = null
+    private var surface: WindowsAcrylicBlur? = null
 
     @Volatile
     private var wanted = false
@@ -42,7 +42,7 @@ internal class WindowsBlurHelper(
     @Volatile
     private var closed = false
 
-    /** Set when DWM refuses the surface; the capture path takes over until re-enabled. */
+    /** Set when the acrylic accent is refused; the capture path takes over until re-enabled. */
     @Volatile
     private var failed = false
 
@@ -184,7 +184,7 @@ internal class WindowsBlurHelper(
             User32.INSTANCE.DestroyWindow(h)
             return
         }
-        surface = WindowsDwmBlur(h, 0)
+        surface = WindowsAcrylicBlur(h, 0)
         apply()
         val msg = WinUser.MSG()
         while (User32.INSTANCE.GetMessage(msg, null, 0, 0) > 0) {
