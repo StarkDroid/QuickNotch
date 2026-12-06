@@ -705,7 +705,11 @@ internal fun FloatingNotchOverlay(
                 }
             Box(
                 modifier = composeScrollModifier
-                    .size(metrics.dockArea.width, metrics.dockArea.height),
+                    .size(metrics.dockArea.width, metrics.dockArea.height)
+                    // The dock is a sibling of the clipped island, so clip it to the same
+                    // silhouette: full-bleed page backgrounds (the player's accent wash,
+                    // widget tiles) must never spill square corners past the rounded island.
+                    .clip(shape),
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedVisibility(
