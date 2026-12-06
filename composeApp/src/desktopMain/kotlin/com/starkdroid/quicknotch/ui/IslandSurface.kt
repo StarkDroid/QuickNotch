@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import com.starkdroid.quicknotch.datasource.BlurRadiusMax
-import com.starkdroid.quicknotch.datasource.BlurRadiusMin
 import com.starkdroid.quicknotch.model.NotchSurface
 
 /**
@@ -51,29 +49,22 @@ internal object IslandSurface {
     )
 
     /**
-     * Dark scrim over the native blur for contrast, with the sheen that
-     * sells the frost; the slider drives its depth.
+     * Constant scrim over the captured frost. The slider drives the blur's
+     * sigma, not the tint: darkening the glass as it blurred made the slider
+     * read as a brightness control instead of a blur control.
      */
-    private fun blurScrimFor(level: Int): Style {
-        val clamped = level.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        val alpha = (ScrimBaseAlpha + clamped * ScrimAlphaPerStep).coerceIn(0f, 0.6f)
-        return Style(
-            fill = SolidColor(Color.Black.copy(alpha = alpha)),
-            sheen = blurSheen,
-            // No rim in blurred mode: the frost's own edge already delimits the
-            // island against the desktop, and a white hairline drawn over it
-            // reads as a bright border around the blur.
-            border = Color.Transparent,
-            borderWidth = 0f
-        )
-    }
+    private fun blurScrim(): Style = Style(
+        fill = SolidColor(Color.Black.copy(alpha = BlurScrimAlpha)),
+        sheen = blurSheen,
+        // No rim in blurred mode: the frost's own edge already delimits the
+        // island against the desktop, and a white hairline drawn over it
+        // reads as a bright border around the blur.
+        border = Color.Transparent,
+        borderWidth = 0f
+    )
 
-    // Scrim ramp for the blurred surface: the native frost blurs without
-    // adding light, so the scrim alpha carries the intensity slider end to
-    // end (near-clear glass at 0, deep frost at the max) while staying light
-    // enough that the frost texture survives it.
-    private const val ScrimBaseAlpha = 0.04f
-    private const val ScrimAlphaPerStep = 0.006f
+    /** Fixed depth so changing the blur strength never changes the tint. */
+    private const val BlurScrimAlpha = 0.12f
 
     /**
      * Brighter sheen for the blurred surface, which has no bright body of
@@ -108,13 +99,12 @@ internal object IslandSurface {
         surface: NotchSurface,
         accent: Color?,
         blurred: Boolean = false,
-        blurLevel: Int = BlurRadiusMax,
         transparentInGame: Boolean = false
     ): Style =
         if (transparentInGame) {
             gameTransparent
         } else if (blurred) {
-            blurScrimFor(blurLevel)
+            blurScrim()
         } else if (surface == NotchSurface.SYSTEM_ACCENT) {
             styleForAccent(accent)
         } else {
@@ -166,10 +156,9 @@ internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
     blurred: Boolean = false,
-    blurLevel: Int = BlurRadiusMax,
     transparentInGame: Boolean = false
 ): Modifier {
-    val style = IslandSurface.styleFor(surface, accent, blurred, blurLevel, transparentInGame)
+    val style = IslandSurface.styleFor(surface, accent, blurred, transparentInGame)
     var m = this.background(style.fill)
     if (style.sheen != null) m = m.background(style.sheen)
     return m

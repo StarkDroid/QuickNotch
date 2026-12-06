@@ -666,11 +666,12 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 }
 
 /**
- * Gaussian sigma the capture thread blurs with: 4dp at intensity 1, rising
- * half a dp per slider step to 24dp at the maximum.
+ * Gaussian sigma the capture thread blurs with: zero at the slider floor (the
+ * capture is off) and half a dp per step, reaching 24dp at the maximum. The
+ * slider is a blur-strength control, not a brightness control.
  */
-private const val FrostRadiusBaseDp = 4f
-private const val FrostRadiusPerStepDp = 0.5f
+private const val FrostRadiusBaseDp = 0f
+private const val FrostRadiusPerStepDp = 0.6f
 
 /** Capture inflation beyond the island: three sigmas plus a margin, so the
  *  Gaussian's whole sample window at the island rim is real captured backdrop
