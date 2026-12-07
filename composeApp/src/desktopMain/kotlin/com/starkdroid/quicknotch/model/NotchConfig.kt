@@ -217,10 +217,11 @@ data class NotchConfig(
      */
     val transparentInGame: Boolean = false,
     /**
-     * Backdrop blur strength for the Blurred surface: the captured strip's
-     * Gaussian sigma in dp. Old files load the default.
+     * Backdrop blur strength for the Blurred surface, 0..40 (see
+     * BlurRadiusMax). Defaults to the maximum: the slider exists to dial the
+     * frost down, not up. Old files without the field load the default.
      */
-    val blurRadius: Int = 22,
+    val blurRadius: Int = 40,
     /** Optional black scrim over the blurred backdrop; off keeps the raw blur. */
     val blurTint: Boolean = false,
     val widgets: WidgetsConfig = WidgetsConfig(),
