@@ -561,7 +561,8 @@ internal fun MinimalistSliderRow(
 /**
  * Pill switch: fully-rounded track, floating circular thumb with a soft
  * shadow and a springy settle, and a check that fades into the thumb when
- * on. 44×26; hover lifts the hairline border, press dips the whole switch.
+ * on. 36×20, sized to the switch rows; hover lifts the hairline border,
+ * press dips the whole switch.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -574,7 +575,7 @@ internal fun MinimalistSwitch(
     val hovered = hoverPress.hovered
     val pressed = hoverPress.pressed
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 21.dp else 3.dp,
+        targetValue = if (checked) 19.dp else 3.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
         label = "switchOffset"
     )
@@ -605,12 +606,12 @@ internal fun MinimalistSwitch(
     val scale = hoverPressScale(hoverPress, pressedScale = 0.96f)
     Box(
         modifier = modifier
-            .width(44.dp)
-            .height(26.dp)
+            .width(36.dp)
+            .height(20.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(track)
-            .border(1.dp, border, RoundedCornerShape(13.dp))
+            .border(1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onCheckedChange(!checked) })
             .padding(horizontal = 3.dp),
@@ -626,7 +627,7 @@ private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
     Box(
         modifier = Modifier
             .offset(x = offset)
-            .size(20.dp)
+            .size(14.dp)
             .shadow(2.dp, CircleShape)
             .clip(CircleShape)
             .background(color),
@@ -637,7 +638,7 @@ private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
                 imageVector = AppIcons.Check,
                 contentDescription = null,
                 tint = SwitchTrackOn.copy(alpha = checkAlpha),
-                modifier = Modifier.size(11.dp)
+                modifier = Modifier.size(8.dp)
             )
         }
     }
