@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -45,13 +46,13 @@ internal fun WelcomeGreeting(
     }
     val script = FontFamily(Font(Res.font.sacramento))
     val glowBlur = with(LocalDensity.current) { 7.dp.toPx() }
-    Box(modifier = modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
             text = text,
             style = TextStyle(
                 fontFamily = script,
-                fontSize = 27.sp,
-                lineHeight = 30.sp,
+                fontSize = 33.sp,
+                lineHeight = 38.sp,
                 color = WelcomeInk,
                 shadow = Shadow(
                     color = WelcomeGlow.copy(alpha = 0.6f),

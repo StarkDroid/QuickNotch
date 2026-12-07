@@ -376,7 +376,7 @@ internal fun FloatingNotchOverlay(
         welcomeVisible -> formulaCollapsed.copy(
             width = maxOf(collapsedWidth, (welcomeText.length * 11f).dp + 36.dp)
                 .coerceAtMost(metrics.window.width),
-            height = maxOf(formulaCollapsed.height, 42.dp)
+            height = maxOf(formulaCollapsed.height, 50.dp)
         )
         else -> formulaCollapsed.copy(width = collapsedWidth)
     }
@@ -802,8 +802,12 @@ private fun Modifier.animatedIslandSize(
 // How often the System Accent surface re-reads the OS accent.
 
 
-/** How long the launch greeting owns the pill before the QuickView takes over. */
-private const val WelcomeHoldMs = 3_900L
+/**
+ * How long the launch greeting owns the pill before the QuickView takes over:
+ * the write (3.2s) must finish with a comfortable hold left over, including
+ * the time the font and pill spring take to settle.
+ */
+private const val WelcomeHoldMs = 4_800L
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width
