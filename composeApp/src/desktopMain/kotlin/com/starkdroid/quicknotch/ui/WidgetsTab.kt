@@ -19,18 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -129,7 +117,7 @@ internal fun WidgetsTab(
         item(key = "pinnedApps") {
             TabEntrance(index = 0) {
                 WidgetAccordion(
-                    icon = Icons.Default.Apps,
+                    icon = AppIcons.Apps,
                     title = stringResource(Res.string.widget_apps_title),
                     enabled = config.widgets.pinnedAppsEnabled,
                     onToggleEnabled = { enabled ->
@@ -157,7 +145,7 @@ internal fun WidgetsTab(
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             BehaviorSwitchRow(
-                                icon = Icons.AutoMirrored.Filled.Label,
+                                icon = AppIcons.Label,
                                 title = stringResource(Res.string.show_labels_title),
                                 checked = config.showTooltips,
                                 onCheckedChange = { checked ->
@@ -172,7 +160,7 @@ internal fun WidgetsTab(
         item(key = "nowPlaying") {
             TabEntrance(index = 1) {
                 WidgetAccordion(
-                    icon = Icons.Default.MusicNote,
+                    icon = AppIcons.MusicNote,
                     title = stringResource(Res.string.widget_music_title),
                     enabled = config.widgets.nowPlayingEnabled,
                     onToggleEnabled = { enabled ->
@@ -203,7 +191,7 @@ internal fun WidgetsTab(
                         // own — the toggle, shape, colour, preview and title
                         // switch all sit together here.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.BarChart,
+                            icon = AppIcons.BarChart,
                             title = stringResource(Res.string.visualiser_section_title),
                             checked = config.widgets.showCollapsedWaveform,
                             onCheckedChange = { checked ->
@@ -273,7 +261,7 @@ internal fun WidgetsTab(
                         // are on screen, so it lives with them rather than as a
                         // dead switch elsewhere.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.VisibilityOff,
+                            icon = AppIcons.VisibilityOff,
                             title = stringResource(Res.string.waveform_hide_title),
                             checked = config.widgets.waveformHidesTitle,
                             onCheckedChange = { checked ->
@@ -286,7 +274,7 @@ internal fun WidgetsTab(
                         // sits with the bars rather than as a dead switch
                         // elsewhere.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.Timeline,
+                            icon = AppIcons.Timeline,
                             title = stringResource(Res.string.progress_border_title),
                             checked = config.widgets.showProgressBorder,
                             onCheckedChange = { checked ->
@@ -312,7 +300,7 @@ internal fun WidgetsTab(
         item(key = "calendar") {
             TabEntrance(index = 2) {
                 WidgetAccordion(
-                    icon = Icons.Default.CalendarMonth,
+                    icon = AppIcons.CalendarMonth,
                     title = stringResource(Res.string.calendar_section_title),
                     enabled = config.widgets.showCalendar,
                     onToggleEnabled = { enabled ->
@@ -344,7 +332,7 @@ internal fun WidgetsTab(
             val weatherFetching by Weather.fetching.collectAsState()
             TabEntrance(index = 3) {
                 WidgetAccordion(
-                    icon = Icons.Default.WbSunny,
+                    icon = AppIcons.WbSunny,
                     title = stringResource(Res.string.weather_section_title),
                     enabled = config.widgets.showWeather,
                     onToggleEnabled = { enabled ->
@@ -381,7 +369,7 @@ internal fun WidgetsTab(
             TabEntrance(index = 4) {
                 Column {
                     WidgetAccordion(
-                        icon = Icons.Default.Memory,
+                        icon = AppIcons.Memory,
                         title = stringResource(Res.string.system_section_title),
                         enabled = config.widgets.showSystem,
                         onToggleEnabled = { enabled ->
@@ -433,7 +421,7 @@ private fun GamingWidgetRows(
     HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
 
     BehaviorSwitchRow(
-        icon = Icons.Default.SportsEsports,
+        icon = AppIcons.SportsEsports,
         title = stringResource(Res.string.game_hud_toggle_title),
         subtitle = stringResource(Res.string.game_hud_toggle_hint),
         checked = config.widgets.showGameHud,
@@ -463,7 +451,7 @@ private fun GamingWidgetRows(
     HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
 
     BehaviorSwitchRow(
-        icon = Icons.Default.Visibility,
+        icon = AppIcons.Visibility,
         title = stringResource(Res.string.game_transparent_title),
         subtitle = stringResource(Res.string.game_transparent_hint),
         checked = config.transparentInGame,

@@ -31,8 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -396,7 +394,12 @@ internal fun PinnedAppsTab(
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        Icon(
+                            AppIcons.FolderOpen,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(Res.string.browse), color = TextPrimary, style = AppTypography.labelMedium)
                     }
@@ -580,7 +583,7 @@ internal fun PinnedAppRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.DragHandle,
+                    AppIcons.DragHandle,
                     contentDescription = stringResource(Res.string.reorder_handle),
                     tint = if (isDragging) AccentCyan else TextMuted,
                     modifier = Modifier.size(16.dp)

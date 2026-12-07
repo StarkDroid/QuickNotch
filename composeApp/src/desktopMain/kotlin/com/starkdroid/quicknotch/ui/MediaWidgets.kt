@@ -20,11 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ripple
@@ -222,7 +218,7 @@ internal fun VinylDisc(
             )
         } else {
             Icon(
-                imageVector = Icons.Default.MusicNote,
+                imageVector = AppIcons.MusicNote,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.size(size * 0.5f)
@@ -512,7 +508,7 @@ internal fun TransportControls(
             enabled = enabled,
             size = 32.dp,
             iconSize = 20.dp,
-            icon = Icons.Default.SkipPrevious,
+            icon = AppIcons.SkipPrevious,
             contentDescription = stringResource(Res.string.music_previous),
             tint = tint
         )
@@ -562,7 +558,7 @@ internal fun TransportControls(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (showPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                imageVector = if (showPlaying) AppIcons.Pause else Icons.Default.PlayArrow,
                 contentDescription = stringResource(
                     if (showPlaying) Res.string.music_pause else Res.string.music_play
                 ),
@@ -577,7 +573,7 @@ internal fun TransportControls(
             enabled = enabled,
             size = 32.dp,
             iconSize = 20.dp,
-            icon = Icons.Default.SkipNext,
+            icon = AppIcons.SkipNext,
             contentDescription = stringResource(Res.string.music_next),
             tint = tint
         )

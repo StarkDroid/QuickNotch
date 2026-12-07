@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -93,7 +88,7 @@ internal fun DockSizingTab(
             TabEntrance(index = 0) {
                 SettingsCard {
                     SectionHeader(
-                        Icons.Default.ZoomIn,
+                        AppIcons.ZoomIn,
                         stringResource(Res.string.notch_style),
                         stringResource(Res.string.settings_appearance_desc)
                     )
@@ -145,7 +140,7 @@ internal fun DockSizingTab(
         item {
             TabEntrance(index = 1) {
                 SettingsCard {
-                    SectionHeader(Icons.Default.ZoomIn, stringResource(Res.string.fisheye_title))
+                    SectionHeader(AppIcons.ZoomIn, stringResource(Res.string.fisheye_title))
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -180,7 +175,7 @@ internal fun DockSizingTab(
         item {
             TabEntrance(index = 2) {
                 SettingsCard {
-                    SectionHeader(Icons.Default.Straighten, stringResource(Res.string.geometry_title))
+                    SectionHeader(AppIcons.Straighten, stringResource(Res.string.geometry_title))
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -222,7 +217,7 @@ internal fun DockSizingTab(
         item {
             TabEntrance(index = 3) {
                 SettingsCard {
-                    SectionHeader(Icons.Default.Sensors, stringResource(Res.string.quickview_indicators_title))
+                    SectionHeader(AppIcons.Sensors, stringResource(Res.string.quickview_indicators_title))
 
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -294,7 +289,7 @@ internal fun DockSizingTab(
         item {
             TabEntrance(index = 4) {
                 SettingsCard {
-                    SectionHeader(Icons.Default.Schedule, stringResource(Res.string.clock_title))
+                    SectionHeader(AppIcons.Schedule, stringResource(Res.string.clock_title))
 
                     Spacer(modifier = Modifier.height(10.dp))
 

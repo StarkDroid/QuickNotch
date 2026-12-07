@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Minimize
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,13 +44,13 @@ internal fun BehaviorTab(
             TabEntrance(index = 0) {
                 SettingsCard {
                     SectionHeader(
-                        Icons.Default.PowerSettingsNew,
+                        AppIcons.PowerSettingsNew,
                         stringResource(Res.string.behavior_header),
                         stringResource(Res.string.settings_behavior_desc)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     BehaviorSwitchRow(
-                        icon = Icons.Default.PowerSettingsNew,
+                        icon = AppIcons.PowerSettingsNew,
                         title = stringResource(
                             if (HostPlatform.isMac) Res.string.autostart_title_mac
                             else Res.string.autostart_title_windows
@@ -69,7 +65,7 @@ internal fun BehaviorTab(
                     HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
 
                     BehaviorSwitchRow(
-                        icon = Icons.Default.PushPin,
+                        icon = AppIcons.PushPin,
                         title = stringResource(Res.string.always_on_top_title),
                         checked = config.alwaysOnTop,
                         onCheckedChange = { checked ->
@@ -80,7 +76,7 @@ internal fun BehaviorTab(
                     HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
 
                     BehaviorSwitchRow(
-                        icon = Icons.Default.Minimize,
+                        icon = AppIcons.Minimize,
                         title = stringResource(Res.string.collapse_on_launch_title),
                         checked = config.hideOnAppLaunch,
                         onCheckedChange = { checked ->

@@ -23,12 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ToggleOn
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,7 +108,7 @@ fun SettingsScreen(
         stringResource(Res.string.tab_widgets),
         stringResource(Res.string.tab_behavior)
     )
-    val tabIcons = listOf(Icons.Default.Tune, Icons.Default.Apps, Icons.Default.ToggleOn)
+    val tabIcons = listOf(AppIcons.Tune, AppIcons.Apps, AppIcons.ToggleOn)
     val tabDescriptions = listOf(
         stringResource(Res.string.settings_appearance_desc),
         stringResource(Res.string.settings_widgets_desc),
@@ -257,7 +252,7 @@ fun SettingsScreen(
                 ChangelogNavItem(onClick = { showChangelogDialog = true })
                 Spacer(modifier = Modifier.height(6.dp))
                 SidebarNavItem(
-                    icon = Icons.Default.Coffee,
+                    icon = AppIcons.Coffee,
                     label = stringResource(Res.string.support_kofi),
                     selected = false,
                     onClick = { ProjectLinks.open(ProjectLinks.KOFI) }
@@ -431,7 +426,7 @@ private fun ChangelogNavItem(onClick: () -> Unit) {
     }
     Box(modifier = Modifier.fillMaxWidth()) {
         SidebarNavItem(
-            icon = Icons.Default.NewReleases,
+            icon = AppIcons.NewReleases,
             label = stringResource(Res.string.changelog),
             selected = false,
             onClick = onClick

@@ -29,10 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -265,7 +261,7 @@ internal fun OnboardingScreen(
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                     TabEntrance(index = 0, modifier = Modifier.fillMaxHeight()) {
                                         FeatureCard(
-                                            Icons.AutoMirrored.Filled.Launch,
+                                            AppIcons.Launch,
                                             stringResource(Res.string.onboarding_feature_apps)
                                         )
                                     }
@@ -273,7 +269,7 @@ internal fun OnboardingScreen(
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                     TabEntrance(index = 1, modifier = Modifier.fillMaxHeight()) {
                                         FeatureCard(
-                                            Icons.Default.MusicNote,
+                                            AppIcons.MusicNote,
                                             stringResource(Res.string.onboarding_feature_media)
                                         )
                                     }
@@ -294,7 +290,7 @@ internal fun OnboardingScreen(
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                     TabEntrance(index = 3, modifier = Modifier.fillMaxHeight()) {
                                         FeatureCard(
-                                            Icons.Default.VisibilityOff,
+                                            AppIcons.VisibilityOff,
                                             stringResource(Res.string.onboarding_feature_quiet)
                                         )
                                     }
@@ -307,7 +303,7 @@ internal fun OnboardingScreen(
                             // better as one line than as another square.
                             TabEntrance(index = 4) {
                                 FeatureCard(
-                                    Icons.Default.SportsEsports,
+                                    AppIcons.SportsEsports,
                                     stringResource(Res.string.onboarding_feature_gaming),
                                     wide = true
                                 )
