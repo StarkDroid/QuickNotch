@@ -148,7 +148,20 @@
 				<span class="music__meta">
 					<strong>{notchDemo.music.title}</strong>
 					<span>{notchDemo.music.artist}</span>
-					<span class="track"><i></i></span>
+					<span class="track">
+						<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+							<path
+								class="track__wave track__wave--bg"
+								d="M0,5 C8,1 17,9 25,5 S42,1 50,5 S67,9 75,5 S92,1 100,5"
+							/>
+							<path
+								class="track__wave"
+								pathLength="100"
+								stroke-dasharray="58 42"
+								d="M0,5 C8,1 17,9 25,5 S42,1 50,5 S67,9 75,5 S92,1 100,5"
+							/>
+						</svg>
+					</span>
 					<span class="music__controls">
 						<span class="transport"><Icon name="next" size="100%" class="flip" /></span>
 						<span class="transport transport--play"><Icon name="play" size="100%" /></span>
@@ -179,11 +192,12 @@
 		align-items: center;
 		justify-content: center;
 		width: 34cqw;
-		min-height: 9cqw;
+		/* App collapsed ratio: ~34dp tall at hug width, bottom radius ~13dp. */
+		min-height: 6.4cqw;
 		padding: 1.1cqw 1.8cqw;
 		border-radius: 0 0 2.6cqw 2.6cqw;
 		border: 1px solid var(--on-dark-line-strong);
-		background: rgb(12 12 12 / 0.94);
+		background: #000;
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.07),
 			0 2.4cqw 4cqw -2cqw rgb(0 0 0 / 0.85);
@@ -206,18 +220,20 @@
 
 	.notch--expanded {
 		width: 40cqw;
-		min-height: 16cqw;
+		/* App expanded ratio: ~84dp tall at 356dp wide, bottom radius ~30dp. */
+		min-height: 9.4cqw;
 		padding: 1.5cqw 1.6cqw;
+		border-radius: 0 0 3.4cqw 3.4cqw;
 		align-items: stretch;
 	}
 
 	.notch[data-state='apps'] {
 		width: 38cqw;
-		min-height: 12cqw;
+		min-height: 8cqw;
 	}
 
 	.notch[data-state='music'] {
-		min-height: 18cqw;
+		min-height: 9.4cqw;
 	}
 
 	/* Transparent in games: body gone, thin rim, numbers carry their own shadow. */
@@ -729,6 +745,32 @@
 			inset 0 0 0 0.35cqw rgb(255 255 255 / 0.06),
 			inset 0 0 0 1.6cqw rgb(255 255 255 / 0.04),
 			0 0 0 1px rgb(255 255 255 / 0.08);
+		/* One turn per 12 seconds, like the app's disc. */
+		animation: vinyl-spin 12s linear infinite;
+	}
+
+	.vinyl::after {
+		content: '';
+		position: absolute;
+		top: 7%;
+		left: 50%;
+		width: 0.55cqw;
+		height: 0.55cqw;
+		margin-left: -0.27cqw;
+		border-radius: 50%;
+		background: rgb(255 255 255 / 0.55);
+	}
+
+	@keyframes vinyl-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.vinyl {
+			animation: none;
+		}
 	}
 
 	.vinyl__label {
@@ -764,18 +806,25 @@
 	}
 
 	.track {
-		position: relative;
-		height: 0.6cqw;
+		display: block;
 		margin-top: 0.5cqw;
-		border-radius: 999px;
-		background: rgb(245 242 234 / 0.14);
 	}
 
-	.track i {
-		position: absolute;
-		inset: 0 58% 0 0;
-		border-radius: 999px;
-		background: var(--on-dark);
+	.track svg {
+		display: block;
+		width: 100%;
+		height: 1.8cqw;
+	}
+
+	.track__wave {
+		fill: none;
+		stroke: var(--on-dark);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+	}
+
+	.track__wave--bg {
+		stroke: rgb(245 242 234 / 0.16);
 	}
 
 	.music__controls {
