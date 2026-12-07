@@ -250,26 +250,36 @@ internal fun WeatherNotchPage(
                 onRefresh = onRefresh
             )
         }
-        else -> Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            WeatherCurrentBlock(data = data, fahrenheit = fahrenheit)
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .width(1.dp)
-                    .height(40.dp)
-                    .background(NotchBorder)
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            // One-shot flourish behind the content whenever this page is the
+            // one under the pager in the expanded notch (interactive is exactly
+            // that: dock open and this page centred).
+            WeatherEffectOverlay(
+                condition = WeatherCondition.of(data.now.code),
+                isDay = data.now.isDay,
+                playing = interactive
             )
-            data.days.take(7).forEachIndexed { index, day ->
-                if (index > 0) Spacer(modifier = Modifier.width(2.dp))
-                WeatherDayTile(
-                    day = day,
-                    today = index == 0,
-                    fahrenheit = fahrenheit,
-                                        modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WeatherCurrentBlock(data = data, fahrenheit = fahrenheit)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .width(1.dp)
+                        .height(40.dp)
+                        .background(NotchBorder)
                 )
+                data.days.take(7).forEachIndexed { index, day ->
+                    if (index > 0) Spacer(modifier = Modifier.width(2.dp))
+                    WeatherDayTile(
+                        day = day,
+                        today = index == 0,
+                        fahrenheit = fahrenheit,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
