@@ -33,8 +33,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -497,7 +495,6 @@ internal fun <T> AppearanceDropdown(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MinimalistSliderRow(
     title: String,
@@ -530,30 +527,10 @@ internal fun MinimalistSliderRow(
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Slider(
+        WavySlider(
             value = value,
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            modifier = Modifier.height(22.dp),
-            thumb = {
-                Box(
-                    modifier = Modifier
-                        .size(15.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFE8ECF4))
-                        .border(1.dp, Color(0xFF8A94A8), RoundedCornerShape(8.dp))
-                )
-            },
-            track = { sliderState ->
-                SliderDefaults.Track(
-                    sliderState = sliderState,
-                    modifier = Modifier.height(4.dp),
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = AccentSolid,
-                        inactiveTrackColor = SettingsBorder
-                    )
-                )
-            }
+            valueRange = valueRange
         )
     }
 }
