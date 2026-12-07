@@ -262,30 +262,6 @@ internal fun FloatingNotchOverlay(
         onExpandedChange(true)
     }
 
-    // Collapse watchdog driven by the real pointer, not Enter/Exit: once the cursor leaves
-    // the island the window flips to click-through and stops delivering mouse events, so an
-    // Exit can be lost and the notch would stay expanded forever (seen over other apps).
-    LaunchedEffect(isExpanded) {
-        if (!isExpanded) return@LaunchedEffect
-        var outsideMs = 0L
-        while (true) {
-            delay(HoverPollMs)
-            val coords = hoverCoordinates
-            when {
-                // Footprint unknown or detached mid-resize: keep polling rather than wedge.
-                coords == null || !coords.isAttached -> continue
-                cursorOverNotch(coords, screenOriginDrift) -> outsideMs = 0L
-                else -> {
-                    outsideMs += HoverPollMs
-                    if (outsideMs >= config.collapseDelayMs) {
-                        onExpandedChange(false)
-                        break
-                    }
-                }
-            }
-        }
-    }
-
     // Pages are always composed; the wheel moves between them and the pager is shared
     // with the Windows AWT listener. One wheel notch = one page.
     LaunchedEffect(pages.size) {
@@ -348,6 +324,32 @@ internal fun FloatingNotchOverlay(
     val islandExpanded = isExpanded || dockState.currentState || dockState.targetState
     FrameDiagnosticsSampler(active = islandExpanded)
 
+    // Collapse watchdog driven by the real pointer, not Enter/Exit: once the cursor leaves the
+    // island the window flips to click-through and stops delivering mouse events, so an Exit can
+    // be lost and the notch would stay expanded forever (seen over other apps). Keyed on the
+    // visual state and clearing the dock too, so no stuck flag can keep it open.
+    LaunchedEffect(islandExpanded) {
+        if (!islandExpanded) return@LaunchedEffect
+        var outsideMs = 0L
+        while (true) {
+            delay(HoverPollMs)
+            val coords = hoverCoordinates
+            when {
+                // Footprint unknown or detached mid-resize: keep polling rather than wedge.
+                coords == null || !coords.isAttached -> continue
+                cursorOverNotch(coords, screenOriginDrift) -> outsideMs = 0L
+                else -> {
+                    outsideMs += HoverPollMs
+                    if (outsideMs >= config.collapseDelayMs) {
+                        onExpandedChange(false)
+                        showDock = false
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     // Applies to the collapsed HUD only; the expanded dock keeps the picked material. Not a
     // NotchSurface entry, so the three materials keep their meaning everywhere else.
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
@@ -405,21 +407,16 @@ internal fun FloatingNotchOverlay(
     // Publishes the island rect in window-client pixels for click-through; null means the whole
     // window stays interactive. localToWindow is already physical px: scaling again double-scaled it.
     fun publishTouchTarget(coords: LayoutCoordinates?) {
-        if (coords == null || !coords.isAttached) {
-            onTouchTargetChange(null)
-            windowsBlur?.updateIsland(null)
-            return
-        }
-        val windowOffset = coords.localToWindow(Offset.Zero)
-        val sizePx = coords.size
-        val rect = java.awt.Rectangle(
-            windowOffset.x.roundToInt(),
-            windowOffset.y.roundToInt(),
-            sizePx.width,
-            sizePx.height
-        )
+        val rect = windowRectOf(coords)
         onTouchTargetChange(rect)
         windowsBlur?.updateIsland(rect)
+    }
+
+    // The dock keeps its expanded footprint while it fades out, so the frost
+    // hole must cover it until the reveal animation fully retracts.
+    var dockCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(islandExpanded, dockCoordinates) {
+        windowsBlur?.paintCover = if (islandExpanded) windowRectOf(dockCoordinates) else null
     }
 
     // The progress outline straddles the island edge, so its outer half needs a margin that exists
@@ -706,6 +703,7 @@ internal fun FloatingNotchOverlay(
             Box(
                 modifier = composeScrollModifier
                     .size(metrics.dockArea.width, metrics.dockArea.height)
+                    .onGloballyPositioned { dockCoordinates = it }
                     // The dock is a sibling of the clipped island, so clip it to the same
                     // silhouette: full-bleed page backgrounds (the player's accent wash,
                     // widget tiles) must never spill square corners past the rounded island.
@@ -831,4 +829,12 @@ private fun welcomeDisplayName(): String {
  * each side, so the ring straddles the edge exactly.
  */
 private val OutlinePad = 2.dp
+
+/** Layout coordinates as a window-client pixel rectangle; null while unattached. */
+private fun windowRectOf(coords: LayoutCoordinates?): java.awt.Rectangle? {
+    if (coords == null || !coords.isAttached) return null
+    val offset = coords.localToWindow(Offset.Zero)
+    val size = coords.size
+    return java.awt.Rectangle(offset.x.roundToInt(), offset.y.roundToInt(), size.width, size.height)
+}
 
