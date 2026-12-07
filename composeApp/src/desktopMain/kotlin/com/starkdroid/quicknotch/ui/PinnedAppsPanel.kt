@@ -91,7 +91,6 @@ import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.theme.AccentCyan
 import com.starkdroid.quicknotch.theme.AccentGreen
-import com.starkdroid.quicknotch.theme.AccentIndigo
 import com.starkdroid.quicknotch.theme.AccentRed
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
@@ -332,7 +331,7 @@ internal fun PinnedAppsTab(
                             onValueChange = onSearchQueryChange,
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontSize = 13.sp),
-                            cursorBrush = SolidColor(AccentIndigo),
+                            cursorBrush = SolidColor(AccentSolid),
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .focusRequester(searchFocus),
@@ -408,7 +407,11 @@ internal fun PinnedAppsTab(
 
                 if (isScanning) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AccentIndigo, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                        CircularProgressIndicator(
+                            color = AccentSolid,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
                 } else if (filteredApps.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

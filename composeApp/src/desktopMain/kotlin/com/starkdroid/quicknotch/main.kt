@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
@@ -285,7 +284,10 @@ fun main(args: Array<String>) {
                 delay(SystemAccentPollMs)
             }
         }
-        SideEffect {
+        // Keyed on the accent value itself: a SideEffect would not observe the flow, so a
+        // poll that landed after the toggle left the old accent until something else
+        // recomposed the app (the reported toggle-off-and-on workaround).
+        LaunchedEffect(config.themeDark, config.useSystemAccent, systemAccent) {
             applyThemePreferences(
                 darkTheme = config.themeDark,
                 systemAccent = if (config.useSystemAccent) systemAccent else null
