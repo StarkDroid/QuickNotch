@@ -20,10 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -715,7 +711,7 @@ private fun WeatherLocationField(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Search,
+                        AppIcons.Search,
                         contentDescription = null,
                         tint = TextMuted,
                         modifier = Modifier.size(16.dp)
@@ -766,7 +762,7 @@ private fun WeatherLocationFieldTrailing(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Default.Close,
+                AppIcons.Close,
                 contentDescription = null,
                 tint = TextMuted,
                 modifier = Modifier.size(14.dp)
@@ -846,7 +842,7 @@ private fun WeatherLocationResultRow(
         if (selected) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                Icons.Default.Check,
+                AppIcons.Check,
                 contentDescription = null,
                 tint = AccentSolid,
                 modifier = Modifier.size(14.dp)

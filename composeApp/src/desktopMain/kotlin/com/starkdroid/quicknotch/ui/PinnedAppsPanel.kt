@@ -27,12 +27,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -214,7 +208,12 @@ internal fun PinnedAppsTab(
                         onClick = onResetDefaults,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = AccentRed, modifier = Modifier.size(13.dp))
+                        Icon(
+                            AppIcons.Refresh,
+                            contentDescription = null,
+                            tint = AccentRed,
+                            modifier = Modifier.size(13.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(Res.string.reset), style = AppTypography.labelSmall, color = AccentRed)
                     }
@@ -343,7 +342,7 @@ internal fun PinnedAppsTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        Icons.Default.Search,
+                                        AppIcons.Search,
                                         contentDescription = null,
                                         tint = TextMuted,
                                         modifier = Modifier.size(16.dp)
@@ -368,7 +367,7 @@ internal fun PinnedAppsTab(
                                             modifier = Modifier.size(24.dp)
                                         ) {
                                             Icon(
-                                                Icons.Default.Close,
+                                                AppIcons.Close,
                                                 contentDescription = stringResource(Res.string.clear),
                                                 tint = TextMuted,
                                                 modifier = Modifier.size(14.dp)
@@ -612,7 +611,7 @@ internal fun PinnedAppRow(
             modifier = Modifier.size(26.dp)
         ) {
             Icon(
-                Icons.Default.Delete,
+                AppIcons.Delete,
                 contentDescription = stringResource(Res.string.remove),
                 tint = AccentRed.copy(alpha = 0.85f),
                 modifier = Modifier.size(15.dp)
@@ -676,7 +675,7 @@ internal fun AvailableAppRow(
                 shape = RoundedCornerShape(7.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp)
             ) {
-                Icon(Icons.Default.Add, stringResource(Res.string.add), tint = AccentSolid, modifier = Modifier.size(13.dp))
+                Icon(AppIcons.Add, stringResource(Res.string.add), tint = AccentSolid, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(stringResource(Res.string.add), color = AccentSolid, style = AppTypography.labelSmall, fontSize = 11.sp)
             }

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ripple
@@ -558,7 +556,7 @@ internal fun TransportControls(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (showPlaying) AppIcons.Pause else Icons.Default.PlayArrow,
+                imageVector = if (showPlaying) AppIcons.Pause else AppIcons.Play,
                 contentDescription = stringResource(
                     if (showPlaying) Res.string.music_pause else Res.string.music_play
                 ),
