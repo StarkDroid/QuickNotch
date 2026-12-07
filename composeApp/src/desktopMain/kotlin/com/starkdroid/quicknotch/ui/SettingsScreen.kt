@@ -55,7 +55,6 @@ import com.starkdroid.quicknotch.generated.resources.reset_defaults
 import com.starkdroid.quicknotch.generated.resources.settings_appearance_desc
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
-import com.starkdroid.quicknotch.generated.resources.settings_widgets_desc
 import com.starkdroid.quicknotch.generated.resources.support_kofi
 import com.starkdroid.quicknotch.generated.resources.style_default
 import com.starkdroid.quicknotch.generated.resources.style_drag_handle
@@ -107,9 +106,10 @@ fun SettingsScreen(
         stringResource(Res.string.tab_behavior)
     )
     val tabIcons = listOf(AppIcons.Tune, AppIcons.Apps, AppIcons.ToggleOn)
+    // The Widgets page carries no description under its title.
     val tabDescriptions = listOf(
         stringResource(Res.string.settings_appearance_desc),
-        stringResource(Res.string.settings_widgets_desc),
+        null,
         stringResource(Res.string.settings_behavior_desc)
     )
 

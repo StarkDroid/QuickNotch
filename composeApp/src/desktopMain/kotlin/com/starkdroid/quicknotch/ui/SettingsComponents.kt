@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -55,6 +57,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.theme.AccentSolid
@@ -182,7 +185,7 @@ internal fun SettingsCard(
  * a matching headline.
  */
 @Composable
-internal fun SettingsPageHeader(title: String, description: String) {
+internal fun SettingsPageHeader(title: String, description: String?) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
@@ -191,14 +194,16 @@ internal fun SettingsPageHeader(title: String, description: String) {
             fontSize = 19.sp,
             color = TextPrimary
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = description,
-            style = AppTypography.bodySmall,
-            color = TextSecondary,
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp
-        )
+        if (description != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = description,
+                style = AppTypography.bodySmall,
+                color = TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp
+            )
+        }
     }
 }
 
@@ -554,12 +559,13 @@ internal fun MinimalistSliderRow(
 }
 
 /**
- * Flat rectangular switch: solid on/off tracks (no gradients), spring thumb,
- * hover border lift and press dip. 38×22 with a 7dp radius.
+ * Pill switch: fully-rounded track, floating circular thumb with a soft
+ * shadow and a springy settle, and a check that fades into the thumb when
+ * on. 44×26; hover lifts the hairline border, press dips the whole switch.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun MinimalistRectSwitch(
+internal fun MinimalistSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -568,45 +574,72 @@ internal fun MinimalistRectSwitch(
     val hovered = hoverPress.hovered
     val pressed = hoverPress.pressed
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 3.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 550f),
+        targetValue = if (checked) 21.dp else 3.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
         label = "switchOffset"
     )
     val track by animateColorAsState(
         targetValue = if (checked) SwitchTrackOn else SwitchTrackOff,
-        animationSpec = tween(150),
+        animationSpec = tween(180),
         label = "switchTrack"
+    )
+    val thumb by animateColorAsState(
+        targetValue = if (checked) SwitchThumbOn else SwitchThumbOff,
+        animationSpec = tween(180),
+        label = "switchThumb"
     )
     val border by animateColorAsState(
         targetValue = when {
-            checked -> AccentSolid.copy(alpha = 0.7f)
+            checked -> AccentSolid.copy(alpha = 0.55f)
             hovered -> SettingsBorderStrong
             else -> SettingsBorder
         },
-        animationSpec = tween(140),
+        animationSpec = tween(150),
         label = "switchBorder"
     )
-    val scale = hoverPressScale(hoverPress, pressedScale = 0.93f)
+    val checkAlpha by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(160),
+        label = "switchCheck"
+    )
+    val scale = hoverPressScale(hoverPress, pressedScale = 0.96f)
     Box(
         modifier = modifier
-            .width(38.dp)
-            .height(22.dp)
+            .width(44.dp)
+            .height(26.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(13.dp))
             .background(track)
-            .border(1.dp, border, RoundedCornerShape(7.dp))
+            .border(1.dp, border, RoundedCornerShape(13.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onCheckedChange(!checked) })
-            .padding(vertical = 3.dp),
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(width = 15.dp, height = 14.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (checked) SwitchThumbOn else SwitchThumbOff)
-        )
+        MinimalistSwitchThumb(thumbOffset, thumb, checkAlpha)
+    }
+}
+
+/** The pill switch's floating thumb: shadowed circle, check fades in when on. */
+@Composable
+private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
+    Box(
+        modifier = Modifier
+            .offset(x = offset)
+            .size(20.dp)
+            .shadow(2.dp, CircleShape)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checkAlpha > 0.01f) {
+            Icon(
+                imageVector = AppIcons.Check,
+                contentDescription = null,
+                tint = SwitchTrackOn.copy(alpha = checkAlpha),
+                modifier = Modifier.size(11.dp)
+            )
+        }
     }
 }
 
@@ -820,7 +853,7 @@ internal fun NotificationGrantRow(
 
 /**
  * The switch row used across the Behavior tab and the widget accordions:
- * icon chip, title (+ optional subtitle), and a [MinimalistRectSwitch].
+ * icon chip, title (+ optional subtitle), and a [MinimalistSwitch].
  * The whole row highlights softly on hover.
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -846,14 +879,14 @@ internal fun BehaviorSwitchRow(
             .background(rowBg)
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onCheckedChange(!checked) })
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(SettingsElevated)
                     .border(1.dp, SettingsBorder, RoundedCornerShape(8.dp)),
@@ -863,16 +896,16 @@ internal fun BehaviorSwitchRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = AccentSolid,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(13.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(9.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = AppTypography.bodyLarge,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
@@ -885,7 +918,7 @@ internal fun BehaviorSwitchRow(
                 )
             }
         }
-        MinimalistRectSwitch(
+        MinimalistSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
@@ -927,7 +960,7 @@ internal fun WidgetAccordion(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SettingsCard),
         border = androidx.compose.foundation.BorderStroke(1.dp, border),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(14.dp)
     ) {
         Column {
             Row(
@@ -936,41 +969,41 @@ internal fun WidgetAccordion(
                     .background(headerBg)
                     .trackHoverPress(hoverPress)
                     .plainClickable(onClick = { expanded = !expanded })
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(SettingsElevated)
-                        .border(1.dp, SettingsBorder, RoundedCornerShape(10.dp)),
+                        .border(1.dp, SettingsBorder, RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = AccentSolid,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = title,
                     style = AppTypography.titleSmall,
-                    fontSize = 14.5.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                MinimalistRectSwitch(checked = enabled, onCheckedChange = onToggleEnabled)
+                MinimalistSwitch(checked = enabled, onCheckedChange = onToggleEnabled)
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = AppIcons.ExpandMore,
                     contentDescription = null,
                     tint = TextMuted,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(17.dp)
                         .graphicsLayer { rotationZ = chevron }
                 )
             }

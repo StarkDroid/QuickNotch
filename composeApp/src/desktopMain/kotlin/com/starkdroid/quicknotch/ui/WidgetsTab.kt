@@ -111,8 +111,8 @@ internal fun WidgetsTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 12.dp)
     ) {
         item(key = "pinnedApps") {
             TabEntrance(index = 0) {
@@ -142,7 +142,7 @@ internal fun WidgetsTab(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             BehaviorSwitchRow(
                                 icon = AppIcons.Label,
@@ -170,8 +170,8 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         NowPlayingStatus(config = config, media = media)
@@ -310,8 +310,8 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
                     ) {
                         CalendarWidget(
                             state = calendarState,
@@ -342,8 +342,8 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
                     ) {
                         WeatherSettings(
                             state = weatherState,
@@ -379,8 +379,8 @@ internal fun WidgetsTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp)
-                                .padding(bottom = 14.dp),
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
@@ -441,7 +441,7 @@ private fun GamingWidgetRows(
         lineHeight = 16.sp,
         // Align with the switch's title (8 dp row inset + 30 dp icon +
         // 12 dp gap), so the caveat reads as part of the HUD row.
-        modifier = Modifier.padding(start = 50.dp, end = 8.dp)
+        modifier = Modifier.padding(start = 41.dp, end = 8.dp)
     )
 
     if (config.widgets.showGameHud) {
@@ -479,12 +479,12 @@ private fun GameMetricRow(config: NotchConfig, onUpdate: ((NotchConfig) -> Notch
         style = AppTypography.labelSmall,
         color = TextMuted,
         fontSize = 10.5.sp,
-        modifier = Modifier.padding(start = 50.dp, end = 8.dp)
+        modifier = Modifier.padding(start = 41.dp, end = 8.dp)
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 50.dp, end = 8.dp),
+            .padding(start = 41.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         GameMetricChip(stringResource(Res.string.game_hud_fps), metrics.fps) { on ->
