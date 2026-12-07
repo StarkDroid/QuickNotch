@@ -107,10 +107,17 @@ internal class WindowsBackdropBlur private constructor(
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
         val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
-        // Capture only as far past the island as the current Gaussian reaches.
-        // The old fixed band was sized for the maximum intensity and was
-        // wasted work at every lower setting.
-        val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
+        // The hole fill is scaled by the same intensity fraction: it is the
+        // blur the eye actually sees inside the island (the filled hole is
+        // the island's backdrop), so holding it fixed made the slider nearly
+        // inert — at intensity 1 the frost still looked maxed. At the maximum
+        // both sigmas land on their original strengths.
+        val strength = intensity / BlurRadiusMax.toFloat()
+        val holeMinPx = minOf(rect.width, rect.height).toFloat()
+        val fillSigmaPx = ((holeMinPx * FillSigmaFraction).coerceAtLeast(MinFillSigmaPx) * strength)
+            .coerceAtLeast(MinFillSigmaFloorPx)
+        // Capture only as far past the island as the widest blur reaches.
+        val inflate = ((maxOf(sigmaDp * FrostSigmaReach, fillSigmaPx / scale * 2f) + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
         val wantX = islandX - inflate
@@ -148,7 +155,8 @@ internal class WindowsBackdropBlur private constructor(
         inpaintHole(
             captured,
             cap,
-            Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2)
+            Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2),
+            fillSigmaPx
         )
         blurArgb(captured, cap, sigmaDp * scale)
         addGrain(captured, cap)
@@ -215,7 +223,7 @@ internal class WindowsBackdropBlur private constructor(
      * feathered into the hole. The old row-lerp/column-blend average streaked
      * horizontally and vertically, which read as directional smear at low blur.
      */
-    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
+    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle, fillSigmaPx: Float) {
         val x0 = hole.x.coerceIn(0, cap.width)
         val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
         val y0 = hole.y.coerceIn(0, cap.height)
@@ -223,7 +231,7 @@ internal class WindowsBackdropBlur private constructor(
         if (x1 - x0 < 2 || y1 <= y0) return
         val filled = pixels.copyOf()
         val holeMin = minOf(x1 - x0, y1 - y0).toFloat()
-        blurArgb(filled, cap, (holeMin * FillSigmaFraction).coerceAtLeast(MinFillSigmaPx))
+        blurArgb(filled, cap, fillSigmaPx)
         val feather = (holeMin * FeatherFraction).coerceAtLeast(MinFeatherPx)
         for (y in y0 until y1) {
             val row = y * cap.width
@@ -423,17 +431,23 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 }
 
 /**
- * Gaussian sigma the capture thread blurs with: zero at the slider floor (the
- * capture is off) and half a dp per step, reaching 24dp at the maximum. The
- * slider is a blur-strength control, not a brightness control.
+ * Final-pass Gaussian sigma: zero at the slider floor (the capture is off)
+ * and a sixth of a dp per step, reaching 6dp at the maximum. The dominant
+ * term is the intensity-scaled hole fill below; this pass only softens the
+ * rim the fill leaves. The slider is a blur-strength control, not a
+ * brightness control.
  */
 private const val FrostRadiusBaseDp = 0f
-private const val FrostRadiusPerStepDp = 0.6f
+private const val FrostRadiusPerStepDp = 0.15f
 
-/** Hole fill: blur sigma as a fraction of the hole's smaller side, feathered
- *  over a matching fraction of the rim so no seam survives the final blur. */
+/** Hole fill at maximum intensity: blur sigma as a fraction of the hole's
+ *  smaller side, feathered over a matching fraction of the rim so no seam
+ *  survives the final blur. Scaled by the intensity fraction per frame;
+ *  [MinFillSigmaFloorPx] keeps just enough blur to hide self-drawn pixels
+ *  at the lowest settings. */
 private const val FillSigmaFraction = 0.35f
 private const val MinFillSigmaPx = 12f
+private const val MinFillSigmaFloorPx = 1.5f
 private const val FeatherFraction = 0.22f
 private const val MinFeatherPx = 6f
 
