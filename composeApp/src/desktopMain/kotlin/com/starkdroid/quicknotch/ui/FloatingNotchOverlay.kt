@@ -75,7 +75,6 @@ import com.starkdroid.quicknotch.system.SystemMetrics
 import com.starkdroid.quicknotch.weather.Weather
 import com.starkdroid.quicknotch.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -213,9 +212,6 @@ internal fun FloatingNotchOverlay(
         }
     }
 
-    // Collapse is debounced so a cursor briefly clipping the edge does not retract the dock.
-    var collapseJob by remember { mutableStateOf<Job?>(null) }
-
     // Hover zone (island + glow): fires Enter/Exit only; the native gate and the collapse
     // hysteresis use the tighter island footprint.
     var hoverCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -255,32 +251,35 @@ internal fun FloatingNotchOverlay(
     }
 
     fun setHovered(hovered: Boolean) {
-        collapseJob?.cancel()
-        if (hovered) {
-            // Expanding over a ticker consumes the notification and lands on the calendar page.
-            if (calendarTicker != null) {
-                GoogleCalendar.dismissTicker()
-                pages.indexOf(WidgetPage.Calendar).takeIf { it >= 0 }?.let { index ->
-                    pager.pageIndex.value = index
-                }
+        if (!hovered) return
+        // Expanding over a ticker consumes the notification and lands on the calendar page.
+        if (calendarTicker != null) {
+            GoogleCalendar.dismissTicker()
+            pages.indexOf(WidgetPage.Calendar).takeIf { it >= 0 }?.let { index ->
+                pager.pageIndex.value = index
             }
-            onExpandedChange(true)
-        } else {
-            collapseJob = scope.launch {
-                // An Exit is untrustworthy while content changes under a stationary cursor, so verify
-                // the real pointer, and re-poll: a one-shot check of a detached footprint wedges it open.
-                while (true) {
-                    delay(config.collapseDelayMs)
-                    // Gate on the drawn island, the same rect the native click-through keeps interactive.
-                    val coords = islandCoordinates
-                    when {
-                        // Footprint unknown or detached mid-resize: keep polling rather than wedge.
-                        coords == null || !coords.isAttached -> continue
-                        // Cursor confirmed out of the footprint: retract.
-                        !cursorOverNotch(coords, screenOriginDrift) -> {
-                            onExpandedChange(false)
-                            break
-                        }
+        }
+        onExpandedChange(true)
+    }
+
+    // Collapse watchdog driven by the real pointer, not Enter/Exit: once the cursor leaves
+    // the island the window flips to click-through and stops delivering mouse events, so an
+    // Exit can be lost and the notch would stay expanded forever (seen over other apps).
+    LaunchedEffect(isExpanded) {
+        if (!isExpanded) return@LaunchedEffect
+        var outsideMs = 0L
+        while (true) {
+            delay(HoverPollMs)
+            val coords = hoverCoordinates
+            when {
+                // Footprint unknown or detached mid-resize: keep polling rather than wedge.
+                coords == null || !coords.isAttached -> continue
+                cursorOverNotch(coords, screenOriginDrift) -> outsideMs = 0L
+                else -> {
+                    outsideMs += HoverPollMs
+                    if (outsideMs >= config.collapseDelayMs) {
+                        onExpandedChange(false)
+                        break
                     }
                 }
             }

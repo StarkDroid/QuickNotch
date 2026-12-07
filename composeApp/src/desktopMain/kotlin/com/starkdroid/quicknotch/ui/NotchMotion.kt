@@ -136,6 +136,13 @@ internal const val DockLabelFontSizeFactor = 0.145f
 internal const val IslandSettleTimeoutMs = 800L
 
 /**
+ * Cadence of the expanded-notch cursor watchdog. It reads the real pointer
+ * because a click-through window gets no mouse events, so a lost Exit would
+ * otherwise leave the dock expanded forever.
+ */
+internal const val HoverPollMs = 100L
+
+/**
  * Cosine-squared falloff peaking at the cursor and easing to 1.0 at
  * radiusPx.
  */
