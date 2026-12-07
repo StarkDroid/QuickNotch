@@ -58,7 +58,15 @@ internal class WindowsSmtcController : MediaControllerBase() {
                     statusId = ""
                     statusHaveArt = "0"
                 }
-                kotlinx.coroutines.delay(1_000)
+                // Adaptive cadence: position extrapolates locally between polls, so
+                // playing needs 1s freshness while paused/idle can poll far less
+                // often instead of spawning PowerShell every second forever.
+                val pollDelayMs = when (current?.state) {
+                    PlaybackState.PLAYING -> PollPlayingMs
+                    PlaybackState.PAUSED -> PollPausedMs
+                    else -> PollIdleMs
+                }
+                kotlinx.coroutines.delay(pollDelayMs)
             }
         }
     }
@@ -154,6 +162,11 @@ internal class WindowsSmtcController : MediaControllerBase() {
 
         /** Minimum gap between toggle/skip spawns; rapid clicks are dropped. */
         private const val UnitMinIntervalNanos = 300_000_000L
+
+        /** Status poll cadence by playback state (see the start loop). */
+        private const val PollPlayingMs = 1_000L
+        private const val PollPausedMs = 2_500L
+        private const val PollIdleMs = 5_000L
 
         /**
          * One daemon thread drains every spawn; a killed wedge frees it for the

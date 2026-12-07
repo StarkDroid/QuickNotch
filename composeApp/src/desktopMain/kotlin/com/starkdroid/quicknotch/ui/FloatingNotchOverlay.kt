@@ -361,7 +361,6 @@ internal fun FloatingNotchOverlay(
         blurNative
     val blurActive = blurSurface && config.blurRadius > BlurRadiusMin
     val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
-    val blurRadiusPx = with(density) { notchCornerRadius(islandExpanded, config.style).toPx() }
     // Windows paints the backdrop in the capture thread, so the painted body must get out of
     // the way; the scrim still goes over it for contrast.
     val frostActive = blurActive && windowsBlur != null
@@ -409,7 +408,7 @@ internal fun FloatingNotchOverlay(
     fun publishTouchTarget(coords: LayoutCoordinates?) {
         if (coords == null || !coords.isAttached) {
             onTouchTargetChange(null)
-            windowsBlur?.updateIsland(null, blurRadiusPx, config.style.capsule)
+            windowsBlur?.updateIsland(null)
             return
         }
         val windowOffset = coords.localToWindow(Offset.Zero)
@@ -421,7 +420,7 @@ internal fun FloatingNotchOverlay(
             sizePx.height
         )
         onTouchTargetChange(rect)
-        windowsBlur?.updateIsland(rect, blurRadiusPx, config.style.capsule)
+        windowsBlur?.updateIsland(rect)
     }
 
     // The progress outline straddles the island edge, so its outer half needs a margin that exists
@@ -653,19 +652,21 @@ internal fun FloatingNotchOverlay(
             }
             // A sibling of the clipped island so the outer half survives; ink is the cover tint,
             // cyan with no cover. Shown only collapsed, the expanded page has its own seekable progress.
-            if (showOutline && liveNow != null) {
-                NotchProgressOutlineForSession(
-                    session = liveNow,
-                    accent = liveSession?.artTint ?: LiveAccent,
-                    // Mirrors notchShape(): capsule rounds every corner, the flush style only the
-                    // two facing the screen.
-                    spec = NotchOutlineSpec(
-                        radius = outlineRadius,
-                        roundTop = config.style.capsule,
-                        outerPad = outlinePad
-                    ),
-                    modifier = Modifier.matchParentSize()
-                )
+            liveNow?.let { session ->
+                if (showOutline) {
+                    NotchProgressOutlineForSession(
+                        session = session,
+                        accent = liveSession?.artTint ?: LiveAccent,
+                        // Mirrors notchShape(): capsule rounds every corner, the flush style only the
+                        // two facing the screen.
+                        spec = NotchOutlineSpec(
+                            radius = outlineRadius,
+                            roundTop = config.style.capsule,
+                            outerPad = outlinePad
+                        ),
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
             }
             }
 
