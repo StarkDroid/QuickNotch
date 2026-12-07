@@ -803,7 +803,7 @@ private fun Modifier.animatedIslandSize(
 
 
 /** How long the launch greeting owns the pill before the QuickView takes over. */
-private const val WelcomeHoldMs = 2_050L
+private const val WelcomeHoldMs = 3_900L
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width

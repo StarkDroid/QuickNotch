@@ -101,7 +101,7 @@ private val WelcomeInk = Color(0xFFF8F4EA)
 private val WelcomeGlow = Color(0xFFFFD98A)
 
 /** How long the word takes to write itself on. */
-private const val WelcomeWriteMs = 1_100
+private const val WelcomeWriteMs = 3_200
 
 /** Width of the feathered ink edge, as a fraction of the word width. */
 private const val RevealFeatherFraction = 0.18f
