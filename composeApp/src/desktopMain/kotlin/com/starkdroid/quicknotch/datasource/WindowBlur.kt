@@ -61,11 +61,12 @@ internal class WindowsBackdropBlur private constructor(
     }
 
     fun setBlur(enabled: Boolean, intensity: Int) {
+        // Only drop the held frame when the frost is switched off. Blanking it
+        // on every intensity tick made the notch flicker while the slider was
+        // dragged; a new capture lands within one frame interval anyway.
+        if (this.enabled && !enabled) _frame.value = null
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        // Drop the held frame so a toggle or intensity change repaints from the
-        // fresh capture instead of showing the previous strength for a cycle.
-        _frame.value = null
     }
 
     /** Feeds the latest island rect (window-client px) to the capture thread. */
@@ -107,17 +108,15 @@ internal class WindowsBackdropBlur private constructor(
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
         val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
-        // The hole fill is scaled by the same intensity fraction: it is the
-        // blur the eye actually sees inside the island (the filled hole is
-        // the island's backdrop), so holding it fixed made the slider nearly
-        // inert — at intensity 1 the frost still looked maxed. At the maximum
-        // both sigmas land on their original strengths.
+        // The hole fill is the blur the eye actually sees inside the island
+        // (the filled hole is the island's backdrop), so it scales with the
+        // slider instead of staying fixed: at 1/40 it used to look maxed. At
+        // the maximum it lands on its original strength, so the heaviest
+        // frost is unchanged. The floor keeps the nearest-neighbour fill's
+        // seams smoothed even at the lowest setting.
         val strength = intensity / BlurRadiusMax.toFloat()
-        val holeMinPx = minOf(rect.width, rect.height).toFloat()
-        val fillSigmaPx = ((holeMinPx * FillSigmaFraction).coerceAtLeast(MinFillSigmaPx) * strength)
-            .coerceAtLeast(MinFillSigmaFloorPx)
         // Capture only as far past the island as the widest blur reaches.
-        val inflate = ((maxOf(sigmaDp * FrostSigmaReach, fillSigmaPx / scale * 2f) + FrostInflateMarginDp) * scale)
+        val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
         val wantX = islandX - inflate
@@ -147,19 +146,22 @@ internal class WindowsBackdropBlur private constructor(
             }
             ) ?: return
         val cap = Rectangle(0, 0, capW, capH)
-        // Everything this window paints — scrim, content, the outline ring
-        // straddling the edge — lands in the capture and must never reach the
+        // Everything this window paints - scrim, content, the outline ring
+        // straddling the edge - lands in the capture and must never reach the
         // backdrop (it would ghost the clock into the blur). The hole is the
         // island rect plus the ring's reach, in capture-local px.
         val pad = (FrostHolePadDp * scale).roundToInt()
-        inpaintHole(
-            captured,
-            cap,
-            Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2),
-            fillSigmaPx
+        val hole = Rectangle(
+            islandX - capX - pad,
+            islandY - capY - pad,
+            rect.width + pad * 2,
+            rect.height + pad * 2
         )
+        val maxFillSigmaPx = (minOf(hole.width, hole.height) * FillSigmaFraction)
+            .coerceAtLeast(MinFillSigmaPx)
+        inpaintHole(captured, cap, hole, (maxFillSigmaPx * strength).coerceAtLeast(MinHoleSmoothPx * scale))
         blurArgb(captured, cap, sigmaDp * scale)
-        addGrain(captured, cap)
+        addGrain(captured, cap, strength)
         // The crop makes the published bitmap exactly island-sized — the
         // frost leaf blits it 1:1 under the scrim.
         _frame.value = cropBuffer(
@@ -219,28 +221,27 @@ internal class WindowsBackdropBlur private constructor(
 
     /**
      * Replaces the self-drawn hole (the notch's own pixels in the capture) with
-     * an isotropic multi-scale fill: a heavily blurred copy of the whole strip,
-     * feathered into the hole. The old row-lerp/column-blend average streaked
-     * horizontally and vertically, which read as directional smear at low blur.
+     * a fill sourced only from outside it, feathered into the hole. The old
+     * fill blurred the strip with the hole's own content included, so at low
+     * blur the clock and scrim ghosted through; the ring-sourced fill cannot.
      */
     private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle, fillSigmaPx: Float) {
-        val x0 = hole.x.coerceIn(0, cap.width)
-        val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
-        val y0 = hole.y.coerceIn(0, cap.height)
-        val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
-        if (x1 - x0 < 2 || y1 <= y0) return
+        val target = clampedHole(hole, cap) ?: return
+        val original = pixels.copyOf()
+        fillHoleFromRing(pixels, cap, target)
         val filled = pixels.copyOf()
-        val holeMin = minOf(x1 - x0, y1 - y0).toFloat()
         blurArgb(filled, cap, fillSigmaPx)
-        val feather = (holeMin * FeatherFraction).coerceAtLeast(MinFeatherPx)
-        for (y in y0 until y1) {
+        val feather = (minOf(target.width, target.height) * FeatherFraction).coerceAtLeast(MinFeatherPx)
+        val x1 = target.x + target.width
+        val y1 = target.y + target.height
+        for (y in target.y until y1) {
             val row = y * cap.width
-            for (x in x0 until x1) {
-                val dist = minOf(x - x0, x1 - 1 - x, y - y0, y1 - 1 - y).toFloat()
+            for (x in target.x until x1) {
+                val dist = minOf(x - target.x, x1 - 1 - x, y - target.y, y1 - 1 - y).toFloat()
                 val weight = (dist / feather).coerceIn(0f, 1f)
                 if (weight <= 0f) continue
                 val idx = row + x
-                val from = pixels[idx]
+                val from = original[idx]
                 val to = filled[idx]
                 val r = ((from and 0xFF) * (1f - weight) + (to and 0xFF) * weight).roundToInt()
                 val g = (((from shr 8) and 0xFF) * (1f - weight) +
@@ -373,20 +374,115 @@ private const val OpaqueAlpha = 0xFF000000.toInt()
  *  thread idles on null instead of blitting an empty strip every frame. */
 private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
 
+/** Hole clamped into the capture; null when degenerate. */
+private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
+    val x0 = hole.x.coerceIn(0, cap.width)
+    val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
+    val y0 = hole.y.coerceIn(0, cap.height)
+    val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
+    return if (x1 - x0 < 2 || y1 <= y0) null else Rectangle(x0, y0, x1 - x0, y1 - y0)
+}
+
+/**
+ * Fills the hole with the nearest pixels from outside it: a two-pass chamfer
+ * distance transform that carries each pixel's nearest source along, so the
+ * result is an isotropic Voronoi continuation of the ring (smoothed afterwards
+ * by the Gaussian) instead of a directional smear. Sourcing only from outside
+ * the hole is what keeps the notch's own painted content out of the fill.
+ */
+private fun fillHoleFromRing(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
+    val width = cap.width
+    val height = cap.height
+    // One padding ring around the capture lets the sweep run without bounds
+    // checks: the ring is never a source (its distance stays FarDistance), so
+    // it cannot win the nearest-source race, and no index wraps or overflows.
+    val pw = width + 2
+    val ph = height + 2
+    val dist = IntArray(pw * ph) { FarDistance }
+    val nearest = IntArray(pw * ph) { p ->
+        val x = p % pw - 1
+        val y = p / pw - 1
+        if (x in 0 until width && y in 0 until height) y * width + x else -1
+    }
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val inHole = x >= hole.x && x < hole.x + hole.width &&
+                y >= hole.y && y < hole.y + hole.height
+            if (!inHole) dist[(y + 1) * pw + x + 1] = 0
+        }
+    }
+    sweep(dist, nearest, pw, ph, forward = true)
+    sweep(dist, nearest, pw, ph, forward = false)
+    for (y in hole.y until hole.y + hole.height) {
+        val row = y * width
+        for (x in hole.x until hole.x + hole.width) {
+            pixels[row + x] = pixels[nearest[(y + 1) * pw + x + 1]]
+        }
+    }
+}
+
+/** Chamfer relax: a source neighbour at distance [weight] may be nearer. */
+private fun relaxNearest(dist: IntArray, nearest: IntArray, idx: Int, from: Int, weight: Int) {
+    val base = dist[from]
+    if (base == FarDistance) return
+    val next = base + weight
+    if (next < dist[idx]) {
+        dist[idx] = next
+        nearest[idx] = nearest[from]
+    }
+}
+
+/** Chamfer neighbours (dx, dy, weight) already visited by the forward pass. */
+private val ForwardNeighbours = arrayOf(
+    intArrayOf(-1, 0, 2),
+    intArrayOf(0, -1, 2),
+    intArrayOf(-1, -1, 3),
+    intArrayOf(1, -1, 3)
+)
+
+/** The mirrored set for the backward pass. */
+private val BackwardNeighbours = arrayOf(
+    intArrayOf(1, 0, 2),
+    intArrayOf(0, 1, 2),
+    intArrayOf(1, 1, 3),
+    intArrayOf(-1, 1, 3)
+)
+
+/** One chamfer pass (orthogonal weight 2, diagonal 3) in [forward] or
+ *  backward direction. */
+private fun sweep(dist: IntArray, nearest: IntArray, width: Int, height: Int, forward: Boolean) {
+    val neighbours = if (forward) ForwardNeighbours else BackwardNeighbours
+    // Interior only: the padding ring needs no relaxation, and staying inside
+    // it makes every neighbour index valid without bounds checks.
+    val ys = if (forward) 1 until height - 1 else height - 2 downTo 1
+    val xs = if (forward) 1 until width - 1 else width - 2 downTo 1
+    for (y in ys) {
+        for (x in xs) {
+            val idx = y * width + x
+            for (n in neighbours) {
+                relaxNearest(dist, nearest, idx, (y + n[1]) * width + x + n[0], n[2])
+            }
+        }
+    }
+}
+
 /**
  * Fine luminance grain over the blurred strip, like the noise in a real
  * acrylic frost. The pattern is a fixed hash of the pixel position, so it
  * sits still instead of crawling at the capture rate. Amplitude is a few
  * levels either way — texture, not sparkle.
  */
-private fun addGrain(pixels: IntArray, cap: Rectangle) {
+private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
+    // Grain fades with the blur: at a light frost it read as pixel noise.
+    val amplitude = GrainFloor + (1f - GrainFloor) * strength
     for (y in 0 until cap.height) {
         val row = y * cap.width
         for (x in 0 until cap.width) {
             var h = x * 374761393 + y * 668265263
             h = h xor (h ushr 13)
             h *= 1274126177
-            val delta = (((h ushr 24) and 0xFF) - 128) / FrostGrainDivisor
+            val delta = ((((h ushr 24) and 0xFF) - 128) / FrostGrainDivisor.toFloat() * amplitude)
+                .roundToInt()
             if (delta == 0) continue
             val idx = row + x
             val p = pixels[idx]
@@ -432,27 +528,34 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 
 /**
  * Final-pass Gaussian sigma: zero at the slider floor (the capture is off)
- * and a sixth of a dp per step, reaching 6dp at the maximum. The dominant
- * term is the intensity-scaled hole fill below; this pass only softens the
- * rim the fill leaves. The slider is a blur-strength control, not a
- * brightness control.
+ * and 0.6dp per step, reaching 24dp at the maximum. The dominant term is the
+ * intensity-scaled hole fill below; this pass softens what the fill leaves.
+ * The slider is a blur-strength control, not a brightness control.
  */
 private const val FrostRadiusBaseDp = 0f
-private const val FrostRadiusPerStepDp = 0.15f
+private const val FrostRadiusPerStepDp = 0.6f
 
 /** Hole fill at maximum intensity: blur sigma as a fraction of the hole's
  *  smaller side, feathered over a matching fraction of the rim so no seam
- *  survives the final blur. Scaled by the intensity fraction per frame;
- *  [MinFillSigmaFloorPx] keeps just enough blur to hide self-drawn pixels
- *  at the lowest settings. */
+ *  survives the final blur. Scaled by the intensity fraction per frame, with
+ *  [MinHoleSmoothPx] keeping the ring-sourced fill's Voronoi seams smoothed
+ *  at the lowest settings (the fill never contains self-drawn pixels, so no
+ *  floor is needed to hide them). */
 private const val FillSigmaFraction = 0.35f
 private const val MinFillSigmaPx = 12f
-private const val MinFillSigmaFloorPx = 1.5f
+private const val MinHoleSmoothPx = 3f
 private const val FeatherFraction = 0.22f
 private const val MinFeatherPx = 6f
 
-/** Grain strength: per-pixel luminance noise is divided by this (±7 levels). */
+/** Grain strength: per-pixel luminance noise is divided by this (±7 levels),
+ *  fading toward [GrainFloor] as the blur weakens so a light frost stays
+ *  clean instead of reading as noise. */
 private const val FrostGrainDivisor = 18
+private const val GrainFloor = 0.25f
+
+/** Chamfer distance weights are 2 (orthogonal) and 3 (diagonal); unvisited
+ *  hole pixels start far enough away to never overflow when relaxed. */
+private const val FarDistance = Int.MAX_VALUE / 4
 
 /** Capture inflation beyond the island: three sigmas plus a margin, so the
  *  Gaussian's whole sample window at the island rim is real captured backdrop
