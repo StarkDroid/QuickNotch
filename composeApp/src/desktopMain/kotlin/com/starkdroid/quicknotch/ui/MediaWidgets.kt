@@ -76,7 +76,6 @@ import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.model.VisualiserStyle
-import com.starkdroid.quicknotch.theme.TextPrimary
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -368,11 +367,11 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
 }
 
 /**
- * Material 3 wavy playhead: a sine track in the accent colour up to the thumb,
- * faded behind it, with a round thumb when seeking is available; macOS stays
- * display-only, matching MediaRemote. Dragging scrubs locally and seeks once
- * on release — seeking per drag event spawned a PowerShell per event and
- * could swamp the media app.
+ * Material 3 expressive slider: a thin straight inactive track, a sine-wave
+ * active track that swells while pressed, a bar thumb with a gap around it and
+ * a stop indicator at the end. Dragging scrubs locally and seeks once on
+ * release - seeking per drag event spawned a PowerShell per event and could
+ * swamp the media app. macOS stays display-only, matching MediaRemote.
  */
 @Composable
 internal fun TrackProgress(
@@ -385,7 +384,6 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val headSize = 11.dp
     var scrub by remember { mutableStateOf<Float?>(null) }
     val effective = (scrub ?: fraction).coerceIn(0f, 1f)
     fun ratio(x: Float, width: Int): Float =
@@ -422,48 +420,56 @@ internal fun TrackProgress(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val inset = (headSize / 2).toPx()
-            val left = inset
-            val right = size.width - inset
+            val centerY = size.height / 2f
+            val thumbW = 3.dp.toPx()
+            val gap = 4.dp.toPx()
+            val stopR = 1.5.dp.toPx()
+            val left = thumbW / 2f
+            val right = size.width - thumbW / 2f - stopR * 2f - gap
             val laneW = right - left
             if (laneW <= 0f) return@Canvas
-            val centerY = size.height / 2f
-            val amplitude = 3.dp.toPx()
-            val wavelength = 34.dp.toPx()
-            val stepPx = 3.dp.toPx()
-            fun wavePath(endX: Float): Path {
+            // Material 3 expressive slider: a thin straight inactive track, a
+            // wavy active track that swells while pressed, a bar thumb with a
+            // gap around it, and a stop indicator at the end.
+            val trackH = 3.dp.toPx()
+            val inactive = Color.White.copy(alpha = 0.18f)
+            drawLine(
+                color = inactive,
+                start = Offset(left, centerY),
+                end = Offset(right, centerY),
+                strokeWidth = trackH,
+                cap = StrokeCap.Round
+            )
+            drawCircle(inactive, radius = stopR, center = Offset(size.width - stopR, centerY))
+
+            val tipX = left + effective * laneW
+            val activeEnd = (tipX - gap - thumbW / 2f).coerceAtLeast(left)
+            val amplitude = (if (scrub != null) 3.5.dp else 2.dp).toPx()
+            val wavelength = 24.dp.toPx()
+            val stepPx = 2.dp.toPx()
+            if (activeEnd > left) {
                 val path = Path()
                 var x = left
                 path.moveTo(x, centerY)
-                while (x < endX) {
-                    val nx = minOf(x + stepPx, endX)
-                    val fx = (nx - left) / laneW
-                    val envelope = minOf(1f, fx / 0.05f, (1f - fx) / 0.05f)
+                while (x < activeEnd) {
+                    val nx = minOf(x + stepPx, activeEnd)
+                    // Taper into the gap so the wave meets the thumb smoothly.
+                    val taper = ((activeEnd - nx) / (gap * 2f)).coerceIn(0f, 1f)
                     val y = centerY +
-                        sin(2.0 * PI * (nx - left) / wavelength).toFloat() * amplitude * envelope
+                        sin(2.0 * PI * (nx - left) / wavelength).toFloat() * amplitude * taper
                     path.lineTo(nx, y)
                     x = nx
                 }
-                return path
+                drawPath(path, accent, style = Stroke(width = trackH, cap = StrokeCap.Round))
             }
-            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawPath(wavePath(right), Color.White.copy(alpha = 0.18f), style = stroke)
-            val tipX = left + effective * laneW
-            if (effective > 0f) {
-                drawPath(wavePath(tipX), accent, style = stroke)
-            }
-            if (canSeek) {
-                val radius = headSize.toPx() / 2f
-                drawCircle(Color.White, radius = radius, center = Offset(tipX, centerY))
-                drawCircle(
-                    accent,
-                    radius = radius,
-                    center = Offset(tipX, centerY),
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            } else {
-                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, centerY))
-            }
+
+            val thumbH = (if (canSeek) 15.dp else 9.dp).toPx()
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(tipX - thumbW / 2f, centerY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f)
+            )
         }
     }
 }
@@ -481,7 +487,8 @@ internal fun TransportControls(
      */
     accent: Color = LiveAccent
 ) {
-    val tint = TextPrimary.copy(alpha = if (enabled) 0.9f else 0.3f)
+    // Transport icons sit on the notch's dark glass, which ignores the app theme.
+    val tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f)
     // Optimistic play/pause: the bridge only reports back on its next poll (up to ~2s), so the
     // flip lands on press and reconciles with the session state, or after 3s if the command was lost.
     var pendingPlay by remember { mutableStateOf<Boolean?>(null) }

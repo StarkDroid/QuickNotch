@@ -613,10 +613,11 @@ internal fun MinimalistSwitch(
             .background(track)
             .border(1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
-            .plainClickable(onClick = { onCheckedChange(!checked) })
-            .padding(horizontal = 3.dp),
+            .plainClickable(onClick = { onCheckedChange(!checked) }),
         contentAlignment = Alignment.CenterStart
     ) {
+        // No track padding: the thumb's 3dp inset comes from its own offsets,
+        // so the checked thumb ends 3dp short of the edge instead of touching it.
         MinimalistSwitchThumb(thumbOffset, thumb, checkAlpha)
     }
 }
