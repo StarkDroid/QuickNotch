@@ -19,6 +19,8 @@ import com.starkdroid.quicknotch.generated.resources.autostart_title_mac
 import com.starkdroid.quicknotch.generated.resources.autostart_title_windows
 import com.starkdroid.quicknotch.generated.resources.behavior_header
 import com.starkdroid.quicknotch.generated.resources.collapse_on_launch_title
+import com.starkdroid.quicknotch.generated.resources.light_mode_title
+import com.starkdroid.quicknotch.generated.resources.system_accent_title
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchConfig
@@ -42,49 +44,82 @@ internal fun BehaviorTab(
     ) {
         item {
             TabEntrance(index = 0) {
-                SettingsCard {
-                    SectionHeader(
-                        AppIcons.PowerSettingsNew,
-                        stringResource(Res.string.behavior_header),
-                        stringResource(Res.string.settings_behavior_desc)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    BehaviorSwitchRow(
-                        icon = AppIcons.PowerSettingsNew,
-                        title = stringResource(
-                            if (HostPlatform.isMac) Res.string.autostart_title_mac
-                            else Res.string.autostart_title_windows
-                        ),
-                        checked = config.autoStartOnBoot,
-                        onCheckedChange = { checked ->
-                            StartupManager.setAutoStartEnabled(checked)
-                            onUpdate { it.copy(autoStartOnBoot = checked) }
-                        }
-                    )
-
-                    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
-
-                    BehaviorSwitchRow(
-                        icon = AppIcons.PushPin,
-                        title = stringResource(Res.string.always_on_top_title),
-                        checked = config.alwaysOnTop,
-                        onCheckedChange = { checked ->
-                            onUpdate { it.copy(alwaysOnTop = checked) }
-                        }
-                    )
-
-                    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
-
-                    BehaviorSwitchRow(
-                        icon = AppIcons.Minimize,
-                        title = stringResource(Res.string.collapse_on_launch_title),
-                        checked = config.hideOnAppLaunch,
-                        onCheckedChange = { checked ->
-                            onUpdate { it.copy(hideOnAppLaunch = checked) }
-                        }
-                    )
-                }
+                BehaviorSettingsCard(config, onUpdate)
             }
         }
     }
+}
+
+/** Startup, window behaviour and app theming switches. */
+@Composable
+private fun BehaviorSettingsCard(
+    config: NotchConfig,
+    onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
+) {
+    SettingsCard {
+        SectionHeader(
+            AppIcons.PowerSettingsNew,
+            stringResource(Res.string.behavior_header),
+            stringResource(Res.string.settings_behavior_desc)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        BehaviorSwitchRow(
+            icon = AppIcons.PowerSettingsNew,
+            title = stringResource(
+                if (HostPlatform.isMac) Res.string.autostart_title_mac
+                else Res.string.autostart_title_windows
+            ),
+            checked = config.autoStartOnBoot,
+            onCheckedChange = { checked ->
+                StartupManager.setAutoStartEnabled(checked)
+                onUpdate { it.copy(autoStartOnBoot = checked) }
+            }
+        )
+
+        RowDivider()
+        BehaviorSwitchRow(
+            icon = AppIcons.PushPin,
+            title = stringResource(Res.string.always_on_top_title),
+            checked = config.alwaysOnTop,
+            onCheckedChange = { checked ->
+                onUpdate { it.copy(alwaysOnTop = checked) }
+            }
+        )
+
+        RowDivider()
+        BehaviorSwitchRow(
+            icon = AppIcons.Minimize,
+            title = stringResource(Res.string.collapse_on_launch_title),
+            checked = config.hideOnAppLaunch,
+            onCheckedChange = { checked ->
+                onUpdate { it.copy(hideOnAppLaunch = checked) }
+            }
+        )
+
+        RowDivider()
+        BehaviorSwitchRow(
+            icon = AppIcons.WbSunny,
+            title = stringResource(Res.string.light_mode_title),
+            checked = !config.themeDark,
+            onCheckedChange = { checked ->
+                onUpdate { it.copy(themeDark = !checked) }
+            }
+        )
+
+        RowDivider()
+        BehaviorSwitchRow(
+            icon = AppIcons.Tune,
+            title = stringResource(Res.string.system_accent_title),
+            checked = config.useSystemAccent,
+            onCheckedChange = { checked ->
+                onUpdate { it.copy(useSystemAccent = checked) }
+            }
+        )
+    }
+}
+
+/** Hairline between switch rows, matching the settings card chrome. */
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
 }

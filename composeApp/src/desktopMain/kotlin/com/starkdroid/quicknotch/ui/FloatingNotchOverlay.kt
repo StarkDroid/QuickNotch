@@ -192,13 +192,6 @@ internal fun FloatingNotchOverlay(
     // Re-read the OS accent while the System Accent surface is chosen; the flow dedupes,
     // so only a real colour change rebuilds.
     val accent by SystemAccent.accent.collectAsState()
-    LaunchedEffect(config.surface) {
-        if (config.surface != NotchSurface.SYSTEM_ACCENT) return@LaunchedEffect
-        while (true) {
-            withContext(Dispatchers.IO) { SystemAccent.refresh() }
-            delay(SystemAccentPollMs)
-        }
-    }
 
     var showDock by pager.dockVisible
 
@@ -810,7 +803,7 @@ private fun Modifier.animatedIslandSize(
 }
 
 // How often the System Accent surface re-reads the OS accent.
-private const val SystemAccentPollMs = 3000L
+
 
 /** How long the launch greeting owns the pill before the QuickView takes over. */
 private const val WelcomeHoldMs = 2_050L

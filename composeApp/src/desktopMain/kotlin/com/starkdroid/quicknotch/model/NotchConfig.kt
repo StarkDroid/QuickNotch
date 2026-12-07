@@ -245,7 +245,9 @@ data class NotchConfig(
     val clockTime: Boolean = true,
     val clock24Hour: Boolean = false,
     val clockDateFormat: ClockDateFormat = ClockDateFormat.DD_MMM,
-    val themeDark: Boolean = true
+    val themeDark: Boolean = true,
+    /** Tints the app with the OS accent colour instead of the bundled indigo. */
+    val useSystemAccent: Boolean = false
 ) {
     /**
      * True when the HUD is on and at least one metric is selected; every

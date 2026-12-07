@@ -225,6 +225,8 @@ Add apps from the list on the right.</string>
     <string name="autostart_title_windows">Start on Windows Boot</string>
     <string name="always_on_top_title">Always on Top</string>
     <string name="collapse_on_launch_title">Collapse on Launch</string>
+    <string name="light_mode_title">Light Mode</string>
+    <string name="system_accent_title">Use System Accent</string>
 
     <!-- Changelog dialog -->
     <string name="changelog_header">Changelog</string>

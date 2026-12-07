@@ -142,6 +142,9 @@ internal const val IslandSettleTimeoutMs = 800L
  */
 internal const val HoverPollMs = 100L
 
+/** How often the OS accent is re-read while something displays it. */
+internal const val SystemAccentPollMs = 3000L
+
 /**
  * Cosine-squared falloff peaking at the cursor and easing to 1.0 at
  * radiusPx.

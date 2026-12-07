@@ -6,38 +6,40 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = AccentIndigo,
+// Built per composition, not cached: the accent token follows the OS accent
+// when the user opts in, and the surface tokens follow light mode.
+private fun darkScheme() = darkColorScheme(
+    primary = AccentSolid,
     onPrimary = Color.White,
     primaryContainer = NotchCard,
     onPrimaryContainer = TextPrimary,
     secondary = AccentCyan,
     onSecondary = Color.Black,
-    background = NotchDeepBlack,
+    background = SettingsBg,
     onBackground = TextPrimary,
-    surface = NotchSurface,
+    surface = SettingsCard,
     onSurface = TextPrimary,
-    surfaceVariant = NotchCard,
+    surfaceVariant = SettingsElevated,
     onSurfaceVariant = TextSecondary,
-    outline = NotchBorder,
+    outline = SettingsBorder,
     error = AccentRed,
     onError = Color.White
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = AccentIndigo,
+private fun lightScheme() = lightColorScheme(
+    primary = AccentSolid,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE2E8F0),
     onPrimaryContainer = Color(0xFF0F172A),
     secondary = AccentCyan,
     onSecondary = Color.White,
-    background = Color(0xFFF8FAFC),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
+    background = SettingsBg,
+    onBackground = TextPrimary,
+    surface = SettingsCard,
+    onSurface = TextPrimary,
+    surfaceVariant = SettingsElevated,
+    onSurfaceVariant = TextSecondary,
+    outline = SettingsBorder,
     error = AccentRed,
     onError = Color.White
 )
@@ -47,7 +49,7 @@ fun QuickNotchTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = if (darkTheme) darkScheme() else lightScheme()
 
     MaterialTheme(
         colorScheme = colorScheme,

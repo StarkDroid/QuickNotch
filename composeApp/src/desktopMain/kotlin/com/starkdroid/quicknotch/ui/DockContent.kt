@@ -90,7 +90,6 @@ import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import com.starkdroid.quicknotch.weather.WeatherState
-import com.starkdroid.quicknotch.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -728,7 +727,8 @@ private fun DockLabel(nameState: State<String?>, config: NotchConfig) {
     ) {
         Text(
             text = nameState.value.orEmpty(),
-            color = TextPrimary.copy(alpha = 0.9f),
+            // The dock sits on the notch's dark glass, which ignores the app theme.
+            color = Color.White.copy(alpha = 0.9f),
             fontSize = labelSize,
             lineHeight = lineHeight,
             fontWeight = FontWeight.Medium,

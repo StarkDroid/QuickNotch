@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
@@ -37,6 +38,7 @@ import com.starkdroid.quicknotch.datasource.MacDockPresence
 import com.starkdroid.quicknotch.datasource.MacOverlayWindowPolicy
 import com.starkdroid.quicknotch.datasource.ProjectLinks
 import com.starkdroid.quicknotch.datasource.RendererInfo
+import com.starkdroid.quicknotch.datasource.SystemAccent
 import com.starkdroid.quicknotch.datasource.WindowPassthrough
 import com.starkdroid.quicknotch.datasource.WindowsOverlayWindowPolicy
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -62,21 +64,26 @@ import com.starkdroid.quicknotch.weather.WeatherState
 import com.starkdroid.quicknotch.media.SystemVolume
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.FavoritesRepository
+import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
 import com.starkdroid.quicknotch.theme.QuickNotchTheme
+import com.starkdroid.quicknotch.theme.applyThemePreferences
 import com.starkdroid.quicknotch.ui.AnimationBudget
 import com.starkdroid.quicknotch.ui.FloatingNotchOverlay
 import com.starkdroid.quicknotch.ui.OverlayPager
 import com.starkdroid.quicknotch.ui.SettingsScreen
+import com.starkdroid.quicknotch.ui.SystemAccentPollMs
 import com.starkdroid.quicknotch.ui.computeNotchMetrics
 import com.starkdroid.quicknotch.ui.isMusicLive
 import com.starkdroid.quicknotch.ui.overlayScreenLocation
 import com.starkdroid.quicknotch.ui.quickViewIndicatorSlots
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.event.MouseWheelListener
 import java.io.RandomAccessFile
@@ -265,6 +272,26 @@ fun main(args: Array<String>) {
         var isNotchVisible by remember { mutableStateOf(true) }
         var isExpanded by remember { mutableStateOf(false) }
 
+        // App-wide theming: the shared colour tokens follow light mode and, when
+        // the user opts in, the OS accent. The accent probe costs a PowerShell
+        // spawn on Windows, so it only runs while something actually reads it.
+        val systemAccent by SystemAccent.accent.collectAsState()
+        LaunchedEffect(config.surface, config.useSystemAccent) {
+            if (!config.useSystemAccent && config.surface != NotchSurface.SYSTEM_ACCENT) {
+                return@LaunchedEffect
+            }
+            while (true) {
+                withContext(Dispatchers.IO) { SystemAccent.refresh() }
+                delay(SystemAccentPollMs)
+            }
+        }
+        SideEffect {
+            applyThemePreferences(
+                darkTheme = config.themeDark,
+                systemAccent = if (config.useSystemAccent) systemAccent else null
+            )
+        }
+
         // The installer script waits for this PID to vanish before it replaces the app.
         val quittingForUpdate by AppUpdates.quitting.collectAsState()
         LaunchedEffect(quittingForUpdate) {
@@ -399,7 +426,7 @@ fun main(args: Array<String>) {
                     settingsWindow.addWindowFocusListener(listener)
                     onDispose { settingsWindow.removeWindowFocusListener(listener) }
                 }
-                QuickNotchTheme(darkTheme = true) {
+                QuickNotchTheme(darkTheme = config.themeDark) {
                     Crossfade(
                         targetState = onboardingDone,
                         animationSpec = tween(320),
