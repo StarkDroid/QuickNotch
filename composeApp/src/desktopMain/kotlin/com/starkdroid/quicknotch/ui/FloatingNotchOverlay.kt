@@ -161,10 +161,7 @@ internal fun FloatingNotchOverlay(
         delay(WelcomeHoldMs)
         welcomeVisible = false
     }
-    val welcomeText = stringResource(
-        Res.string.welcome_greeting,
-        remember { welcomeDisplayName() }
-    )
+    val welcomeText = stringResource(Res.string.welcome_greeting)
 
     // AWT screen coordinates go stale once macOS parks the island above the menu bar, so track the drift.
     // The native read must stay off this dispatcher: a synchronous EDT to AppKit hop can deadlock both.
@@ -807,15 +804,6 @@ private fun Modifier.animatedIslandSize(
 
 /** How long the launch greeting owns the pill before the QuickView takes over. */
 private const val WelcomeHoldMs = 2_050L
-
-/** First-name form of the OS account name for the launch greeting. */
-private fun welcomeDisplayName(): String {
-    val raw = System.getProperty("user.name").orEmpty()
-    val account = raw.substringAfter('\\').substringBefore('@').trim()
-    val first = account.split(Regex("[\\s._-]+")).firstOrNull { it.isNotBlank() }
-        ?: return "there"
-    return first.take(18).replaceFirstChar { it.uppercaseChar() }
-}
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width
