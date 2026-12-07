@@ -1,6 +1,7 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.MutableTransitionState
@@ -34,6 +35,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -169,9 +171,12 @@ internal fun FloatingNotchOverlay(
     LaunchedEffect(awtWindow) {
         if (awtWindow != null && HostPlatform.isMac) {
             while (true) {
-                screenOriginDrift = withContext(Dispatchers.IO) {
+                val nextDrift = withContext(Dispatchers.IO) {
                     runCatching { MacAppKit.screenOriginDelta(awtWindow!!) }.getOrNull()
                 }
+                // Keep the last good drift: clearing it on a transient bridge
+                // failure would misread the top edge as outside for a whole tick.
+                if (nextDrift != null) screenOriginDrift = nextDrift
                 delay(350)
             }
         }
@@ -203,8 +208,9 @@ internal fun FloatingNotchOverlay(
     }
 
     // Hover zone (island + glow): fires Enter/Exit only; the native gate and the collapse
-    // hysteresis use the tighter island footprint.
-    var hoverCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // hysteresis use the tighter island footprint. The watchdog polls this rect's frozen
+    // values rather than a LayoutCoordinates instance, which can go detached for good.
+    var hoverWindowRect by remember { mutableStateOf<Rect?>(null) }
 
     // The drawn island, not the wider hover box, is the native touch target: the window's
     // margin must stay click-through right up to the pill's edge.
@@ -321,19 +327,42 @@ internal fun FloatingNotchOverlay(
     LaunchedEffect(islandExpanded) {
         if (!islandExpanded) return@LaunchedEffect
         var outsideMs = 0L
+        var settlePolls = 0
+        var missingPolls = 0
         while (true) {
             delay(HoverPollMs)
-            val coords = hoverCoordinates
+            val rectPx = hoverWindowRect
+            // Screen conversion needs the live window origin; before the window
+            // is showing there is no origin to convert with (first frames only).
+            val windowOrigin = awtWindow?.takeIf { it.isShowing }?.locationOnScreen
             when {
-                // Footprint unknown or detached mid-resize: keep polling rather than wedge.
-                coords == null || !coords.isAttached -> continue
-                cursorOverNotch(coords, screenOriginDrift) -> outsideMs = 0L
-                else -> {
-                    outsideMs += HoverPollMs
-                    if (outsideMs >= config.collapseDelayMs) {
+                // No footprint yet (first layout pending): keep polling, but bound
+                // the wait so a footprint that never arrives cannot wedge it open.
+                rectPx == null || windowOrigin == null -> {
+                    missingPolls++
+                    if (missingPolls > HoverFootprintTimeoutPolls) {
                         onExpandedChange(false)
                         showDock = false
-                        break
+                        missingPolls = 0
+                    }
+                }
+                // The size spring is still growing from the collapsed pill: give
+                // the footprint a few polls to settle before counting outside.
+                settlePolls < HoverExpandGracePolls -> settlePolls++
+                else -> {
+                    missingPolls = 0
+                    if (cursorInWindowRect(rectPx, windowOrigin, screenOriginDrift, density.density)) {
+                        outsideMs = 0L
+                    } else {
+                        outsideMs += HoverPollMs
+                        if (outsideMs >= config.collapseDelayMs) {
+                            onExpandedChange(false)
+                            showDock = false
+                            // Keep polling instead of breaking: if the key never
+                            // toggles (dock exit still running) a re-enter must
+                            // still be watched, or the notch stays up unwatched.
+                            outsideMs = 0L
+                        }
                     }
                 }
             }
@@ -520,18 +549,13 @@ internal fun FloatingNotchOverlay(
                 }
                 // Launch greeting first: it owns the pill on a fresh start, then leaves
                 // so the QuickView can crossfade in below.
+                // No enter fade or scale: the greeting writes itself on from
+                // progress zero, so a wrapper fade would read as the word
+                // fading in instead of being written. Only the exit fades.
                 AnimatedVisibility(
                     visible = welcomeVisible && !showDock,
-                    enter = fadeIn(tween(180)) +
-                        scaleIn(
-                            initialScale = 0.92f,
-                            animationSpec = tween(260)
-                        ),
-                    exit = fadeOut(tween(260)) +
-                        scaleOut(
-                            targetScale = 0.96f,
-                            animationSpec = tween(260)
-                        )
+                    enter = EnterTransition.None,
+                    exit = fadeOut(tween(180))
                 ) {
                     WelcomeGreeting(text = welcomeText)
                 }
@@ -753,7 +777,18 @@ internal fun FloatingNotchOverlay(
                     .animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
                         DpSize(w + glow * 2, h + glow)
                     }
-                    .onGloballyPositioned { hoverCoordinates = it }
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            val topLeft = coords.localToWindow(Offset.Zero)
+                            hoverWindowRect = Rect(
+                                topLeft,
+                                topLeft + Offset(
+                                    coords.size.width.toFloat(),
+                                    coords.size.height.toFloat()
+                                )
+                            )
+                        }
+                    }
                     .sharingHover { setHovered(it) }
             ) { /* Transparent hover area; draws nothing but stays on top for hit testing. */ }
         }
@@ -804,10 +839,10 @@ private fun Modifier.animatedIslandSize(
 
 /**
  * How long the launch greeting owns the pill before the QuickView takes over:
- * the write (3.2s) must finish with a comfortable hold left over, including
- * the time the font and pill spring take to settle.
+ * font load (≤0.7s) plus the ~1.2s write plus a short hold. Kept brisk so
+ * the greeting is a hello, not a splash screen.
  */
-private const val WelcomeHoldMs = 4_800L
+private const val WelcomeHoldMs = 2_600L
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width

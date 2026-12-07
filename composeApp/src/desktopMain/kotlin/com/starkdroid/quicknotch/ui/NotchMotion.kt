@@ -142,6 +142,20 @@ internal const val IslandSettleTimeoutMs = 800L
  */
 internal const val HoverPollMs = 100L
 
+/**
+ * Polls to ignore right after expansion, while the size spring and first
+ * layout settle, so a transient footprint read cannot retract the notch
+ * under a stationary cursor.
+ */
+internal const val HoverExpandGracePolls = 3
+
+/**
+ * Consecutive polls allowed without any hover footprint before the watchdog
+ * collapses anyway. The footprint is a snapshot rect, so this only fires if
+ * the hover box somehow never lays out while expanded.
+ */
+internal const val HoverFootprintTimeoutPolls = 20
+
 /** How often the OS accent is re-read while something displays it. */
 internal const val SystemAccentPollMs = 3000L
 
