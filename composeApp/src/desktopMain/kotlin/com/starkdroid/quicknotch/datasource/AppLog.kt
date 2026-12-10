@@ -14,6 +14,7 @@ object AppLog {
     /** The file behind [line]. */
     val file: File get() = File(AppPaths.configDir, FILE_NAME)
 
+    @Synchronized
     fun line(message: String) {
         val text = "QuickNotch: $message"
         System.err.println(text)

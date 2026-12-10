@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,11 +75,6 @@ import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.TextSecondary
 
-// Every hoverable settings/onboarding control used to redeclare the same two
-// booleans, the same four pointer handlers and the same ripple-free clickable.
-// They share one state shape and three helpers instead.
-
-/** Hover + press for one interactive element. */
 internal class HoverPressState {
     var hovered by mutableStateOf(false)
     var pressed by mutableStateOf(false)
@@ -87,11 +83,10 @@ internal class HoverPressState {
 @Composable
 internal fun rememberHoverPressState(): HoverPressState = remember { HoverPressState() }
 
-/** Feeds cursor enter/exit/press/release into [state]. */
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun Modifier.trackHoverPress(state: HoverPressState): Modifier = this
     .onPointerEvent(PointerEventType.Enter) { state.hovered = true }
-    .onPointerEvent(PointerEventType.Exit) { state.hovered = false }
+    .onPointerEvent(PointerEventType.Exit) { state.hovered = false; state.pressed = false }
     .onPointerEvent(PointerEventType.Press) { state.pressed = true }
     .onPointerEvent(PointerEventType.Release) { state.pressed = false }
 
@@ -101,7 +96,9 @@ internal fun Modifier.trackHoverPress(state: HoverPressState): Modifier = this
  * double-announce every press.
  */
 @Composable
-internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this.clickable(
+internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this
+    .pointerHoverIcon(PointerIcon.Hand)
+    .clickable(
     interactionSource = remember { MutableInteractionSource() },
     indication = null,
     onClick = onClick
@@ -125,7 +122,6 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .trackHoverPress(hoverPress)
-            .pointerHoverIcon(PointerIcon.Hand)
             .plainClickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
@@ -140,7 +136,6 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Spring dip on press, optional lift on hover. One tuning for all controls. */
 @Composable
 internal fun hoverPressScale(
     state: HoverPressState,
@@ -156,11 +151,12 @@ internal fun hoverPressScale(
     return scale
 }
 
-/**
- * One settings card: solid surface, 16dp radius, hairline border. The single
- * container every tab section uses, so Appearance / Widgets / Behavior read as
- * one system instead of three card styles.
- */
+/** The hairline between settings rows/cards. */
+@Composable
+internal fun SettingsDivider() {
+    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+}
+
 @Composable
 internal fun SettingsCard(
     modifier: Modifier = Modifier,
@@ -176,11 +172,6 @@ internal fun SettingsCard(
     }
 }
 
-/**
- * Page header for the content pane: 19sp semibold title over a 12.5sp
- * secondary description. Rendered per tab so the sidebar selection always has
- * a matching headline.
- */
 @Composable
 internal fun SettingsPageHeader(title: String, description: String?) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -204,11 +195,6 @@ internal fun SettingsPageHeader(title: String, description: String?) {
     }
 }
 
-/**
- * One sidebar navigation row: icon chip + label with an animated selected
- * pill. Hover lifts the background, press dips the scale — the whole row is
- * the target, not just the label.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SidebarNavItem(
@@ -220,7 +206,6 @@ internal fun SidebarNavItem(
 ) {
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
-    val pressed = hoverPress.pressed
     val bg by animateColorAsState(
         targetValue = when {
             selected -> SettingsSelected
@@ -278,24 +263,10 @@ internal fun SidebarNavItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (false) {
-                Spacer(modifier = Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(AccentSolid)
-                )
-            }
         }
     }
 }
 
-/**
- * Primary action button: solid accent fill, ink text, hover lightens the fill
- * and press dips the scale. Used for Continue/Finish, Browse-adjacent confirms
- * and the grant-access call to action.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun PrimaryButton(
@@ -305,7 +276,6 @@ internal fun PrimaryButton(
 ) {
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
-    val pressed = hoverPress.pressed
     val bg by animateColorAsState(
         targetValue = if (hovered) Color(0xFF939BFF) else AccentSolid,
         animationSpec = tween(120),
@@ -331,10 +301,6 @@ internal fun PrimaryButton(
     }
 }
 
-/**
- * Quiet ghost button: transparent until hovered, then a soft solid wash.
- * Used for Skip/Back/Cancel-adjacent actions.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun GhostButton(
@@ -367,10 +333,6 @@ internal fun GhostButton(
     }
 }
 
-/**
- * Flat dropdown shared by the style and surface pickers; rows are plain
- * composables, no preview textures.
- */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> AppearanceDropdown(
@@ -534,12 +496,6 @@ internal fun MinimalistSliderRow(
     }
 }
 
-/**
- * Pill switch: fully-rounded track, floating circular thumb with a soft
- * shadow and a springy settle, and a check that fades into the thumb when
- * on. 36×20, sized to the switch rows; hover lifts the hairline border,
- * press dips the whole switch.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun MinimalistSwitch(
@@ -549,7 +505,6 @@ internal fun MinimalistSwitch(
 ) {
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
-    val pressed = hoverPress.pressed
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 19.dp else 3.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
@@ -624,10 +579,6 @@ private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
 
 // Shared section chrome (used by multiple tabs).
 
-/**
- * Card section header: icon chip beside title, optional subtitle underneath.
- * Used across every settings card so each section reads as one scannable unit.
- */
 @Composable
 internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -667,10 +618,6 @@ internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? =
     }
 }
 
-/**
- * One toggle cell in the indicators grid, previewing the ring glyph and
- * level.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun IndicatorToggleBox(
@@ -710,7 +657,7 @@ internal fun NotificationToggleBox(
     IndicatorCell(title = title, checked = checked, onClick = onClick, modifier = modifier) {
         Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = notificationIcon(),
+                imageVector = AppIcons.Bell,
                 contentDescription = null,
                 tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
                 modifier = Modifier.size(29.dp)
@@ -719,11 +666,6 @@ internal fun NotificationToggleBox(
     }
 }
 
-/**
- * Shared chrome for one indicator-grid cell: the accent-outlined square toggle
- * with the caller-provided preview sitting above the centered label. Hover
- * lifts the cell slightly, press dips it, and the whole cell toggles on click.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun IndicatorCell(
@@ -735,7 +677,6 @@ private fun IndicatorCell(
 ) {
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
-    val pressed = hoverPress.pressed
     val bg by animateColorAsState(
         targetValue = when {
             checked -> SettingsSelected
@@ -781,10 +722,6 @@ private fun IndicatorCell(
     }
 }
 
-/**
- * Full Disk Access hint and deep link, shown only while the notification
- * store is unreadable.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun NotificationGrantRow(
@@ -830,10 +767,11 @@ internal fun NotificationGrantRow(
 }
 
 /**
- * The switch row used across the Behavior tab and the widget accordions:
- * icon chip, title (+ optional subtitle), and a [MinimalistSwitch].
- * The whole row highlights softly on hover.
+ * Start inset aligning full-width text with [BehaviorSwitchRow] titles
+ * (row padding 6 + icon 26 + gap 9).
  */
+internal val SwitchTitleIndent = 41.dp
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun BehaviorSwitchRow(
@@ -904,8 +842,8 @@ internal fun BehaviorSwitchRow(
 }
 
 /**
- * One ring tile per metric. Network uses a log sweep with the exact rate as
- * the label; no GPU counter means no tile.
+ * Collapsible widget section: a header row (icon, title, enable switch,
+ * chevron) that expands [content] below it.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -1001,9 +939,8 @@ internal fun WidgetAccordion(
 }
 
 /**
- * Staggered entrance for tab sections: fades + rises 10dp with a per-index
- * delay so a tab lands as a cascade instead of a flat pop. Pure enter
- * transition — no exit, sections never leave except on tab switch.
+ * Staggered entrance for tab sections: fade + vertical expand with a
+ * per-index delay, so a tab lands as a cascade instead of a flat pop.
  */
 @Composable
 internal fun TabEntrance(

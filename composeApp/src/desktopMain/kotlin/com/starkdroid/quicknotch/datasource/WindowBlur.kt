@@ -116,10 +116,8 @@ internal class WindowsBackdropBlur private constructor(
         val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
         // The hole fill is the blur the eye actually sees inside the island
         // (the filled hole is the island's backdrop), so it scales with the
-        // slider instead of staying fixed: at 1/40 it used to look maxed. At
-        // the maximum it lands on its original strength, so the heaviest
-        // frost is unchanged. The floor keeps the nearest-neighbour fill's
-        // seams smoothed even at the lowest setting.
+        // slider instead of staying fixed. The floor keeps the
+        // nearest-neighbour fill's seams smoothed even at the lowest setting.
         val strength = intensity / BlurRadiusMax.toFloat()
         // Capture only as far past the island as the widest blur reaches.
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)

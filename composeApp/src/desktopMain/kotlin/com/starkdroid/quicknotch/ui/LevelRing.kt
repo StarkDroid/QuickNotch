@@ -28,7 +28,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.music_audio_device
+import com.starkdroid.quicknotch.generated.resources.music_battery
+import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.theme.AccentRed
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Shared palette for the level rings: a soft white glyph/arc over a faint
@@ -57,9 +62,8 @@ private const val RingSweepAnimationMs = 260
 /**
  * Reusable ring with a glyph inside and a 20% gap at the bottom.
  * lowTint/lowThreshold flags a draining battery; sizing is the caller's.
- * The default glyph fraction is sized for stroke icons: filled silhouettes
- * carried the same fraction easily, but a 2dp Lucide stroke thins to under a
- * pixel inside the 22dp pill rings at the old fraction.
+ * The default glyph fraction is sized for stroke icons: a 2dp Lucide stroke
+ * thins to under a pixel inside the 22dp pill rings at a smaller fraction.
  */
 @Composable
 internal fun LevelRing(
@@ -79,7 +83,6 @@ internal fun LevelRing(
      * colour, and a low warning wins.
      */
     highTint: Color? = null,
-    highThreshold: Int = LoadHighThreshold,
     /**
      * Count badge on the ring; null or <= 1 draws nothing.
      */
@@ -88,7 +91,7 @@ internal fun LevelRing(
     val clamped = level.coerceIn(0, 100)
     val alertTint = when {
         lowTint != null && clamped <= lowThreshold -> lowTint
-        highTint != null && clamped >= highThreshold -> highTint
+        highTint != null && clamped >= LoadHighThreshold -> highTint
         else -> null
     }
     val levelColor = alertTint ?: tint
@@ -144,14 +147,46 @@ internal fun LevelRing(
     }
 }
 
-/** Volume glyph; one glyph for every level, since the ring carries the level. */
-internal fun volumeIcon(): ImageVector = AppIcons.Volume
-
-/** Headphones glyph for audio stacks, bluetooth otherwise. */
 internal fun batteryIcon(isAudio: Boolean): ImageVector =
     if (isAudio) AppIcons.Headphones else AppIcons.Bluetooth
 
-/** Lucide battery glyph whose bars track the level; charging while on AC. */
+/**
+ * Volume ring; a muted system reads as level 0 with a dimmed glyph and ring,
+ * identically on the collapsed pill and the music page.
+ */
+@Composable
+internal fun VolumeLevelRing(
+    volumePercent: Int,
+    muted: Boolean,
+    contentDescription: String,
+    modifier: Modifier
+) {
+    LevelRing(
+        level = if (muted) 0 else volumePercent,
+        icon = AppIcons.Volume,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        tint = if (muted) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
+        ringColor = if (muted) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+    )
+}
+
+/** Battery ring for a connected audio/Bluetooth device; shared by every surface that shows it. */
+@Composable
+internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
+    LevelRing(
+        level = battery.levelPercent,
+        icon = batteryIcon(battery.isAudio),
+        badgeCount = battery.connectedCount.takeIf { it > 1 },
+        contentDescription = stringResource(
+            Res.string.music_battery,
+            battery.name?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.music_audio_device)
+        ),
+        modifier = modifier,
+        lowTint = BatteryLowTint
+    )
+}
+
 internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
     when {
         charging -> AppIcons.BatteryCharging
@@ -159,9 +194,6 @@ internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
         level >= 3 -> AppIcons.BatteryMedium
         else -> AppIcons.BatteryLow
     }
-
-/** Notification bell glyph for the quickview's badge indicator. */
-internal fun notificationIcon(): ImageVector = AppIcons.Bell
 
 /**
  * The small count pill: shape, colour and type ramp only, so the ring badge and

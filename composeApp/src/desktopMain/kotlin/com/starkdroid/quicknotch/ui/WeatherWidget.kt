@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -222,11 +221,7 @@ internal fun WeatherNotchPage(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(15.dp),
-                color = AccentSolid,
-                strokeWidth = 2.dp
-            )
+            AccentSpinner()
         }
         data == null -> {
             // Failed with nothing cached: an honest error plus a retry that
@@ -272,7 +267,6 @@ internal fun WeatherNotchPage(
     }
 }
 
-/** Failed-with-no-cache branch of the page: honest error + tap-to-retry. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun WeatherErrorPage(interactive: Boolean, onRefresh: () -> Unit) {
@@ -324,7 +318,6 @@ private fun WeatherErrorPage(interactive: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-/** Left anchor: glyph + temperature over place, high/low and precip/UV. */
 @Composable
 private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     val condition = WeatherCondition.of(data.now.code)
@@ -395,7 +388,6 @@ private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     }
 }
 
-/** One outlook day: weekday over glyph over high/low. Outlook days are daytime. */
 @Composable
 private fun WeatherDayTile(
     day: WeatherDay,
@@ -447,7 +439,6 @@ private fun WeatherDayTile(
     }
 }
 
-/** Short weekday name in the system locale ("Mon"), from an ISO date. */
 private fun weatherDow(dateIso: String): String = runCatching {
     LocalDate.parse(dateIso).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 }.getOrNull() ?: dateIso
@@ -532,7 +523,7 @@ private fun WeatherStatusRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = if (data != null && data.fetchedAtMillis > 0L) {
-                    stringResource(Res.string.weather_updated, weatherAgo(data.fetchedAtMillis))
+                    stringResource(Res.string.weather_updated, relativeTime(data.fetchedAtMillis))
                 } else {
                     stringResource(Res.string.weather_never_synced)
                 },
@@ -543,14 +534,10 @@ private fun WeatherStatusRow(
         Spacer(modifier = Modifier.width(10.dp))
         if (fetching) {
             Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(15.dp),
-                    color = AccentSolid,
-                    strokeWidth = 2.dp
-                )
+                AccentSpinner()
             }
         } else {
-            CalendarActionChipShim(
+            CalendarActionChip(
                 text = stringResource(Res.string.weather_refresh),
                 onClick = onRefresh
             )
@@ -558,10 +545,6 @@ private fun WeatherStatusRow(
     }
 }
 
-/**
- * Pins the feed to a searched place; reset returns to IP location, and
- * search is debounced.
- */
 @Composable
 private fun WeatherLocationSection(
     manualPlace: WeatherPlace?,
@@ -619,10 +602,6 @@ private fun WeatherLocationSection(
     }
 }
 
-/**
- * Title over the active place (the manual pick, else the auto city), with the
- * reset chip while a manual place is pinned.
- */
 @Composable
 private fun WeatherLocationHeader(
     manualPlace: WeatherPlace?,
@@ -738,7 +717,6 @@ private fun WeatherLocationField(
     }
 }
 
-/** Spinner mid-search, clear button when there is text, else nothing. */
 @Composable
 private fun WeatherLocationFieldTrailing(
     searching: Boolean,
@@ -746,11 +724,7 @@ private fun WeatherLocationFieldTrailing(
 ) {
     Spacer(modifier = Modifier.width(4.dp))
     if (searching) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(12.dp),
-            color = AccentSolid,
-            strokeWidth = 2.dp
-        )
+        AccentSpinner(12.dp)
     } else {
         Box(
             modifier = Modifier
@@ -768,7 +742,6 @@ private fun WeatherLocationFieldTrailing(
     }
 }
 
-/** Search outcomes: spinner, empty note, or the place rows. */
 @Composable
 private fun WeatherLocationResults(
     searching: Boolean,
@@ -782,11 +755,7 @@ private fun WeatherLocationResults(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(15.dp),
-                color = AccentSolid,
-                strokeWidth = 2.dp
-            )
+            AccentSpinner()
         }
         results.isEmpty() -> {
             if (searched) {
@@ -810,7 +779,6 @@ private fun WeatherLocationResults(
     }
 }
 
-/** One geocoded place: label row with a check on the active pick. */
 @Composable
 private fun WeatherLocationResultRow(
     place: WeatherPlace,
@@ -848,38 +816,4 @@ private fun WeatherLocationResultRow(
     }
 }
 
-/**
- * The refresh chip the calendar card uses, minus the calendar coupling. Kept
- * local (not shared chrome) because it is one call site: promoting it would
- * pretend at reuse that does not exist.
- */
-@Composable
-private fun CalendarActionChipShim(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(AccentSolid)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = text,
-            style = AppTypography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF1A1B25)
-        )
-    }
-}
 
-/** "just now" / "12 min ago" / a clock time once it is old enough to be a time. */
-internal fun weatherAgo(millis: Long): String {
-    val elapsed = System.currentTimeMillis() - millis
-    val minutes = elapsed / 60_000L
-    return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        else -> java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-            .withZone(java.time.ZoneId.systemDefault())
-            .format(java.time.Instant.ofEpochMilli(millis))
-    }
-}

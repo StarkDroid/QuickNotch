@@ -1,5 +1,6 @@
 package com.starkdroid.quicknotch.media
 
+import com.starkdroid.quicknotch.datasource.AppPaths
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,7 @@ internal object AudioBattery {
     @Volatile
     private var isPresent = false
 
+    @Volatile
     private var scope: CoroutineScope? = null
     private var presenceJob: Job? = null
     private var batteryJob: Job? = null
@@ -514,19 +516,8 @@ internal object AudioBattery {
         }.getOrNull()
     }
 
-    private fun cacheFile(): File? {
-        return runCatching {
-            val dir = if (HostPlatform.isMac) {
-                File(System.getProperty("user.home"), "Library/Application Support/QuickNotch")
-            } else {
-                val appData = System.getenv("APPDATA")
-                if (!appData.isNullOrBlank()) File(appData, "QuickNotch")
-                else File(System.getProperty("user.home"), ".quicknotch")
-            }
-            if (!dir.exists()) dir.mkdirs()
-            File(dir, "battery.json")
-        }.getOrNull()
-    }
+    private fun cacheFile(): File? =
+        runCatching { File(AppPaths.configDir, "battery.json") }.getOrNull()
 
     private fun loadPersistedCache() {
         runCatching {

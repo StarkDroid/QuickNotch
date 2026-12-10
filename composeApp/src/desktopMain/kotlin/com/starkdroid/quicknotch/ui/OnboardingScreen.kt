@@ -47,13 +47,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
-import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.InstalledAppsScanner
 import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
-import com.starkdroid.quicknotch.theme.AccentSoft
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.NotchBorder
@@ -88,21 +86,14 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_skip
 import com.starkdroid.quicknotch.generated.resources.onboarding_step_of
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_title
-import com.starkdroid.quicknotch.generated.resources.style_default
-import com.starkdroid.quicknotch.generated.resources.style_drag_handle
-import com.starkdroid.quicknotch.generated.resources.style_floating_pill
 
-/**
- * Four skippable first-run screens styling a live notch preview. Choices
- * apply immediately, so skipping a later step keeps earlier ones.
- */
+/** Choices apply immediately, so skipping a later step keeps earlier ones. */
 private enum class OnboardingStep(val index: Int) {
     Welcome(0),
     Style(1),
     Calendar(2),
     Apps(3);
 
-    /** Where the carried notch parks, how big it is, per step. */
     val islandOffsetY: Dp
         get() = when (this) {
             Welcome, Style -> 4.dp
@@ -113,6 +104,7 @@ private enum class OnboardingStep(val index: Int) {
 
 private const val SAMPLE_TICKER = "Standup with the platform team"
 private const val SAMPLE_COUNT = 2
+private const val SAMPLE_TIME = "9:41"
 
 @Composable
 internal fun OnboardingScreen(
@@ -158,8 +150,6 @@ internal fun OnboardingScreen(
             .padding(horizontal = 48.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Thin segmented progress: one solid segment per step, filled up to
-        // and including the current one. No gradients — flat fills only.
         OnboardingProgress(current = step)
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -244,9 +234,6 @@ internal fun OnboardingScreen(
                             subtitle = stringResource(Res.string.onboarding_welcome_subtitle)
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        // Two-by-two feature cards with staggered entrances,
-                        // plus the gaming banner: the HUD is automatic, so it
-                        // reads as one wide headline instead of a fifth square.
                         Column(
                             modifier = Modifier.width(460.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -326,9 +313,6 @@ internal fun OnboardingScreen(
                             subtitle = stringResource(Res.string.onboarding_calendar_subtitle)
                         )
                         Spacer(modifier = Modifier.height(18.dp))
-                        // The same widget the Widgets tab renders, inside a
-                        // solid card; the notch above shows the sample
-                        // integration.
                         Box(
                             modifier = Modifier
                                 .width(520.dp)
@@ -337,7 +321,7 @@ internal fun OnboardingScreen(
                                 .border(1.dp, SettingsBorder, RoundedCornerShape(16.dp))
                                 .padding(18.dp)
                         ) {
-                            CalendarWidget(
+                            CalendarConnectRow(
                                 state = calendarState,
                                 refreshing = calendarRefreshing,
                                 onConnect = GoogleCalendar::connect,
@@ -395,9 +379,7 @@ internal fun OnboardingScreen(
                     }
                 }
             },
-            onSkip = {
-                if (step == OnboardingStep.Apps) finish() else advance()
-            },
+            onSkip = { finish() },
             onContinue = {
                 if (step == OnboardingStep.Apps) finish() else advance()
             }
@@ -426,7 +408,6 @@ private fun OnboardingProgress(current: OnboardingStep) {
     }
 }
 
-/** The carried notch's size per step; the dock's width grows with the pins. */
 private fun islandWidthFor(step: OnboardingStep, pinnedCount: Int): Dp = when (step) {
     OnboardingStep.Welcome, OnboardingStep.Style -> 150.dp
     OnboardingStep.Calendar -> 236.dp
@@ -474,7 +455,7 @@ private fun NotchPreviewContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "9:41",
+                    text = SAMPLE_TIME,
                     style = AppTypography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -500,7 +481,6 @@ private fun NotchPreviewContent(
     }
 }
 
-/** The pinned apps, live inside the carried notch while the list is edited. */
 @Composable
 private fun OnboardingDockRow(favorites: List<AppItem>) {
     Row(
@@ -516,11 +496,7 @@ private fun OnboardingDockRow(favorites: List<AppItem>) {
             )
         }
         favorites.forEach { app ->
-            var icon by remember(app.id) { mutableStateOf(AppIconLoader.getCachedIcon(app.id)) }
-            LaunchedEffect(app.id) {
-                icon = AppIconLoader.loadIcon(app)
-            }
-            val bitmap = icon
+            val bitmap = rememberAppIcon(app)
             if (bitmap != null) {
                 Box(
                     modifier = Modifier
@@ -545,10 +521,6 @@ private fun OnboardingDockRow(favorites: List<AppItem>) {
     }
 }
 
-/**
- * Three style cards: solid surfaces with hover lift and spring press, selected
- * gets the accent border + soft tint. Each shows the pill with sample content.
- */
 @Composable
 private fun StyleCards(
     selected: NotchStyle,
@@ -588,10 +560,8 @@ private fun StyleCards(
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // The pill itself, in this style, with a sample quickview row
-                    // except the drag handle, whose collapsed design is a slim.
-                    // grabber bar with nothing else in it (QuickView draws exactly
-                    // that), so this card previews it honestly.
+                    // The pill itself in this style, with a sample quickview row.
+                    // The drag handle previews as the slim grabber QuickView draws.
                     Box(
                         modifier = Modifier
                             .height(34.dp),
@@ -629,7 +599,7 @@ private fun StyleCards(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "9:41",
+                                        text = SAMPLE_TIME,
                                         style = AppTypography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = TextPrimary
@@ -641,33 +611,11 @@ private fun StyleCards(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = stringResource(
-                            when (style) {
-                                NotchStyle.NOTCH -> Res.string.style_default
-                                NotchStyle.FLOATING_PILL -> Res.string.style_floating_pill
-                                NotchStyle.DRAG_HANDLE -> Res.string.style_drag_handle
-                            }
-                        ),
+                        text = style.label(),
                         style = AppTypography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isSelected) TextPrimary else TextSecondary
                     )
-                    if (false) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(AccentSoft)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "●",
-                                style = AppTypography.labelSmall,
-                                color = AccentSolid,
-                                fontSize = 8.sp
-                            )
-                        }
-                    }
                 }
             }
         }

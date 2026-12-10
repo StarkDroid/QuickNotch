@@ -100,7 +100,6 @@ import org.jetbrains.compose.resources.stringResource
 /** File lock held for the whole process lifetime; released on exit. */
 private var instanceLockChannel: FileChannel? = null
 
-/** How long a dev run waits for the previous process to release the lock. */
 private const val LockAttempts = 8
 private const val RetryLockMs = 200L
 private const val StopTimeoutMs = 3_000L
@@ -592,7 +591,7 @@ private fun NotchOverlayWindow(
 
         // Keyed on the gap itself: the Window subcomposition can relaunch this effect with the
         // previous frame's captured metrics (its own config reads re-execute it before the
-        // parent recomputes metrics), which used to write the old gap back over the new one —
+        // parent recomputes metrics), which would write the old gap back over the new one —
         // switching style left the island floating/stuck by exactly one switch. The gap is
         // also read live below, after the settle delays, so either ordering lands correct.
         LaunchedEffect(config.style, targetSize, metrics.edgeGapDp) {

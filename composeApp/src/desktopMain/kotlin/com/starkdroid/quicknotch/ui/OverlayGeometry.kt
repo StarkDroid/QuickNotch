@@ -60,12 +60,12 @@ internal object DockLayout {
      */
     val HugPadding: Dp = 16.dp
 
-    /** Width of a single icon slot along the dock axis. */
     fun iconSlot(baseIconSize: Dp): Dp = baseIconSize + IconPadding * 2
 
-    /** Along-axis width of the live music page, wide enough for vinyl, metadata and transport. */
     /** Five date tiles need their own room when no dock or music page does. */
     val CalendarPageWidth = 348.dp
+
+    /** Along-axis width of the live music page, wide enough for vinyl, metadata and transport. */
     val NowPlayingWidth: Dp = 356.dp
     /**
      * Current conditions + 7 day tiles + today's high/low, precip and UV need
@@ -176,7 +176,7 @@ fun computeNotchMetrics(
         if (config.style == NotchStyle.DRAG_HANDLE) DockLayout.DragHandleHeightDp
         else config.quickViewHeightDp
     val islandCollapsedDepth = collapsedHeightDp.dp + DockLayout.CollapsedMargin
-    /** Collapsible widget card: header with icon, title, switch and chevron over an animated body. */
+    /** Collapsed depth; the game HUD needs its own floor (value over caption). */
     val collapsedDepth = if (gameActive) DockLayout.GameHudHeight else islandCollapsedDepth
 
     val islandExpanded = DpSize(alongExpanded, islandDepth)

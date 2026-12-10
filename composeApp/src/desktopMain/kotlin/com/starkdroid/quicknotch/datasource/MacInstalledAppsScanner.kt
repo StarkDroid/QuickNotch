@@ -65,6 +65,9 @@ object MacInstalledAppsScanner {
         )
     }
 
+    /** The bundle's icon file: the Info.plist name if present, else the largest .icns in Resources. */
+    internal fun bundleIconFile(bundle: File): File? = findBundleIcns(bundle, readPlistText(bundle))
+
     private fun findBundleIcns(bundle: File, plistText: String?): File? {
         val resources = File(bundle, "Contents/Resources")
         val iconFileName = plistString(plistText, "CFBundleIconFile")

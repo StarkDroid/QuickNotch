@@ -33,18 +33,10 @@
 #import <Foundation/Foundation.h>
 #include <unistd.h>
 
-// ── Orphan watchdog ─────────────────────────────────────────────────────────
-// The JVM that spawned us can die without running its cleanup — SIGTERM to
-// the JVM never disposes the composition, kill -9 never does — and a bridge
-// left behind keeps its 2s heartbeat alive forever. Each leaked instance then
-// spawns an osascript poll into MediaRemote every couple of seconds: a dev
-// machine accumulated ~90 of them over one uptime (~19 live JXA polls at
-// ~10% CPU each), which dragged mediaremoted/coreaudiod up with it and
-// starved the whole system — every window (including this app's own overlay)
-// went into multi-second frame stalls. launchd reparents orphans to pid 1, so
-// getppid() == 1 is the reliable "our supervisor is gone" signal; exit within
-// a second of seeing it. Any in-flight osascript is a one-shot that finishes
-// (or hits its own deadline) on its own.
+// Orphan watchdog: the spawning JVM can die without running its cleanup,
+// leaving this bridge polling MediaRemote forever. launchd reparents orphans
+// to pid 1, so getppid() == 1 means our supervisor is gone; exit within a
+// second of seeing it.
 static void ArmOrphanWatchdog(void) {
     NSTimer *timer = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *__unused t) {
         if (getppid() == 1) exit(0);
@@ -52,7 +44,6 @@ static void ArmOrphanWatchdog(void) {
     [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
 }
 
-// ── The JXA payload that runs inside the entitled osascript process ────────
 // argv[0]: "get" → print one JSON snapshot line; or "cmd <id>" → MRController
 // command. Rate key: 0 = paused, 1 = playing. Position prefers the live
 // calculatedPlaybackPosition over the (often stale, esp. in browsers)
@@ -112,10 +103,7 @@ static NSString *const kJxaScript = @
 // ── MRCommand ids exposed to MRNowPlayingController (per the community
 //    MediaRemote headers; verified working: 4 = next, 2 = toggle) ────────────
 enum {
-    MRCommandPlay = 0,
-    MRCommandPause = 1,
     MRCommandTogglePlayPause = 2,
-    MRCommandStop = 3,
     MRCommandNextTrack = 4,
     MRCommandPreviousTrack = 5
 };
@@ -149,7 +137,6 @@ static dispatch_queue_t getEmitQueue(void) {
 
 static NSString *lastEmittedKey;
 
-// ── Album art for the Music app ──────────────────────────────────────────────
 // MediaRemote rarely exposes artwork bytes through MRNowPlayingRequest, but the
 // system Music app hands out the cover through its own scripting interface.
 // This dumps `artwork 1 of current track` to a temp file from a plain
@@ -268,7 +255,6 @@ static void ArtFetched(void) {
     Poll();
 }
 
-// ── Emit the artwork bytes once per track ───────────────────────────────────
 // The cover for a Music.app track is ~1.9MB of base64, and every heartbeat
 // line used to carry it again — ~1.5MB/s straight into the JVM's JSON parser,
 // which showed up as one "G1 Humongous Allocation" GC per poll and strings

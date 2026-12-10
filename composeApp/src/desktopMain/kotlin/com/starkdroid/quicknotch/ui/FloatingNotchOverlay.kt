@@ -70,6 +70,7 @@ import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaController
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
+import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
@@ -89,7 +90,6 @@ import java.awt.Point
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
-/** Root of the overlay: state and choreography; drawing lives in the sibling files. */
 /** Hugs the measured width, bounded by the fixed native window. */
 private fun hugCollapsedWidth(
     hugVisible: Boolean,
@@ -102,6 +102,7 @@ private fun hugCollapsedWidth(
         ?: formula.width
 }
 
+/** Root of the overlay: state and choreography; drawing lives in the sibling files. */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun FloatingNotchOverlay(
@@ -214,12 +215,6 @@ internal fun FloatingNotchOverlay(
     // hysteresis use the tighter island footprint. The watchdog polls this rect's frozen
     // values rather than a LayoutCoordinates instance, which can go detached for good.
     var hoverWindowRect by remember { mutableStateOf<Rect?>(null) }
-
-    // The drawn island, not the wider hover box, is the native touch target: the window's
-    // margin must stay click-through right up to the pill's edge.
-    // Published inline from onGloballyPositioned: the coordinates instance is stable, so a
-    // keyed effect would run once and freeze the target at the collapsed size.
-    var islandCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     // Installed before the publish below so one onGloballyPositioned feed drives both the
     // click-through region and the Windows blur capture.
@@ -503,6 +498,50 @@ internal fun FloatingNotchOverlay(
         }
     }
 
+    // The real dock and the alpha-0 warm-up pass render through this one host so their
+    // page wiring cannot drift apart; only interactivity, shared-element modifiers and
+    // callbacks differ between them.
+    @Composable
+    fun DockPagesHost(
+        interactive: Boolean,
+        discModifier: Modifier,
+        titleModifier: Modifier,
+        volumeRingModifier: Modifier,
+        batteryRingModifier: Modifier,
+        onRefreshWeather: () -> Unit,
+        onOpenSystemMonitor: () -> Unit,
+        onLaunch: (AppItem) -> Unit
+    ) {
+        WidgetPages(
+            pages = pages,
+            pagePosition = pagePosition,
+            overscroll = pager.overscroll,
+            favorites = favorites,
+            config = config,
+            iconBitmaps = iconBitmaps,
+            session = liveSession,
+            media = media,
+            battery = battery,
+            volumePercent = volumePercent,
+            volumeMuted = volumeMuted,
+            density = density,
+            interactive = interactive,
+            discModifier = discModifier,
+            titleModifier = titleModifier,
+            volumeRingModifier = volumeRingModifier,
+            batteryRingModifier = batteryRingModifier,
+            calendarState = calendarState,
+            calendarRefreshing = calendarRefreshing,
+            weatherState = weatherState,
+            weatherFetching = weatherFetching,
+            fahrenheit = config.widgets.weatherFahrenheit,
+            system = systemState,
+            onRefreshWeather = onRefreshWeather,
+            onOpenSystemMonitor = onOpenSystemMonitor,
+            onLaunch = onLaunch
+        )
+    }
+
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         // Shared-element scope: both surfaces render matching disc/title keys beneath it.
         val sharedScope = this
@@ -522,7 +561,6 @@ internal fun FloatingNotchOverlay(
                 modifier = Modifier
                     .animatedIslandSize(animatedWidth, animatedHeight)
                     .onGloballyPositioned { coords ->
-                        islandCoordinates = coords
                         publishTouchTarget(coords)
                     }
                     .clip(shape)
@@ -531,13 +569,7 @@ internal fun FloatingNotchOverlay(
                         if (frostActive) {
                             Modifier
                         } else {
-                            Modifier.islandSurface(
-                                config.surface,
-                                accent,
-                                blurSurface,
-                                config.blurTint,
-                                gameTransparent
-                            )
+                            Modifier.islandSurface(surface)
                         }
                     )
                     .notchBorder(surface.borderWidth.dp, surface.border, islandExpanded, config.style),
@@ -770,34 +802,14 @@ internal fun FloatingNotchOverlay(
                     exit = dockExit
                 ) {
                     val dockScope = this
-                    WidgetPages(
-                        pages = pages,
-                        pagePosition = pagePosition,
-                        overscroll = pager.overscroll,
-                        favorites = favorites,
-                        config = config,
-                        iconBitmaps = iconBitmaps,
-                        session = liveSession,
-                        media = media,
-                        battery = battery,
-                        volumePercent = volumePercent,
-                        volumeMuted = volumeMuted,
-                        density = density,
+                    DockPagesHost(
                         interactive = showDock,
                         discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
                         titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
                         volumeRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
                         batteryRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
-                        calendarState = calendarState,
-                        calendarRefreshing = calendarRefreshing,
-                        weatherState = weatherState,
-                        weatherFetching = weatherFetching,
-                        fahrenheit = config.widgets.weatherFahrenheit,
-                        system = systemState,
                         onRefreshWeather = { Weather.refresh() },
-                        onOpenSystemMonitor = {
-                            scope.launch { SystemMonitor.open() }
-                        },
+                        onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
                         onLaunch = { app ->
                             scope.launch {
                                 AppLauncher.launch(app)
@@ -818,30 +830,12 @@ internal fun FloatingNotchOverlay(
                         .clip(shape),
                     contentAlignment = Alignment.Center
                 ) {
-                    WidgetPages(
-                        pages = pages,
-                        pagePosition = pagePosition,
-                        overscroll = pager.overscroll,
-                        favorites = favorites,
-                        config = config,
-                        iconBitmaps = iconBitmaps,
-                        session = liveSession,
-                        media = media,
-                        battery = battery,
-                        volumePercent = volumePercent,
-                        volumeMuted = volumeMuted,
-                        density = density,
+                    DockPagesHost(
                         interactive = false,
                         discModifier = Modifier,
                         titleModifier = Modifier,
                         volumeRingModifier = Modifier,
                         batteryRingModifier = Modifier,
-                        calendarState = calendarState,
-                        calendarRefreshing = calendarRefreshing,
-                        weatherState = weatherState,
-                        weatherFetching = weatherFetching,
-                        fahrenheit = config.widgets.weatherFahrenheit,
-                        system = systemState,
                         onRefreshWeather = {},
                         onOpenSystemMonitor = {},
                         onLaunch = {}
@@ -914,9 +908,6 @@ private fun Modifier.animatedIslandSize(
     )
     layout(w, h) { child.place(0, 0) }
 }
-
-// How often the System Accent surface re-reads the OS accent.
-
 
 /**
  * How long the launch greeting owns the pill before the QuickView takes over:

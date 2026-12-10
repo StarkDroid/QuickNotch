@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,8 +105,6 @@ import java.util.UUID
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
-// Pinned apps panel (Widgets tab → Pinned apps accordion).
-
 @Composable
 internal fun PinnedAppsTab(
     favorites: List<AppItem>,
@@ -135,8 +132,6 @@ internal fun PinnedAppsTab(
     val pickMacFilter = stringResource(Res.string.pick_mac_filter)
     val pickWindowsFilter = stringResource(Res.string.pick_win_filter)
 
-    // The HUD is a slimmer strip with its own depth floor; two lines of 11/6sp
-    // type fit in 30dp.
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragStartIndex by remember { mutableStateOf(-1) }
     var dragOffset by remember { mutableStateOf(0f) }
@@ -164,7 +159,6 @@ internal fun PinnedAppsTab(
         }).padding(bottom = if (fixedHeight) 0.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Left Column: Current Pinned Apps
         Card(
             modifier = Modifier
                 .weight(1f)
@@ -250,18 +244,22 @@ internal fun PinnedAppsTab(
                                 },
                                 onDrag = { deltaY ->
                                     dragOffset += deltaY
-                                    val current = ordered.indexOfFirst { it.id == draggingId }
+                                    var current = ordered.indexOfFirst { it.id == draggingId }
                                     if (current < 0) return@PinnedAppRow
                                     val slot = (rowHeights[draggingId] ?: 0) + reorderGapPx
                                     if (slot <= reorderGapPx) return@PinnedAppRow
-                                    // Swap only once the dragged row has travelled
-                                    // past half the neighbour it is entering.
-                                    if (dragOffset > slot / 2f && current < ordered.lastIndex) {
+                                    // Swap once the dragged row has travelled past half the
+                                    // neighbour it is entering; loop so one large coalesced
+                                    // delta crosses every slot it passed, not just one.
+                                    while (dragOffset > slot / 2f && current < ordered.lastIndex) {
                                         ordered.add(current + 1, ordered.removeAt(current))
                                         dragOffset -= slot
-                                    } else if (dragOffset < -slot / 2f && current > 0) {
+                                        current++
+                                    }
+                                    while (dragOffset < -slot / 2f && current > 0) {
                                         ordered.add(current - 1, ordered.removeAt(current))
                                         dragOffset += slot
+                                        current--
                                     }
                                 },
                                 onDragEnd = {
@@ -287,7 +285,6 @@ internal fun PinnedAppsTab(
             }
         }
 
-        // Right Column: Search & Add Apps
         Card(
             modifier = Modifier
                 .weight(1f)
@@ -407,11 +404,7 @@ internal fun PinnedAppsTab(
 
                 if (isScanning) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            color = AccentSolid,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        AccentSpinner(28.dp)
                     }
                 } else if (filteredApps.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -452,8 +445,6 @@ internal fun rememberAppIcon(app: AppItem): ImageBitmap? {
     }
     return iconBitmap
 }
-
-// Shared row building blocks (Pinned + Available rows).
 
 /**
  * The icon slot both list rows share: an elevated rounded box that crossfades
@@ -499,9 +490,6 @@ internal fun AppIconSlot(
     }
 }
 
-/**
- * The name/path column both list rows share; only the text styles differ.
- */
 @Composable
 internal fun androidx.compose.foundation.layout.RowScope.AppTitleColumn(
     name: String,
@@ -554,7 +542,7 @@ internal fun PinnedAppRow(
             .fillMaxWidth()
             .onSizeChanged { onHeightChanged(it.height) }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isDragging) SettingsElevated else SettingsElevated)
+            .background(SettingsElevated)
             .border(
                 1.dp,
                 if (isDragging) AccentSolid else SettingsBorder,
@@ -565,7 +553,6 @@ internal fun PinnedAppRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            // Drag handle sits at the leading edge, before the app icon.
             Box(
                 modifier = Modifier
                     .size(26.dp)
@@ -670,6 +657,7 @@ internal fun AvailableAppRow(
                 Text(stringResource(Res.string.pinned_badge), style = AppTypography.labelSmall, color = AccentGreen, fontSize = 11.sp)
             }
         } else {
+            val addLabel = stringResource(Res.string.add)
             Button(
                 onClick = onAdd,
                 modifier = Modifier.height(28.dp),
@@ -678,9 +666,9 @@ internal fun AvailableAppRow(
                 shape = RoundedCornerShape(7.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp)
             ) {
-                Icon(AppIcons.Add, stringResource(Res.string.add), tint = AccentSolid, modifier = Modifier.size(13.dp))
+                Icon(AppIcons.Add, addLabel, tint = AccentSolid, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text(stringResource(Res.string.add), color = AccentSolid, style = AppTypography.labelSmall, fontSize = 11.sp)
+                Text(addLabel, color = AccentSolid, style = AppTypography.labelSmall, fontSize = 11.sp)
             }
         }
     }
@@ -710,6 +698,5 @@ private fun pickCustomApplication(
         name = file.nameWithoutExtension,
         executablePath = file.absolutePath,
         iconPath = file.absolutePath,
-        isCustom = true
     )
 }

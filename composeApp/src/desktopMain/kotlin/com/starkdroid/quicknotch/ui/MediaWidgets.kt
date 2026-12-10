@@ -137,20 +137,18 @@ internal fun VinylDisc(
     var angle by remember { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
     val spinning = playing && animate
-    if (spinning) {
-        // Accumulate frame deltas so pause/resume is seamless: the effect stops on cancel and
-        // skipped frames still count, so the budget caps writes, never speed.
-        LaunchedEffect(spinning) {
-            // A `delay` tick, not `withFrameNanos`: awaiting the frame clock subscribes the whole
-            // scene to display rate, which cost ~16% of a core even at a 10 writes/s cap.
-            var last = System.nanoTime()
-            while (true) {
-                delay(step.value)
-                val now = System.nanoTime()
-                val dt = (now - last) / 1e9f
-                last = now
-                angle += dt * (360f / 12f) // one turn per 12s
-            }
+    // Accumulate frame deltas so pause/resume is seamless: the budget caps writes, never speed.
+    // A `delay` tick, not `withFrameNanos`: awaiting the frame clock subscribes the whole
+    // scene to display rate, which cost ~16% of a core even at a 10 writes/s cap.
+    LaunchedEffect(spinning) {
+        if (!spinning) return@LaunchedEffect
+        var last = System.nanoTime()
+        while (true) {
+            delay(step.value)
+            val now = System.nanoTime()
+            val dt = (now - last) / 1e9f
+            last = now
+            angle += dt * (360f / 12f) // one turn per 12s
         }
     }
 
@@ -262,10 +260,7 @@ internal fun MarqueeText(
     fontSize: TextUnit,
     fontWeight: FontWeight,
     modifier: Modifier = Modifier,
-    lineHeight: TextUnit = TextUnit.Unspecified,
-    // Callers can hold the scroll still (the settings preview does); the travel
-    // itself ticks at the [AnimationBudget] rate in the draw phase.
-    animate: Boolean = true
+    lineHeight: TextUnit = TextUnit.Unspecified
 ) {
     val measurer = rememberTextMeasurer()
     val textStyle = remember(color, fontSize, fontWeight, lineHeight) {
@@ -291,12 +286,11 @@ internal fun MarqueeText(
     val durationMs = (travelPx * 1000 / 30).coerceIn(2500, 20000)
     val speedPxPerSecond = travelPx * 1000f / durationMs
 
-    // Real frame deltas written at the [AnimationBudget] rate: the old InfiniteTransition ran at
-    // display rate, so a long title forced a full overlay repaint every frame.
+    // Real frame deltas written at the [AnimationBudget] rate; read only in the draw phase.
     var scrollX by remember(text, travelPx) { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
-    LaunchedEffect(needsMarquee, animate, travelPx, speedPxPerSecond) {
-        if (!needsMarquee || !animate) {
+    LaunchedEffect(needsMarquee, travelPx, speedPxPerSecond) {
+        if (!needsMarquee) {
             scrollX = 0f
             return@LaunchedEffect
         }
@@ -644,10 +638,9 @@ private fun TransportButton(
 
 
 
-/** Default bar tint: the same brightness the collapsed title uses. */
 internal val WaveformWhite = Color(0xEBFFFFFF)
 
-private const val TAU = 6.2831855f
+internal const val TAU = 6.2831855f
 
 /**
  * Fraction of the band every bar keeps when paused: a flat line across the middle, the resting
@@ -655,7 +648,6 @@ private const val TAU = 6.2831855f
  */
 private const val WaveformFlatFraction = 0.12f
 
-/** Seconds for the bars to fall to (or climb back from) the flat line. */
 private const val WaveformRampSec = 0.25f
 
 /**
@@ -668,21 +660,13 @@ internal fun MusicWaveform(
     animate: Boolean = true,
     modifier: Modifier = Modifier,
     color: Color = WaveformWhite,
-    /** 0 derives the count from the available width, so the lane reads as an
-     *  analyser at any slot size; pass a fixed number for a compact preview. */
-    bars: Int = 0,
-    barPitch: Dp = 6.dp,
     style: VisualiserStyle = VisualiserStyle.WAVEFORM
 ) {
     // Resolve the bar count in composition, not from an onSizeChanged write: the band table and
     // the draw loop must share one value, or the index runs past a stale table.
     BoxWithConstraints(modifier) {
-        val count = if (bars > 0) {
-            bars
-        } else {
-            val pitchPx = with(LocalDensity.current) { barPitch.toPx() }
-            (constraints.maxWidth / pitchPx).roundToInt().coerceIn(8, 40)
-        }
+        val pitchPx = with(LocalDensity.current) { 6.dp.toPx() }
+        val count = (constraints.maxWidth / pitchPx).roundToInt().coerceIn(8, 40)
         val shape = remember(count) { WaveformBands(count) }
         WaveformCanvas(
             count = count,

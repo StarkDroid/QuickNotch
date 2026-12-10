@@ -143,35 +143,24 @@ private fun DrawScope.drawPenTip(edge: Float) {
     )
 }
 
-/** Cream ink, like the iPhone's hello, over the notch's dark glass. */
 private val WelcomeInk = Color(0xFFF8F4EA)
 
-/** Warm halo behind the ink so the word reads as lit, not printed. */
 private val WelcomeGlow = Color(0xFFFFD98A)
 
-/** White-hot core of the pen tip. */
 private val PenHotCore = Color(0xFFFFF3D6)
 
-/** Amber falloff around the pen tip. */
 private val PenGlowTool = WelcomeGlow.copy(alpha = 0.55f)
 
-/** Writing speed budget per character; "Welcome" lands near 1.2 s. */
 private const val WelcomeMsPerChar = 170
 
-/** Shortest greeting write, for a one-letter word in some locale. */
 private const val WelcomeMinWriteMs = 800
 
-/** Longest greeting write, so a long translation still finishes briskly. */
 private const val WelcomeMaxWriteMs = 1_600
 
-/** Upper bound on waiting for the script typeface before writing anyway. */
 private const val WelcomeFontTimeoutMs = 700L
 
-/** Width of the feathered ink edge, as a fraction of the word width. */
 private const val RevealFeatherFraction = 0.05f
 
-/** Pen tip height within the text bounds, as a fraction of its height. */
 private const val PenTipHeightFraction = 0.62f
 
-/** Pen tip glow radius, as a fraction of the text height. */
 private const val PenTipRadiusFraction = 0.30f

@@ -50,9 +50,6 @@ fun rememberShimmerProgress(active: Boolean = true): State<Float> {
             delay(step.value)
             val t = ((System.nanoTime() - start) % periodNanos).toDouble() / periodNanos
             progress.floatValue = (-1f + t * 3f).toFloat()
-            if (start + periodNanos < System.nanoTime() - 1_000_000_000L) {
-                start = System.nanoTime()
-            }
         }
     }
     return progress
@@ -76,13 +73,6 @@ fun Modifier.shimmer(
     drawContent()
 }
 
-/** Sweeping skeleton highlight with its own ticker; see [rememberShimmerProgress] to share one. */
-@Composable
-fun Modifier.shimmer(
-    baseColor: Color = ShimmerBase,
-    highlightColor: Color = ShimmerHighlight
-): Modifier = shimmer(rememberShimmerProgress(), baseColor, highlightColor)
-
 /**
  * Icon-sized shimmer slot; the band paints the base colour, so no
  * background is applied.
@@ -91,8 +81,6 @@ fun Modifier.shimmer(
 fun ShimmerBox(
     modifier: Modifier = Modifier,
     shape: CornerBasedShape = RoundedCornerShape(6.dp),
-    baseColor: Color = ShimmerBase,
-    highlightColor: Color = ShimmerHighlight,
     /** Shared sweep clock from [rememberShimmerProgress]; null owns a private ticker. */
     progress: State<Float>? = null
 ) {
@@ -101,6 +89,6 @@ fun ShimmerBox(
     Box(
         modifier = modifier
             .clip(shape)
-            .shimmer(progress ?: ownProgress, baseColor, highlightColor)
+            .shimmer(progress ?: ownProgress)
     )
 }

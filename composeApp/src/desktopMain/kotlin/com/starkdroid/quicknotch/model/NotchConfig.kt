@@ -116,11 +116,7 @@ data class WidgetsConfig(
      * load null.
      */
     val weatherPlace: WeatherPlace? = null,
-    /** Display temperatures in Fahrenheit instead of Celsius. */
     val weatherFahrenheit: Boolean = false,
-    /**
-     * Tints condition glyphs per condition instead of the text tint.
-     */
     val waveformTint: WaveformTint = WaveformTint.ALBUM_ART,
     /**
      * Which visualiser shape the collapsed bars take. Defaults to the

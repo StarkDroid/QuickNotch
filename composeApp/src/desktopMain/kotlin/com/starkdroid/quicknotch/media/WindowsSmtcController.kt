@@ -99,14 +99,18 @@ internal class WindowsSmtcController : MediaControllerBase() {
         }
         if (!start) return
         ioScope.launch {
-            while (true) {
-                val next = synchronized(seekGate) {
-                    val pending = pendingSeekMs
-                    pendingSeekMs = null
-                    if (pending == null) seekRunning = false
-                    pending
-                } ?: break
-                runCatching { invoke(listOf("seek $next")) }
+            try {
+                while (isActive) {
+                    val next = synchronized(seekGate) {
+                        val pending = pendingSeekMs
+                        pendingSeekMs = null
+                        if (pending == null) seekRunning = false
+                        pending
+                    } ?: break
+                    runCatching { invoke(listOf("seek $next")) }
+                }
+            } finally {
+                synchronized(seekGate) { seekRunning = false }
             }
         }
     }

@@ -5,6 +5,7 @@ import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.MacGameWatch
 import com.starkdroid.quicknotch.media.NativeResources
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +42,10 @@ object GameDetector {
     private val _game = MutableStateFlow<GameSession?>(null)
     val game: StateFlow<GameSession?> = _game.asStateFlow()
 
+    @Volatile
     private var scope: CoroutineScope? = null
+
+    @Volatile
     private var pollJob: Job? = null
     private var windowsProcess: Process? = null
 
@@ -85,7 +89,7 @@ object GameDetector {
 
     private suspend fun pollMac() {
         var misses = 0
-        while (scope?.isActive == true) {
+        while (currentCoroutineContext().isActive) {
             if (enabled) {
                 val owner = MacGameWatch.fullscreenOwner()
                 misses = if (owner != null) {
@@ -124,7 +128,8 @@ object GameDetector {
         }.getOrNull() ?: return
         windowsProcess = process
         try {
-            runCatching { consumeWindowsLines(process.inputStream.bufferedReader()) }
+            val context = currentCoroutineContext()
+            runCatching { consumeWindowsLines(process.inputStream.bufferedReader()) { context.isActive } }
                 .onFailure { error ->
                     AppLog.line("game-detect watcher stopped: ${error.message}")
                 }
@@ -138,9 +143,9 @@ object GameDetector {
      * Reads one protocol line per watcher tick. Blocking on purpose: `stop()`
      * destroys the process, which closes this stream and unblocks the read.
      */
-    private fun consumeWindowsLines(reader: java.io.BufferedReader) {
+    private fun consumeWindowsLines(reader: java.io.BufferedReader, isActive: () -> Boolean) {
         var misses = 0
-        while (scope?.isActive == true) {
+        while (isActive()) {
             val line = reader.readLine() ?: return
             if (enabled) misses = applyWindowsLine(line, misses)
         }

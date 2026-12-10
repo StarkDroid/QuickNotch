@@ -57,13 +57,12 @@ private data class SystemTileSpec(
     val alert: Boolean
 )
 
-/** Starts the poller once. A manual place seeds the position so the first
- * fetch skips the IP lookup. */
+/** The System page: one ring tile per metric; clicking the page opens the OS monitor. */
 @Composable
 internal fun SystemNotchPage(
     snapshot: SystemSnapshot?,
-    interactive: Boolean = false,
-    onOpenMonitor: () -> Unit = {}
+    interactive: Boolean,
+    onOpenMonitor: () -> Unit
 ) {
     val tiles = systemTiles(snapshot)
     val openLabel = stringResource(Res.string.system_open_monitor)
@@ -107,8 +106,8 @@ private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
     val gpu = snapshot?.gpuPercent
     val ram = snapshot?.ramPercent
     val storage = snapshot?.storagePercent
-    val down = snapshot?.downBytesPerSec ?: 0L
-    val up = snapshot?.upBytesPerSec ?: 0L
+    val down = snapshot?.downBytesPerSec
+    val up = snapshot?.upBytesPerSec
 
     return buildList {
         add(percentTile(AppIcons.Cpu, Res.string.system_metric_cpu, cpu, unknown))
@@ -117,8 +116,8 @@ private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
         }
         add(percentTile(AppIcons.MemoryStick, Res.string.system_metric_ram, ram, unknown))
         add(percentTile(AppIcons.HardDrive, Res.string.system_metric_storage, storage, unknown))
-        add(rateTile(AppIcons.Download, Res.string.system_metric_down, down))
-        add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up))
+        add(rateTile(AppIcons.Download, Res.string.system_metric_down, down, unknown))
+        add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up, unknown))
     }
 }
 
@@ -141,16 +140,17 @@ private fun percentTile(
     )
 }
 
-/** A throughput tile: log-swept ring, exact rate as the label. */
+/** A throughput tile: log-swept ring, exact rate as the label; null draws as a dim dash. */
 @Composable
-private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long): SystemTileSpec {
+private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long?, unknown: String): SystemTileSpec {
     val name = stringResource(nameRes)
+    val label = rate?.let { systemRate(it) }
     return SystemTileSpec(
         icon = icon,
         name = name,
-        value = systemRate(rate),
-        description = systemDescription(name, systemRate(rate)),
-        level = systemRateLevel(rate),
+        value = label ?: unknown,
+        description = systemDescription(name, label),
+        level = rate?.let { systemRateLevel(it) },
         alert = false
     )
 }
@@ -198,7 +198,6 @@ private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier
     }
 }
 
-/** "23%", or the placeholder dash when the OS gave no reading. */
 private fun systemPercent(value: Int?, unknown: String): String =
     value?.let { "$it%" } ?: unknown
 
@@ -235,8 +234,7 @@ internal fun systemRate(bytesPerSec: Long): String {
 private fun systemRateBand(value: Double): String {
     val tenths = (value * 10).roundToInt()
     return when {
-        tenths >= 1000 -> "${tenths / 10}"
-        tenths % 10 == 0 -> "${tenths / 10}"
+        tenths >= 1000 || tenths % 10 == 0 -> "${tenths / 10}"
         else -> "${tenths / 10}.${tenths % 10}"
     }
 }

@@ -53,6 +53,7 @@ class FavoritesRepository(
     }
 
     private val persistLock = Any()
+    private val stateLock = Any()
     private var pendingConfig: NotchConfig? = null
     private var pendingFavorites: List<AppItem>? = null
     private val persistWake = Channel<Unit>(Channel.CONFLATED)
@@ -143,48 +144,57 @@ class FavoritesRepository(
     }
 
     fun updateConfig(transform: (NotchConfig) -> NotchConfig) {
-        val updated = transform(_config.value)
-        _config.value = updated
-        persist(PersistRequest.Config(updated))
+        synchronized(stateLock) {
+            val updated = transform(_config.value)
+            _config.value = updated
+            persist(PersistRequest.Config(updated))
+        }
     }
 
     fun addFavorite(item: AppItem) {
-        val current = _favorites.value.toMutableList()
-        if (current.none { it.id == item.id || it.executablePath.equals(item.executablePath, ignoreCase = true) }) {
-            current.add(item)
-            _favorites.value = current
-            persist(PersistRequest.Favorites(current))
+        synchronized(stateLock) {
+            val current = _favorites.value.toMutableList()
+            if (current.none { it.id == item.id || it.executablePath.equals(item.executablePath, ignoreCase = true) }) {
+                current.add(item)
+                _favorites.value = current
+                persist(PersistRequest.Favorites(current))
+            }
         }
     }
 
     fun removeFavorite(id: String) {
-        val current = _favorites.value.toMutableList()
-        if (current.removeAll { it.id == id }) {
-            _favorites.value = current
-            persist(PersistRequest.Favorites(current))
+        synchronized(stateLock) {
+            val current = _favorites.value.toMutableList()
+            if (current.removeAll { it.id == id }) {
+                _favorites.value = current
+                persist(PersistRequest.Favorites(current))
+            }
         }
     }
 
     fun reorderFavorites(fromIndex: Int, toIndex: Int) {
-        val current = _favorites.value.toMutableList()
-        if (fromIndex in current.indices && toIndex in current.indices && fromIndex != toIndex) {
-            val item = current.removeAt(fromIndex)
-            current.add(toIndex, item)
-            _favorites.value = current
-            persist(PersistRequest.Favorites(current))
+        synchronized(stateLock) {
+            val current = _favorites.value.toMutableList()
+            if (fromIndex in current.indices && toIndex in current.indices && fromIndex != toIndex) {
+                val item = current.removeAt(fromIndex)
+                current.add(toIndex, item)
+                _favorites.value = current
+                persist(PersistRequest.Favorites(current))
+            }
         }
     }
 
     fun resetToDefaults() {
         val defaults = getDefaultFavorites()
-        _favorites.value = defaults
-        val defaultCfg = NotchConfig()
-        // A deliberate reset restores the notch's look, not the product: the
-        // user has already been onboarded, and re-running the first-run flow
-        // because they reset their sizes would be a punishment.
-        _config.value = defaultCfg.copy(onboardingDone = _config.value.onboardingDone)
-        persist(PersistRequest.Favorites(defaults))
-        persist(PersistRequest.Config(_config.value))
+        synchronized(stateLock) {
+            _favorites.value = defaults
+            // A deliberate reset restores the notch's look, not the product: the
+            // user has already been onboarded, and re-running the first-run flow
+            // because they reset their sizes would be a punishment.
+            _config.value = NotchConfig().copy(onboardingDone = _config.value.onboardingDone)
+            persist(PersistRequest.Favorites(defaults))
+            persist(PersistRequest.Config(_config.value))
+        }
     }
 
     private fun getDefaultFavorites(): List<AppItem> {

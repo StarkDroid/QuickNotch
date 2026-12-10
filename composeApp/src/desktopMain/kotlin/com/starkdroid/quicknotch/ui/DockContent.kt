@@ -76,8 +76,6 @@ import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.music_audio_device
-import com.starkdroid.quicknotch.generated.resources.music_battery
 import com.starkdroid.quicknotch.generated.resources.music_mute
 import com.starkdroid.quicknotch.generated.resources.music_unmute
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
@@ -188,7 +186,7 @@ internal fun WidgetPages(
                         system, interactive && isActive, onOpenSystemMonitor
                     )
                     WidgetPage.Music -> if (session != null) {
-                        MusicPage(
+                        MusicContent(
                             session = session,
                             media = media,
                             battery = battery,
@@ -204,38 +202,6 @@ internal fun WidgetPages(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MusicPage(
-    session: MediaSession,
-    media: MediaController,
-    battery: AudioDeviceBattery?,
-    volumePercent: Int?,
-    volumeMuted: Boolean?,
-    interactive: Boolean,
-    discModifier: Modifier,
-    titleModifier: Modifier,
-    volumeRingModifier: Modifier,
-    batteryRingModifier: Modifier
-) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        MusicContent(
-            session = session,
-            media = media,
-            battery = battery,
-            volumePercent = volumePercent,
-            volumeMuted = volumeMuted,
-            interactive = interactive,
-            discModifier = discModifier,
-            titleModifier = titleModifier,
-            volumeRingModifier = volumeRingModifier,
-            batteryRingModifier = batteryRingModifier
-        )
     }
 }
 
@@ -469,30 +435,11 @@ private fun MusicContent(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            LevelRing(
-                                level = if (mutedNow) 0 else volumePercent,
-                                icon = volumeIcon(),
-                                contentDescription = muteLabel,
-                                modifier = Modifier.size(28.dp),
-                                tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
-                                ringColor = if (mutedNow) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
-                            )
+                            VolumeLevelRing(volumePercent, mutedNow, muteLabel, Modifier.size(28.dp))
                         }
                     }
                     if (battery != null) {
-                        LevelRing(
-                            level = battery.levelPercent,
-                            icon = batteryIcon(battery.isAudio),
-                            badgeCount = battery.connectedCount.takeIf { it > 1 },
-                            contentDescription = stringResource(
-                                Res.string.music_battery,
-                                battery.name?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(Res.string.music_audio_device)
-                            ),
-                            modifier = batteryRingModifier.size(28.dp),
-                            lowTint = BatteryLowTint,
-                            lowThreshold = BatteryLowThreshold
-                        )
+                        AudioBatteryRing(battery, batteryRingModifier.size(28.dp))
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -509,9 +456,6 @@ private fun MusicContent(
 }
 
 
-/**
- * Warms the shared icon cache so the dock never shows a wall of shimmering placeholders.
- */
 @Composable
 internal fun LoadFavoriteIcons(
     favorites: List<AppItem>,
@@ -609,7 +553,7 @@ private fun Dock(
     // Centred on the depth axis so no dead strip piles up under the icons or above the label,
     // and the label's descenders stay clear of the window border.
     Column(
-        modifier = Modifier.fillMaxSize().padding(dockPadding()),
+        modifier = Modifier.fillMaxSize().padding(PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -621,13 +565,6 @@ private fun Dock(
         ) { icons() }
     }
 }
-
-/**
- * Insets the dock away from the top screen edge, with extra room on the inner edge for the
- * magnification lift.
- */
-private fun dockPadding(): PaddingValues =
-    PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
 
 @Suppress("LongParameterList", "LongMethod")
 @Composable

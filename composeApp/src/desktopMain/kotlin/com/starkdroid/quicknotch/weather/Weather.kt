@@ -59,8 +59,6 @@ object Weather {
         if (manualPlace != null) {
             position = GeoPosition(manualPlace.latitude, manualPlace.longitude, manualPlace.name)
         }
-        /** Whether the machine has a battery; gates the settings toggle so desktops
-         * never offer a dead control. */
         readCache()?.let { cached ->
             val sameFix = position?.let {
                 abs(it.latitude - cached.lat) < 0.005 && abs(it.longitude - cached.lon) < 0.005
@@ -71,10 +69,10 @@ object Weather {
             }
         }
         pollJob = scope.launch {
-            refreshBlocking()
+            refreshMutex.withLock { refreshBlocking() }
             while (isActive) {
                 delay(POLL_MS)
-                refreshBlocking()
+                refreshMutex.withLock { refreshBlocking() }
             }
         }
     }
@@ -100,11 +98,13 @@ object Weather {
      * immediate fetch follows under the mutex.
      */
     fun setManualPlace(place: WeatherPlace?) {
-        if (place == lastManualPlace) return
-        lastManualPlace = place
-        position = place?.let { GeoPosition(it.latitude, it.longitude, it.name) }
         scope.launch {
-            refreshMutex.withLock { refreshBlocking() }
+            refreshMutex.withLock {
+                if (place == lastManualPlace) return@withLock
+                lastManualPlace = place
+                position = place?.let { GeoPosition(it.latitude, it.longitude, it.name) }
+                refreshBlocking()
+            }
         }
     }
 
@@ -137,7 +137,7 @@ object Weather {
         try {
             // Always fetched metric; Fahrenheit is a display conversion, so a
             // unit toggle never costs a round trip.
-            when (val outcome = api.forecast(fix.latitude, fix.longitude, fahrenheit = false)) {
+            when (val outcome = api.forecast(fix.latitude, fix.longitude)) {
                 is WeatherResult.Ok -> {
                     val data = outcome.data.copy(place = fix.city)
                     writeCache(fix, data)
@@ -199,7 +199,6 @@ object Weather {
         days = days.map {
             WeatherDay(it.dateIso, it.code, it.high, it.low, it.precipitationProbability, it.uvIndexMax)
         },
-        fahrenheit = false,
         place = city,
         fetchedAtMillis = fetchedAtMillis
     )

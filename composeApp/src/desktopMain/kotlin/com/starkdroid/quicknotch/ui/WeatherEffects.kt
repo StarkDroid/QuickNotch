@@ -1,5 +1,3 @@
-// One draw routine per weather family plus small math helpers; splitting the
-// file would only scatter a single cohesive effect.
 @file:Suppress("TooManyFunctions")
 
 package com.starkdroid.quicknotch.ui
@@ -35,7 +33,6 @@ private const val WeatherEffectMs = 1600
  */
 private const val WeatherEffectDelayMs = 120L
 
-private const val TAU = 6.2831855f
 
 private val SunWarm = Color(0xFFFFD98A)
 private val MoonCool = Color(0xFFBFD4FF)
@@ -78,7 +75,10 @@ internal fun WeatherEffectOverlay(
         delay(WeatherEffectDelayMs)
         progress.animateTo(1f, tween(WeatherEffectMs, easing = LinearEasing))
     }
-    val particles = remember(condition, isDay) { weatherParticles(condition, isDay) }
+    // Only the particle families need a set; the rest draw from the timeline alone.
+    val particles = remember(condition, isDay) {
+        if (usesParticles(condition, isDay)) weatherParticles(condition, isDay) else emptyList()
+    }
     Canvas(modifier.fillMaxSize()) {
         val t = progress.value
         if (t <= 0f || t >= 1f) return@Canvas
@@ -95,6 +95,12 @@ internal fun WeatherEffectOverlay(
             WeatherCondition.SNOW -> drawSnowfall(t, particles)
         }
     }
+}
+
+private fun usesParticles(condition: WeatherCondition, isDay: Boolean): Boolean = when (condition) {
+    WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> true
+    WeatherCondition.CLEAR, WeatherCondition.PARTLY -> !isDay
+    WeatherCondition.CLOUDY, WeatherCondition.FOG -> false
 }
 
 /** Stable particle set per condition (seeded, so a recomposition never reshuffles). */
@@ -118,7 +124,6 @@ private fun weatherParticles(condition: WeatherCondition, isDay: Boolean): List<
     }
 }
 
-/** Warm bloom plus a ray burst radiating from the icon on the left. */
 private fun DrawScope.drawSunburst(t: Float) {
     val center = Offset(size.width * 0.09f, size.height * 0.5f)
     val fade = (1f - t) * (1f - t)
@@ -154,7 +159,6 @@ private fun DrawScope.drawSunburst(t: Float) {
     }
 }
 
-/** Cool moon glow with seeded stars twinkling once. */
 private fun DrawScope.drawNightGlow(t: Float, particles: List<WeatherParticle>) {
     val center = Offset(size.width * 0.09f, size.height * 0.5f)
     val fade = 1f - smoothstep(0.6f, 1f, t)
@@ -178,7 +182,6 @@ private fun DrawScope.drawNightGlow(t: Float, particles: List<WeatherParticle>) 
     }
 }
 
-/** Two soft cloud banks drifting across the page at different depths. */
 private fun DrawScope.drawCloudDrift(t: Float) {
     val fade = sin(PI.toFloat() * t)
     drawCloudPuff(
@@ -193,7 +196,6 @@ private fun DrawScope.drawCloudDrift(t: Float) {
     )
 }
 
-/** A puff made of three overlapping soft spheres, so its edge never reads as a disc. */
 private fun DrawScope.drawCloudPuff(center: Offset, radius: Float, alpha: Float) {
     listOf(
         Offset(0f, 0f) to radius,
@@ -213,7 +215,6 @@ private fun DrawScope.drawCloudPuff(center: Offset, radius: Float, alpha: Float)
     }
 }
 
-/** Low fog bands sliding sideways, each a row of soft overlapping wisps. */
 private fun DrawScope.drawFogWisps(t: Float) {
     val fade = sin(PI.toFloat() * t)
     val radius = size.width * 0.15f
@@ -236,7 +237,6 @@ private fun DrawScope.drawFogWisps(t: Float) {
     }
 }
 
-/** Slanted streaks falling once, fading out as the flourish ends. */
 private fun DrawScope.drawRainfall(t: Float, particles: List<WeatherParticle>) {
     val fade = 1f - smoothstep(0.6f, 1f, t)
     val stroke = 1.2.dp.toPx()
@@ -256,12 +256,11 @@ private fun DrawScope.drawRainfall(t: Float, particles: List<WeatherParticle>) {
     }
 }
 
-/** Flakes sinking with a slight sway, each on its own delayed window. */
 private fun DrawScope.drawSnowfall(t: Float, particles: List<WeatherParticle>) {
     val fade = 1f - smoothstep(0.65f, 1f, t)
     particles.forEach { p ->
         val local = ((t - p.delay) / p.span).coerceIn(0f, 1f)
-        if (local <= 0f) return@forEach
+        if (local <= 0f || local >= 1f) return@forEach
         val x = p.x * size.width + sin(local * 5f + p.phase * TAU) * size.width * 0.03f
         val y = (local * 1.15f - 0.1f) * size.height
         drawCircle(
@@ -272,7 +271,6 @@ private fun DrawScope.drawSnowfall(t: Float, particles: List<WeatherParticle>) {
     }
 }
 
-/** Double lightning flash: a sharp strike, then a weaker afterglow. */
 private fun DrawScope.drawStormFlash(t: Float) {
     val alpha = 0.11f * gaussian(t, 0.30f, 0.018f) + 0.06f * gaussian(t, 0.42f, 0.014f)
     if (alpha > 0.002f) drawRect(Color.White.copy(alpha = alpha))

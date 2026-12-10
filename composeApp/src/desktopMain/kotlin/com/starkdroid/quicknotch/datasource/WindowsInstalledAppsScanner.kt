@@ -75,7 +75,6 @@ object WindowsInstalledAppsScanner {
             .sortedBy { it.name.lowercase() }
     }
 
-    // ── Shell Start Menu index ───────────────────────────────────────────────
 
     /**
      * `Get-StartApps` returns both Win32 and packaged apps with a launchable
@@ -169,7 +168,6 @@ object WindowsInstalledAppsScanner {
         }
     }
 
-    // ── Curated system tools ─────────────────────────────────────────────────
 
     /**
      * A few launchable tools are not Start Menu entries (or need a stable
@@ -226,7 +224,6 @@ object WindowsInstalledAppsScanner {
         uwpAppUserModelId = appId
     )
 
-    // ── Strict fallback (old / blocked PowerShell hosts) ─────────────────────
 
     /**
      * Only used when `Get-StartApps` yields nothing. The old recursive
@@ -262,7 +259,6 @@ object WindowsInstalledAppsScanner {
         }
     }
 
-    // ── Noise rules ──────────────────────────────────────────────────────────
 
     private fun isNoise(name: String, pathOrId: String): Boolean {
         val lowerName = name.lowercase()

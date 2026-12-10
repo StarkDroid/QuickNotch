@@ -48,9 +48,6 @@ private data class HudCell(
     val alert: Boolean = false
 )
 
-/** Load metrics turn amber at this level, matching `LevelRing`'s high threshold. */
-private const val HudAlertPercent = 85
-
 private val HudSidePadding = 10.dp
 private val HudDividerHeight = 14.dp
 
@@ -59,7 +56,8 @@ private const val HudTextOutlinePx = 1f
 
 /**
  * The gaming quickview: a read-only strip ordered frames, loads, network.
- * A missing reading drops its cell instead of showing a dash.
+ * FPS/load cells drop when the OS has no reading; ping/network keep their
+ * cell and draw dimmed, so the strip's rhythm survives a missing probe.
  */
 @Composable
 internal fun GameHud(
@@ -112,13 +110,13 @@ private fun fpsCell(fps: Int?, label: String): HudCell? =
 
 private fun cpuCell(system: SystemSnapshot?, label: String): HudCell? =
     system?.cpuPercent?.let {
-        HudCell(label, "$it%", known = true, alert = it >= HudAlertPercent)
+        HudCell(label, "$it%", known = true, alert = it >= LoadHighThreshold)
     }
 
 private fun gpuCell(system: SystemSnapshot?, label: String): HudCell? {
     val gpu = system?.gpuPercent
     return if (system?.gpuAvailable == true && gpu != null) {
-        HudCell(label, "$gpu%", known = true, alert = gpu >= HudAlertPercent)
+        HudCell(label, "$gpu%", known = true, alert = gpu >= LoadHighThreshold)
     } else {
         null
     }

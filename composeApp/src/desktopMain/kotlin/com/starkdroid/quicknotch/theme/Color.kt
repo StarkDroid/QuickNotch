@@ -12,21 +12,16 @@ val NotchSurface = Color(0xFF0F141F)
 val NotchCard = Color(0xFF161C2B)
 val NotchBorder = Color(0x33FFFFFF)
 
-val AccentIndigo = Color(0xFF6366F1)
 val AccentCyan = Color(0xFF38BDF8)
 val AccentGreen = Color(0xFF22C55E)
 val AccentRed = Color(0xFFEF4444)
 
 /**
- * Theme switches behind the tokens below.
- *
- * These tokens are read everywhere - composition, draw lambdas, colours
- * handed to native bridges - so they can't be CompositionLocals without
- * threading a context through all of it. Two snapshot-backed switches keep
- * every reader reactive instead: flipping light mode or the system accent in
- * Settings re-reads exactly the places that use them. The notch's own tokens
- * above are deliberately not swapped, so the island and its blur never
- * change with the app theme.
+ * Theme switches behind the tokens below. Tokens are read in draw lambdas and
+ * handed to native bridges, so they can't be CompositionLocals without
+ * threading a context through all of it; two snapshot-backed switches keep
+ * every reader reactive. The notch's own tokens above are deliberately not
+ * swapped with the app theme.
  */
 private var lightMode by mutableStateOf(false)
 private var accentOverride by mutableStateOf<Color?>(null)

@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.calendar.CalendarDateGroup
 import com.starkdroid.quicknotch.calendar.CalendarState
@@ -95,7 +96,7 @@ internal fun CalendarDayIndicator(
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
-    Box(modifier = modifier.size(22.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(IndicatorFrame), contentAlignment = Alignment.Center) {
         Icon(
             imageVector = AppIcons.CalendarMonth,
             contentDescription = stringResource(Res.string.calendar_upcoming_count, count.toString()),
@@ -106,32 +107,9 @@ internal fun CalendarDayIndicator(
     }
 }
 
-/**
- * Connect, show the account and sync age, refresh. The widget toggle lives
- * on the accordion header.
- */
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
-internal fun CalendarWidget(
-    state: CalendarState,
-    refreshing: Boolean,
-    onConnect: () -> Unit,
-    onCancel: () -> Unit,
-    onDisconnect: () -> Unit,
-    onRefresh: () -> Unit
-) {
-    CalendarConnectRow(
-        state = state,
-        refreshing = refreshing,
-        onConnect = onConnect,
-        onCancel = onCancel,
-        onDisconnect = onDisconnect,
-        onRefresh = onRefresh
-    )
-}
-
-/** Status line + the one action that applies to the current state. */
-@Composable
-private fun CalendarConnectRow(
+internal fun CalendarConnectRow(
     state: CalendarState,
     refreshing: Boolean,
     onConnect: () -> Unit,
@@ -149,13 +127,10 @@ private fun CalendarConnectRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
+                // While the browser is open, say what is being waited on.
                 text = when {
-                    // While the browser is open the heading says what is being
-                    // waited on. The old "Connect Google Calendar" left the user
-                    // with a spinner and no idea whether anything was happening.
                     busy -> stringResource(Res.string.calendar_connect)
                     connected != null -> stringResource(Res.string.calendar_connected_as, connected.account)
-                    error != null -> stringResource(Res.string.calendar_section_title)
                     else -> stringResource(Res.string.calendar_section_title)
                 },
                 style = AppTypography.titleSmall,
@@ -166,17 +141,7 @@ private fun CalendarConnectRow(
             Text(
                 text = when {
                     busy -> stringResource(Res.string.calendar_waiting)
-                    error != null -> stringResource(
-                        when (error.reason) {
-                            GoogleCalendar.REASON_NETWORK -> Res.string.calendar_error_network
-                            GoogleCalendar.REASON_CLIENT_CREDENTIALS -> Res.string.calendar_error_client_credentials
-                            GoogleCalendar.REASON_NOT_CONFIGURED -> Res.string.calendar_error_not_configured
-                            GoogleCalendar.REASON_NOT_VERIFIED -> Res.string.calendar_error_not_verified
-                            GoogleCalendar.REASON_CANCELLED -> Res.string.calendar_error_cancelled
-                            GoogleCalendar.REASON_REVOKED -> Res.string.calendar_error_revoked
-                            else -> Res.string.calendar_error_auth
-                        }
-                    )
+                    error != null -> stringResource(error.reason.localized())
                     connected != null && connected.staleError != null ->
                         stringResource(connected.staleError.localized())
                     connected != null && connected.fetchedAtMillis > 0L -> stringResource(
@@ -195,11 +160,7 @@ private fun CalendarConnectRow(
         if (busy) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        color = AccentSolid,
-                        strokeWidth = 2.dp
-                    )
+                    AccentSpinner()
                 }
                 CalendarActionChip(text = stringResource(Res.string.calendar_cancel), onClick = onCancel, tinted = true)
             }
@@ -210,11 +171,7 @@ private fun CalendarConnectRow(
                 // second concurrent request: the datasource serializes those.
                 if (refreshing) {
                     Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            color = AccentSolid,
-                            strokeWidth = 2.dp
-                        )
+                        AccentSpinner()
                     }
                 } else {
                     CalendarActionChip(
@@ -234,9 +191,18 @@ private fun CalendarConnectRow(
     }
 }
 
-/** Small flat action chip; [tinted] marks the destructive-ish disconnect. */
+/** The one inline spinner: accent arc, 2dp stroke. */
 @Composable
-private fun CalendarActionChip(
+internal fun AccentSpinner(size: Dp = 15.dp) {
+    CircularProgressIndicator(
+        modifier = Modifier.size(size),
+        color = AccentSolid,
+        strokeWidth = 2.dp
+    )
+}
+
+@Composable
+internal fun CalendarActionChip(
     text: String,
     onClick: () -> Unit,
     tinted: Boolean = false
@@ -258,7 +224,7 @@ private fun CalendarActionChip(
 }
 
 /** "just now" / "12 min ago" / a clock time once it is old enough to be a time. */
-private fun relativeTime(millis: Long): String {
+internal fun relativeTime(millis: Long): String {
     val elapsed = System.currentTimeMillis() - millis
     val minutes = elapsed / 60_000L
     return when {
@@ -279,6 +245,7 @@ private fun String.localized(): StringResource = when (this) {
     GoogleCalendar.REASON_NOT_CONFIGURED -> Res.string.calendar_error_not_configured
     GoogleCalendar.REASON_NOT_VERIFIED -> Res.string.calendar_error_not_verified
     GoogleCalendar.REASON_API_DISABLED -> Res.string.calendar_error_api_disabled
+    GoogleCalendar.REASON_REVOKED -> Res.string.calendar_error_revoked
     else -> Res.string.calendar_error_auth
 }
     
@@ -307,11 +274,7 @@ internal fun CalendarNotchPage(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(15.dp),
-                color = AccentSolid,
-                strokeWidth = 2.dp
-            )
+            AccentSpinner()
         }
         groups.isEmpty() -> Box(
             modifier = Modifier.fillMaxSize(),
@@ -445,9 +408,8 @@ private fun CalendarTodayBlock(
     interactive: Boolean,
     openDay: (kotlinx.datetime.LocalDate) -> Unit
 ) {
-    val today = remember {
-        com.starkdroid.quicknotch.calendar.todayDate()
-    }
+    // Unremembered on purpose: the page recomposes on the minute tick, so midnight rolls over.
+    val today = com.starkdroid.quicknotch.calendar.todayDate()
     val weekday = remember(today) { formatDate(today, "EEE") }
     val month = remember(today) { formatDate(today, "MMM") }
     val label = stringResource(Res.string.calendar_today)

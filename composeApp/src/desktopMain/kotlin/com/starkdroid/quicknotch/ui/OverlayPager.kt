@@ -92,16 +92,19 @@ internal class OverlayPager(
         scrollAccum = 0f
         if (next != pageIndex.value) {
             pageIndex.value = next
-            settleJob?.cancel()
-            settleJob = scope.launch { overscrollAnim.snapTo(0f) }
+            snapOverscrollHome()
+            burstFlipped = true
         }
-        burstFlipped = true
     }
 
     /** Resets accumulated wheel travel, e.g. after a page change via UI. */
     fun resetAccum() {
         scrollAccum = 0f
         burstFlipped = false
+        snapOverscrollHome()
+    }
+
+    private fun snapOverscrollHome() {
         settleJob?.cancel()
         settleJob = scope.launch { overscrollAnim.snapTo(0f) }
     }

@@ -25,7 +25,7 @@ class CalendarApi(
     private val clientId: String,
     private val clientSecret: String,
     private val client: HttpClient = defaultClient()
-) : AutoCloseable {
+) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -153,7 +153,6 @@ class CalendarApi(
         )
     }
 
-    override fun close() = client.close()
 
     companion object {
         const val TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"

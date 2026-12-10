@@ -189,13 +189,7 @@ object GoogleCalendar {
             events = readCachedEvents(),
             fetchedAtMillis = 0L
         )
-        pollJob = scope.launch {
-            refreshBlocking()
-            while (isActive) {
-                delay(POLL_MS)
-                refreshBlocking()
-            }
-        }
+        startPolling()
     }
 
     /** A 1s tick that writes only when the answer changes; an unchanged value costs no recomposition. */
@@ -253,7 +247,18 @@ object GoogleCalendar {
                 fetchedAtMillis = 0L
             )
             // Consent succeeding proves nothing; the first fetch is the real test.
+            startPolling()
+        }
+    }
+
+    private fun startPolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = scope.launch {
             refreshBlocking()
+            while (isActive) {
+                delay(POLL_MS)
+                refreshBlocking()
+            }
         }
     }
 
@@ -270,6 +275,10 @@ object GoogleCalendar {
     /** Forget the tokens and stop showing anything. */
     fun disconnect() {
         cached = null
+        cancelledByUser = true
+        pendingCallback?.completeExceptionally(CancellationException("disconnected"))
+        connectJob?.cancel()
+        connectJob = null
         pollJob?.cancel()
         pollJob = null
         runCatching { tokenFile.delete() }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,7 +38,6 @@ import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
 import com.starkdroid.quicknotch.generated.resources.peak_scale_title
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
 import com.starkdroid.quicknotch.generated.resources.quickview_width_title
-import com.starkdroid.quicknotch.generated.resources.settings_appearance_desc
 import com.starkdroid.quicknotch.generated.resources.surface_theme
 import com.starkdroid.quicknotch.generated.resources.value_dp
 import com.starkdroid.quicknotch.generated.resources.value_scale
@@ -50,9 +48,16 @@ import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
-import com.starkdroid.quicknotch.theme.SettingsBorder
 import java.util.Locale
 import org.jetbrains.compose.resources.stringResource
+
+private const val DockScaleMin = 1.10f
+private const val DockScaleMax = 1.45f
+private const val BaseIconMinDp = 32
+private const val BaseIconMaxDp = 44
+private const val ExpandedHeightMinDp = 70
+private const val ExpandedHeightMaxDp = 86
+private const val DeviceBatteryPreviewLevel = 58
 
 @Composable
 internal fun DockSizingTab(
@@ -83,14 +88,12 @@ internal fun DockSizingTab(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        // Section 1: Appearance — silhouette picker, then the surface theme
         item {
             TabEntrance(index = 0) {
                 SettingsCard {
                     SectionHeader(
                         AppIcons.ZoomIn,
-                        stringResource(Res.string.notch_style),
-                        stringResource(Res.string.settings_appearance_desc)
+                        stringResource(Res.string.notch_style)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     AppearanceDropdown(
@@ -112,14 +115,11 @@ internal fun DockSizingTab(
                     )
                     if (config.surface == NotchSurface.TRANSLUCENT) {
                         Spacer(modifier = Modifier.height(10.dp))
+                        val blur = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
                         MinimalistSliderRow(
                             title = stringResource(Res.string.blur_intensity_title),
-                            valueLabel = config.blurRadius.coerceIn(
-                                BlurRadiusMin, BlurRadiusMax
-                            ).toString(),
-                            value = config.blurRadius.coerceIn(
-                                BlurRadiusMin, BlurRadiusMax
-                            ).toFloat(),
+                            valueLabel = blur.toString(),
+                            value = blur.toFloat(),
                             valueRange = BlurRadiusMin.toFloat()..BlurRadiusMax.toFloat(),
                             onValueChange = { onUpdate { cfg -> cfg.copy(blurRadius = it.toInt()) } }
                         )
@@ -136,7 +136,6 @@ internal fun DockSizingTab(
             }
         }
 
-        // Section 2: Icon Fish-eye Magnification
         item {
             TabEntrance(index = 1) {
                 SettingsCard {
@@ -144,34 +143,32 @@ internal fun DockSizingTab(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    val dockScale = config.dockScaleFactor.coerceIn(DockScaleMin, DockScaleMax)
                     MinimalistSliderRow(
                         title = stringResource(Res.string.peak_scale_title),
                         valueLabel = stringResource(
                             Res.string.value_scale,
-                            String.format(Locale.ROOT, "%.2f", config.dockScaleFactor.coerceIn(1.10f, 1.45f))
+                            String.format(Locale.ROOT, "%.2f", dockScale)
                         ),
-                        value = config.dockScaleFactor.coerceIn(1.10f, 1.45f),
-                        valueRange = 1.10f..1.45f,
+                        value = dockScale,
+                        valueRange = DockScaleMin..DockScaleMax,
                         onValueChange = { onUpdate { cfg -> cfg.copy(dockScaleFactor = it) } }
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val baseIconSize = config.baseIconSizeDp.coerceIn(BaseIconMinDp, BaseIconMaxDp)
                     MinimalistSliderRow(
                         title = stringResource(Res.string.base_icon_size_title),
-                        valueLabel = stringResource(
-                            Res.string.value_dp,
-                            config.baseIconSizeDp.coerceIn(32, 44).toString()
-                        ),
-                        value = config.baseIconSizeDp.toFloat().coerceIn(32f, 44f),
-                        valueRange = 32f..44f,
+                        valueLabel = stringResource(Res.string.value_dp, baseIconSize.toString()),
+                        value = baseIconSize.toFloat(),
+                        valueRange = BaseIconMinDp.toFloat()..BaseIconMaxDp.toFloat(),
                         onValueChange = { onUpdate { cfg -> cfg.copy(baseIconSizeDp = it.toInt()) } }
                     )
                 }
             }
         }
 
-        // Section 3: Notch Dimensions & Geometry
         item {
             TabEntrance(index = 2) {
                 SettingsCard {
@@ -179,41 +176,32 @@ internal fun DockSizingTab(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    val quickViewWidth = config.quickViewWidthDp.coerceIn(
+                        DockLayout.QuickViewWidthMinDp, DockLayout.QuickViewWidthMaxDp
+                    )
                     MinimalistSliderRow(
                         title = stringResource(Res.string.quickview_width_title),
-                        valueLabel = stringResource(
-                            Res.string.value_dp,
-                            config.quickViewWidthDp.coerceIn(
-                                DockLayout.QuickViewWidthMinDp,
-                                DockLayout.QuickViewWidthMaxDp
-                            ).toString()
-                        ),
-                        value = config.quickViewWidthDp.toFloat().coerceIn(
-                            DockLayout.QuickViewWidthMinDp.toFloat(),
-                            DockLayout.QuickViewWidthMaxDp.toFloat()
-                        ),
+                        valueLabel = stringResource(Res.string.value_dp, quickViewWidth.toString()),
+                        value = quickViewWidth.toFloat(),
                         valueRange = DockLayout.QuickViewWidthMinDp.toFloat()..DockLayout.QuickViewWidthMaxDp.toFloat(),
                         onValueChange = { onUpdate { cfg -> cfg.copy(quickViewWidthDp = it.toInt()) } }
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val expandedHeight =
+                        config.expandedNotchHeightDp.coerceIn(ExpandedHeightMinDp, ExpandedHeightMaxDp)
                     MinimalistSliderRow(
                         title = stringResource(Res.string.expanded_height_title),
-                        valueLabel = stringResource(
-                            Res.string.value_dp,
-                            config.expandedNotchHeightDp.coerceIn(70, 86).toString()
-                        ),
-                        value = config.expandedNotchHeightDp.toFloat().coerceIn(70f, 86f),
-                        valueRange = 70f..86f,
+                        valueLabel = stringResource(Res.string.value_dp, expandedHeight.toString()),
+                        value = expandedHeight.toFloat(),
+                        valueRange = ExpandedHeightMinDp.toFloat()..ExpandedHeightMaxDp.toFloat(),
                         onValueChange = { onUpdate { cfg -> cfg.copy(expandedNotchHeightDp = it.toInt()) } }
                     )
                 }
             }
         }
 
-        // Section 4: QuickView Indicators (moved here from the Now Playing
-        // widget accordion — they tune the quickview, not the music widget).
         item {
             TabEntrance(index = 3) {
                 SettingsCard {
@@ -227,7 +215,7 @@ internal fun DockSizingTab(
                     ) {
                         IndicatorToggleBox(
                             title = stringResource(Res.string.indicator_volume),
-                            icon = volumeIcon(),
+                            icon = AppIcons.Volume,
                             level = 72,
                             checked = config.widgets.showCollapsedVolume,
                             modifier = Modifier.weight(1f),
@@ -248,8 +236,8 @@ internal fun DockSizingTab(
                         if (hasDeviceBattery) {
                             IndicatorToggleBox(
                                 title = stringResource(Res.string.indicator_laptop_battery),
-                                icon = systemBatteryIcon(level = 58, charging = false),
-                                level = 58,
+                                icon = systemBatteryIcon(level = DeviceBatteryPreviewLevel, charging = false),
+                                level = DeviceBatteryPreviewLevel,
                                 checked = config.widgets.showCollapsedDeviceBattery,
                                 modifier = Modifier.weight(1f),
                                 onClick = { checked ->
@@ -267,13 +255,9 @@ internal fun DockSizingTab(
                         )
                     }
 
-                    // Permission helper for the notification indicator, shown
-                    // only while it actually applies: macOS with Full Disk
-                    // Access still missing. The button opens the Privacy &
-                    // Security pane; once the store reads the row disappears.
                     if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+                        SettingsDivider()
                         Spacer(modifier = Modifier.height(12.dp))
                         NotificationGrantRow(
                             hint = stringResource(Res.string.notification_grant_hint),
@@ -285,7 +269,6 @@ internal fun DockSizingTab(
             }
         }
 
-        // Section 5: Idle clock in the quickview
         item {
             TabEntrance(index = 4) {
                 SettingsCard {
@@ -306,7 +289,7 @@ internal fun DockSizingTab(
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+                    SettingsDivider()
                     Spacer(modifier = Modifier.height(6.dp))
 
                     BehaviorSwitchRow(

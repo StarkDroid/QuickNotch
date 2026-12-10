@@ -138,19 +138,16 @@ internal object IslandSurface {
     }
 }
 
-/**
- * Paints the cached surface: translucent body first, then the light sheen for
- * glass. The rim is applied separately by callers so each can match its own
- * shape.
- */
+/** Paints body + sheen; callers apply the rim separately to match their own shape. */
 internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
     blurred: Boolean = false,
     blurTint: Boolean = false,
     transparentInGame: Boolean = false
-): Modifier {
-    val style = IslandSurface.styleFor(surface, accent, blurred, blurTint, transparentInGame)
+): Modifier = islandSurface(IslandSurface.styleFor(surface, accent, blurred, blurTint, transparentInGame))
+
+internal fun Modifier.islandSurface(style: IslandSurface.Style): Modifier {
     var m = this.background(style.fill)
     if (style.sheen != null) m = m.background(style.sheen)
     return m

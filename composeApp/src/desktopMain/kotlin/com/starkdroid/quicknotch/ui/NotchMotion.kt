@@ -20,8 +20,8 @@ import kotlin.math.cos
 // organic rather than linear.
 
 internal fun notchSizeSpring(
-    expanded: Boolean = false,
-    style: NotchStyle = NotchStyle.NOTCH
+    expanded: Boolean,
+    style: NotchStyle
 ) = spring(
     // The default flush notch gets a visibly springy character: it overshoots
     // a little on the way out and settles with a small rebound on the way in.
@@ -114,10 +114,8 @@ internal fun idleDockRevealSpring() = spring(
  */
 internal fun sharedBoundsSpring() = spring<Rect>(dampingRatio = 0.88f, stiffness = 400f)
 
-/** Distance from an icon centre (in multiples of icon size) the wave reaches. */
 internal const val FisheyeRadiusFactor = 1.5f
 
-/** Cross-axis travel of a fully magnified icon, in dp. */
 internal val IconLift = 8.dp
 
 /**
@@ -126,7 +124,6 @@ internal val IconLift = 8.dp
  */
 internal val HoverGlow = 10.dp
 
-/** Label font size as a fraction of the expanded dock height (≈11sp at 78dp). */
 internal const val DockLabelFontSizeFactor = 0.145f
 
 /**
@@ -163,13 +160,8 @@ internal const val HoverExpandGracePolls = 3
  */
 internal const val HoverFootprintTimeoutPolls = 20
 
-/** How often the OS accent is re-read while something displays it. */
 internal const val SystemAccentPollMs = 3000L
 
-/**
- * Cosine-squared falloff peaking at the cursor and easing to 1.0 at
- * radiusPx.
- */
 internal fun fisheyeScale(
     pointer: Float?,
     center: Float?,

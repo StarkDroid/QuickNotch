@@ -98,8 +98,12 @@ object SystemMetrics {
     private val _state = MutableStateFlow<SystemSnapshot?>(null)
     val state: StateFlow<SystemSnapshot?> = _state.asStateFlow()
 
+    @Volatile
     private var scope: CoroutineScope? = null
+
+    @Volatile
     private var pollJob: Job? = null
+
 
     /** Widget toggle; a disabled poller does no work at all. */
     @Volatile
@@ -168,6 +172,8 @@ object SystemMetrics {
         active.launch { sample() }
     }
 
+    // Serialized: the poll loop and [poke] must not corrupt the net-counter delta.
+    @Synchronized
     private fun sample() {
         if (!enabled) return
         // Latency is one TCP handshake, not a per-tick cost worth paying: a
@@ -180,7 +186,6 @@ object SystemMetrics {
         if (fresh != null) emit(fresh.copy(pingMs = ping))
     }
 
-    /** macOS: one shell round-trip for CPU, memory, network, disk and GPU. */
     private fun macSample(): SystemSample? {
         val probe = MacSystemProbe.read() ?: return null
         val net = probe.netInBytes?.let { inBytes -> probe.netOutBytes?.let { out -> inBytes to out } }

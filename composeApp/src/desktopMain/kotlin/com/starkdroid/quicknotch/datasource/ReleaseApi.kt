@@ -30,7 +30,7 @@ data class LatestRelease(
 
 /**
  * Everything that talks to the GitHub releases API, kept out of [AppUpdates].
- * A release is managed only when it carries `changelog.json`, which stops the old v3.1.2 tag from looking newer.
+ * A release is managed only when it carries `changelog.json`, which stops a pre-changelog tag from looking newer.
  */
 object ReleaseApi {
 
@@ -61,8 +61,8 @@ object ReleaseApi {
         }
         if (!response.status.isSuccess()) return@runCatching null
 
-        // The list, not `/releases/latest`: the pre-changelog v3.1.2 tag sorts
-        // above every 2.x, so take the first managed entry.
+        // The list, not `/releases/latest`: a pre-changelog tag can sort
+        // above the managed releases, so take the first managed entry.
         val payload = json.decodeFromString<List<GitHubRelease>>(response.bodyAsText())
         payload.firstNotNullOfOrNull { it.toLatest() }
     }.getOrNull()

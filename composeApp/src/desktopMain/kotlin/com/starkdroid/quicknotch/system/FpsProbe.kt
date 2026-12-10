@@ -73,15 +73,13 @@ object FpsProbe {
             val exe = if (pid != null) executable() else null
             if (pid == null || exe == null) return
             while (currentCoroutineContext().isActive) {
-                captureLock.withLock { capture(exe, pid) }?.let { _fps.value = it }
+                captureLock.withLock { readWith(exe, pid) }?.let { _fps.value = it }
                 delay(PauseBetweenCapturesMs)
             }
         } finally {
             _fps.value = null
         }
     }
-
-    private fun capture(exe: File, pid: Int): Int? = readWith(exe, pid)
 
     private fun readWith(exe: File, pid: Int): Int? {
         // The bundled/tested PresentMon is 2.6.0, which uses the double-dash

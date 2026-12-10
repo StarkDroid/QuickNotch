@@ -1,11 +1,11 @@
 package com.starkdroid.quicknotch.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,10 +21,8 @@ import com.starkdroid.quicknotch.generated.resources.behavior_header
 import com.starkdroid.quicknotch.generated.resources.collapse_on_launch_title
 import com.starkdroid.quicknotch.generated.resources.light_mode_title
 import com.starkdroid.quicknotch.generated.resources.system_accent_title
-import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchConfig
-import com.starkdroid.quicknotch.theme.SettingsBorder
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -39,7 +37,7 @@ internal fun BehaviorTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
         item {
@@ -50,7 +48,6 @@ internal fun BehaviorTab(
     }
 }
 
-/** Startup, window behaviour and app theming switches. */
 @Composable
 private fun BehaviorSettingsCard(
     config: NotchConfig,
@@ -59,8 +56,7 @@ private fun BehaviorSettingsCard(
     SettingsCard {
         SectionHeader(
             AppIcons.PowerSettingsNew,
-            stringResource(Res.string.behavior_header),
-            stringResource(Res.string.settings_behavior_desc)
+            stringResource(Res.string.behavior_header)
         )
         Spacer(modifier = Modifier.height(10.dp))
         BehaviorSwitchRow(
@@ -76,7 +72,7 @@ private fun BehaviorSettingsCard(
             }
         )
 
-        RowDivider()
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.PushPin,
             title = stringResource(Res.string.always_on_top_title),
@@ -86,7 +82,7 @@ private fun BehaviorSettingsCard(
             }
         )
 
-        RowDivider()
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.Minimize,
             title = stringResource(Res.string.collapse_on_launch_title),
@@ -96,7 +92,7 @@ private fun BehaviorSettingsCard(
             }
         )
 
-        RowDivider()
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.WbSunny,
             title = stringResource(Res.string.light_mode_title),
@@ -106,7 +102,7 @@ private fun BehaviorSettingsCard(
             }
         )
 
-        RowDivider()
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.Tune,
             title = stringResource(Res.string.system_accent_title),
@@ -118,8 +114,4 @@ private fun BehaviorSettingsCard(
     }
 }
 
-/** Hairline between switch rows, matching the settings card chrome. */
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
-}
+
