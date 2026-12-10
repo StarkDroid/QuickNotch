@@ -270,13 +270,21 @@ internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
     }
 }
 
+/**
+ * Bottom-corner radius of the flush silhouette for a [w]x[h] island, in the
+ * same units as the inputs. Shared with the macOS blur mask, which must match
+ * the island curve exactly or frost spills past the bottom corners.
+ */
+internal fun flushBottomRadius(w: Float, h: Float): Float =
+    (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtMost(h * 0.5f)
+
 /** The flush notch silhouette inside [left]..[right] x [top]..[bottom]: square top corners, rounded bottom corners. */
 internal fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
     val w = right - left
     val h = bottom - top
     return Path().apply {
         if (w > 0f && h > 0f) {
-            val bottomR = (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtMost(h * 0.5f)
+            val bottomR = flushBottomRadius(w, h)
             moveTo(left, top)
             lineTo(right, top)
             lineTo(right, bottom - bottomR)

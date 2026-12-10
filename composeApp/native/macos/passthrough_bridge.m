@@ -221,21 +221,21 @@ static void applyHelperBlurRadius(long long radius);
 // notchShape() (OverlayGeometry.kt) rounds only the visual bottom pair on
 // the flush style and all four on capsule styles, so the corners have to be
 // chosen one-by-one — CGPathCreateWithRoundedRect rounds everything it is
-// given. Quad curves rather than arcs: at these radii (13–18pt) the parabola
-// tracks the true quarter-circle to well under a point, and the path builder
-// stays free of angle bookkeeping.
+// given. True tangent arcs, not quads: the flush radius reaches ~35pt when
+// expanded, where a quad-to-corner bulges ~1pt past the island's own curve
+// and showed as a frost lip outside the tinted body.
 static CGPathRef createIslandPath(CGRect b, double rEdge0, double rEdgeH) {
     CGMutablePathRef p = CGPathCreateMutable();
     double x = b.origin.x, y = b.origin.y, w = b.size.width, h = b.size.height;
     CGPathMoveToPoint(p, NULL, x + rEdge0, y);
     CGPathAddLineToPoint(p, NULL, x + w - rEdge0, y);
-    if (rEdge0 > 0) CGPathAddQuadCurveToPoint(p, NULL, x + w, y, x + w, y + rEdge0);
+    if (rEdge0 > 0) CGPathAddArcToPoint(p, NULL, x + w, y, x + w, y + rEdge0, rEdge0);
     CGPathAddLineToPoint(p, NULL, x + w, y + h - rEdgeH);
-    if (rEdgeH > 0) CGPathAddQuadCurveToPoint(p, NULL, x + w, y + h, x + w - rEdgeH, y + h);
+    if (rEdgeH > 0) CGPathAddArcToPoint(p, NULL, x + w, y + h, x + w - rEdgeH, y + h, rEdgeH);
     CGPathAddLineToPoint(p, NULL, x + rEdgeH, y + h);
-    if (rEdgeH > 0) CGPathAddQuadCurveToPoint(p, NULL, x, y + h, x, y + h - rEdgeH);
+    if (rEdgeH > 0) CGPathAddArcToPoint(p, NULL, x, y + h, x, y + h - rEdgeH, rEdgeH);
     CGPathAddLineToPoint(p, NULL, x, y + rEdge0);
-    if (rEdge0 > 0) CGPathAddQuadCurveToPoint(p, NULL, x, y, x + rEdge0, y);
+    if (rEdge0 > 0) CGPathAddArcToPoint(p, NULL, x, y, x + rEdge0, y, rEdge0);
     CGPathCloseSubpath(p);
     return p;
 }

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import com.starkdroid.quicknotch.model.NotchStyle
+import com.starkdroid.quicknotch.ui.flushBottomRadius
 import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.GDI32
@@ -534,7 +535,13 @@ internal class MacContentBlur(window: Window?) {
             BlurFrame(
                 w = island.width.value.toDouble(),
                 h = island.height.value.toDouble(),
-                cornerRadius = if (expanded) 18.0 else if (style.capsule) 14.0 else 13.0,
+                // Must match the island silhouette exactly: a squarer mask than the island's
+                // bottom curve leaves a frost lip outside the tinted body at both corners.
+                cornerRadius = if (style.capsule) {
+                    if (expanded) 18.0 else 14.0
+                } else {
+                    flushBottomRadius(island.width.value, island.height.value).toDouble()
+                },
                 roundTop = style.capsule,
                 intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble()
             )
