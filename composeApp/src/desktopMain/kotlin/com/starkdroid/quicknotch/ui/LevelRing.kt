@@ -29,8 +29,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.ai_agent_ring_desc
 import com.starkdroid.quicknotch.generated.resources.music_audio_device
 import com.starkdroid.quicknotch.generated.resources.music_battery
+import com.starkdroid.quicknotch.datasource.AiAgentKind
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
+import com.starkdroid.quicknotch.datasource.formatTokenCount
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.theme.AccentRed
 import org.jetbrains.compose.resources.stringResource
@@ -184,6 +188,41 @@ internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
         ),
         modifier = modifier,
         lowTint = BatteryLowTint
+    )
+}
+
+/** Ring glyph per agent kind (Lucide equivalents; customs share the bot). */
+internal fun agentGlyph(kind: AiAgentKind): ImageVector = when (kind) {
+    AiAgentKind.CLAUDE_CODE -> AppIcons.Sparkles
+    AiAgentKind.CODEX -> AppIcons.Terminal
+    AiAgentKind.OPENCODE -> AppIcons.SquareTerminal
+    AiAgentKind.GEMINI -> AppIcons.Gem
+    AiAgentKind.CURSOR -> AppIcons.Pointer
+    AiAgentKind.CUSTOM -> AppIcons.Bot
+}
+
+/** Brand-ish accent per agent kind; tints the working ring/tile. */
+internal fun agentAccent(kind: AiAgentKind): Color = when (kind) {
+    AiAgentKind.CLAUDE_CODE -> Color(0xFFD97757)
+    AiAgentKind.CODEX -> Color(0xFF10A37F)
+    AiAgentKind.OPENCODE -> Color(0xFFE5E5E5)
+    AiAgentKind.GEMINI -> Color(0xFF8AB4F8)
+    AiAgentKind.CURSOR -> Color(0xFFC7C7CC)
+    AiAgentKind.CUSTOM -> Color(0xFF22D3EE)
+}
+
+/** Collapsed-pill ring for the last-used agent; the expanded page uses tiles instead. */
+@Composable
+internal fun AgentLevelRing(snap: AiAgentSnapshot, softCap: Long, modifier: Modifier) {
+    LevelRing(
+        level = snap.ringPercent(softCap),
+        icon = agentGlyph(snap.kind),
+        contentDescription = stringResource(
+            Res.string.ai_agent_ring_desc, snap.name, formatTokenCount(snap.tokensToday)
+        ),
+        modifier = modifier,
+        tint = if (snap.working) agentAccent(snap.kind) else LevelRingGlyph,
+        ringColor = if (snap.working) agentAccent(snap.kind) else LevelRingGlyph
     )
 }
 

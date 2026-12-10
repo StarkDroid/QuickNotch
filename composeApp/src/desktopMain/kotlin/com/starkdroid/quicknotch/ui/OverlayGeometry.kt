@@ -145,7 +145,8 @@ fun computeNotchMetrics(
     calendarActive: Boolean = false,
     weatherActive: Boolean = false,
     systemActive: Boolean = false,
-    gameActive: Boolean = false
+    gameActive: Boolean = false,
+    aiAgentVisible: Boolean = false
 ): NotchMetrics {
     val calendarActiveWidth = if (calendarActive) DockLayout.CalendarPageWidth else 0.dp
     val base = config.baseIconSizeDp.dp
@@ -165,6 +166,11 @@ fun computeNotchMetrics(
         config.quickViewWidthDp.dp + DockLayout.CollapsedMargin +
             DockLayout.QuickViewIndicatorSlot * indicatorSlots.coerceAtLeast(0),
         if (musicActive) DockLayout.LiveCollapsedWidth else 0.dp,
+        if (musicActive && aiAgentVisible) {
+            DockLayout.LiveCollapsedWidth + DockLayout.QuickViewIndicatorSlot
+        } else {
+            0.dp
+        },
         if (gameActive) DockLayout.GameHudWidth else 0.dp
     )
 
@@ -211,9 +217,10 @@ fun quickViewIndicatorSlots(
     deviceBattery: SystemBattery?,
     notificationCount: Int?,
     calendarEventCount: Int,
-    weatherVisible: Boolean = false
+    weatherVisible: Boolean = false,
+    aiAgentVisible: Boolean = false
 ): Int {
-    if (musicLive || config.style == NotchStyle.DRAG_HANDLE) return 0
+    val agentSlots = if (aiAgentVisible && config.style != NotchStyle.DRAG_HANDLE) 1 else 0
     val notificationSlots =
         if (notificationCount != null && config.widgets.showCollapsedNotifications) 1 else 0
     // The mail badge claims a slot only when it actually draws: a connected
@@ -224,11 +231,16 @@ fun quickViewIndicatorSlots(
     // nothing and must not widen the pill (pitfall 15, again).
     val weatherSlots = if (config.widgets.showWeather && weatherVisible) 2 else 0
     // Dots branch (no clock): only the bell and the mail badge sit beside the dots.
-    if (!(config.clockDate || config.clockTime)) return notificationSlots + calendarSlots
-    return notificationSlots + calendarSlots + weatherSlots + listOfNotNull(
-        battery.takeIf { config.widgets.showCollapsedBattery },
-        deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
-    ).size
+    return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
+        agentSlots
+    } else if (!(config.clockDate || config.clockTime)) {
+        notificationSlots + calendarSlots + agentSlots
+    } else {
+        notificationSlots + calendarSlots + weatherSlots + agentSlots + listOfNotNull(
+            battery.takeIf { config.widgets.showCollapsedBattery },
+            deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
+        ).size
+    }
 }
 
 /**

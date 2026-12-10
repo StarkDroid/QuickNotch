@@ -150,6 +150,12 @@ internal fun FloatingNotchOverlay(
     // The System page joins the wheel only once there is a reading, never as a dead stop.
     val systemState by SystemMetrics.state.collectAsState()
     val systemReady = config.widgets.showSystem && systemState != null
+    val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
+    val lastAiAgent = remember(aiSnapshots) {
+        com.starkdroid.quicknotch.datasource.lastUsedAgent(aiSnapshots)
+    }
+    val aiAgentVisible = config.widgets.showAiAgents && lastAiAgent != null
+    val agentsReady = config.widgets.showAiAgents && aiSnapshots.isNotEmpty()
     // The HUD takes the pill's place while a fullscreen game runs; FPS has its own probe
     // so a PresentMon capture never delays a system sample.
     val game by GameDetector.game.collectAsState()
@@ -231,10 +237,12 @@ internal fun FloatingNotchOverlay(
         musicLive,
         calendarReady,
         weatherReady,
-        systemReady
+        systemReady,
+        agentsReady
     ) {
         buildList {
             if (musicLive) add(WidgetPage.Music)
+            if (agentsReady) add(WidgetPage.Agents)
             if (config.widgets.pinnedAppsEnabled) add(WidgetPage.Apps)
             // System sits between the dock and the outlook: a glance at the machine, not part of the day pair.
             if (systemReady) add(WidgetPage.System)
@@ -282,7 +290,8 @@ internal fun FloatingNotchOverlay(
     // so both agree, and gated to the idle branches.
     val indicatorSlots = quickViewIndicatorSlots(
         config, musicLive, battery, deviceBattery, notificationCount, calendarEventCount,
-        weatherVisible = weatherData != null
+        weatherVisible = weatherData != null,
+        aiAgentVisible = aiAgentVisible
     )
 
     val metrics = remember(
@@ -293,7 +302,8 @@ internal fun FloatingNotchOverlay(
         calendarReady,
         weatherReady,
         systemReady,
-        gameHudVisible
+        gameHudVisible,
+        aiAgentVisible
     ) {
         computeNotchMetrics(
             config,
@@ -303,7 +313,8 @@ internal fun FloatingNotchOverlay(
             calendarReady,
             weatherReady,
             systemReady,
-            gameHudVisible
+            gameHudVisible,
+            aiAgentVisible = aiAgentVisible
         )
     }
     // Blurred means real backdrop blur where the bridge answers (macOS panel, Windows captured
@@ -536,6 +547,8 @@ internal fun FloatingNotchOverlay(
             weatherFetching = weatherFetching,
             fahrenheit = config.widgets.weatherFahrenheit,
             system = systemState,
+            aiAgents = aiSnapshots,
+            aiTokenSoftCap = config.widgets.aiTokenSoftCap,
             onRefreshWeather = onRefreshWeather,
             onOpenSystemMonitor = onOpenSystemMonitor,
             onLaunch = onLaunch
@@ -693,6 +706,8 @@ internal fun FloatingNotchOverlay(
                                 sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, collapsedScope),
                             batteryRingModifier =
                                 sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
+                            aiAgent = if (config.widgets.showAiAgents) lastAiAgent else null,
+                            aiTokenSoftCap = config.widgets.aiTokenSoftCap,
                             clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
                                 ClockPrefs(
                                     showDate = config.clockDate,

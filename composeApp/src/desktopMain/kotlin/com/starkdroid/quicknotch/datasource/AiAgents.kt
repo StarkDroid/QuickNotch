@@ -1,0 +1,704 @@
+@file:Suppress("TooManyFunctions")
+
+package com.starkdroid.quicknotch.datasource
+
+import com.starkdroid.quicknotch.model.WidgetsConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+
+/** How an agent's token usage is read. Process detection always applies. */
+internal enum class AiAgentKind { CLAUDE_CODE, CODEX, OPENCODE, GEMINI, CURSOR, CUSTOM }
+
+/** One agent's live readout for this poll tick. */
+internal data class AiAgentSnapshot(
+    val id: String,
+    val name: String,
+    val kind: AiAgentKind,
+    val running: Boolean,
+    val working: Boolean,
+    val processElapsedMs: Long? = null,
+    val tokensToday: Long = 0,
+    val tokensTotal: Long = 0,
+    val creditsRemaining: Double? = null,
+    val creditsTotal: Double? = null,
+    val creditsUnit: String? = null,
+    val spentCost: Double? = null,
+    val lastActivityMillis: Long = 0
+) {
+    /** Ring fill: quota-used percent when known, else today's tokens against the soft cap. */
+    fun ringPercent(softCap: Long): Int = creditsUsedPercent()
+        ?: if (softCap <= 0L) {
+            if (working) 100 else 0
+        } else {
+            ((tokensToday * 100L) / softCap).toInt().coerceIn(0, 100)
+        }
+
+    fun creditsUsedPercent(): Int? {
+        val remaining = creditsRemaining
+        val total = creditsTotal
+        return if (remaining != null && total != null && total > 0.0) {
+            (((total - remaining) / total) * 100).toInt().coerceIn(0, 100)
+        } else {
+            null
+        }
+    }
+
+    /** The one agent the collapsed pill shows: currently working first, then most recent activity. */
+    val isLastUsedCandidate: Boolean
+        get() = working || running || tokensToday > 0
+}
+
+internal fun lastUsedAgent(snapshots: List<AiAgentSnapshot>): AiAgentSnapshot? =
+    snapshots.filter { it.isLastUsedCandidate }
+        .maxWithOrNull(compareBy<AiAgentSnapshot> { it.working }.thenBy { it.lastActivityMillis })
+
+/** Built-in agent definitions; users disable by id or add custom agents in settings. */
+internal data class AiAgentDef(
+    val id: String,
+    val name: String,
+    val kind: AiAgentKind,
+    val processMatches: List<String>
+)
+
+internal val BuiltInAiAgents = listOf(
+    AiAgentDef("claude-code", "Claude Code", AiAgentKind.CLAUDE_CODE, listOf("claude")),
+    AiAgentDef("codex", "Codex", AiAgentKind.CODEX, listOf("codex")),
+    AiAgentDef("opencode", "OpenCode", AiAgentKind.OPENCODE, listOf("opencode")),
+    AiAgentDef("gemini", "Gemini CLI", AiAgentKind.GEMINI, listOf("gemini")),
+    AiAgentDef("cursor", "Cursor", AiAgentKind.CURSOR, listOf("cursor-agent"))
+)
+
+/**
+ * Live AI-agent readout: polls agent processes and their local transcripts,
+ * publishing one snapshot per configured agent. All work happens on IO;
+ * parse failures degrade to process-only detection for that agent.
+ */
+internal object AiAgents {
+
+    private const val PollMs = 2_500L
+    private const val TranscriptFreshMs = 20_000L
+    private const val MinEpisodeForNotifyMs = 15_000L
+    private const val NotifyCooldownMs = 120_000L
+    private const val InitialScanCapBytes = 4L * 1024 * 1024
+    private const val AppendReadCapBytes = 8L * 1024 * 1024
+
+    private val _state = MutableStateFlow<List<AiAgentSnapshot>>(emptyList())
+    val state: StateFlow<List<AiAgentSnapshot>> = _state.asStateFlow()
+
+    @Volatile
+    private var widgets: WidgetsConfig = WidgetsConfig()
+
+    @Volatile
+    private var running = false
+
+    private var scope: CoroutineScope? = null
+    private var pollJob: Job? = null
+
+    private val parsers = mutableMapOf<String, AgentTokens>()
+    private val episodeStart = mutableMapOf<String, Long>()
+    private val lastNotifyAt = mutableMapOf<String, Long>()
+    private val prevWorking = mutableMapOf<String, Boolean>()
+
+    /** Latest widget config; detection and notifications follow it live. */
+    fun configure(widgets: WidgetsConfig) {
+        this.widgets = widgets
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope = active
+        pollJob = active.launch {
+            while (isActive) {
+                runCatching { poll() }.onFailure { AppLog.line("ai agents poll failed: ${it.message}") }
+                delay(PollMs)
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        pollJob?.cancel()
+        pollJob = null
+        scope?.cancel()
+        scope = null
+        _state.value = emptyList()
+    }
+
+    private suspend fun poll() = withContext(Dispatchers.IO) {
+        val cfg = widgets
+        if (!cfg.showAiAgents) {
+            _state.value = emptyList()
+            return@withContext
+        }
+        val defs = activeDefs(cfg)
+        val procs = scanProcesses()
+        val now = System.currentTimeMillis()
+        val snapshots = defs.map { def -> snapshotFor(def, procs, cfg, now) }
+        snapshots.forEach { checkDoneTransition(it, cfg) }
+        _state.value = snapshots
+    }
+
+
+    private fun snapshotFor(
+        def: AiAgentDef,
+        procs: List<Proc>,
+        cfg: WidgetsConfig,
+        now: Long
+    ): AiAgentSnapshot {
+        val matched = procs.filter { proc -> def.matches(proc) }
+        val primary = matched.maxByOrNull { it.elapsedMs ?: 0L }
+        val parser = parsers.getOrPut(def.id) { newParser(def, cfg) }
+        val tokens = parser.poll(now)
+        val transcriptFresh = parser.lastAppendMillis > 0 &&
+            now - parser.lastAppendMillis < TranscriptFreshMs
+        val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
+        val working = matched.isNotEmpty() && (transcriptFresh || cpuWorking)
+        // Credits are only fetched for a custom agent that named a command.
+        val credits = if (def.kind == AiAgentKind.CUSTOM) {
+            cfg.customAiAgents.firstOrNull { it.id == def.id }
+                ?.creditsCommand?.takeIf { it.isNotBlank() }
+                ?.let { runCreditsCommand(it) }
+        } else {
+            null
+        }
+        val startedAt = primary?.let { now - (it.elapsedMs ?: 0L) } ?: 0L
+        return AiAgentSnapshot(
+            id = def.id,
+            name = def.name,
+            kind = def.kind,
+            running = matched.isNotEmpty(),
+            working = working,
+            processElapsedMs = primary?.elapsedMs?.takeIf { it > 0 },
+            tokensToday = tokens.today,
+            tokensTotal = tokens.total,
+            creditsRemaining = credits?.remaining,
+            creditsTotal = credits?.total,
+            creditsUnit = credits?.unit,
+            spentCost = tokens.spentCost,
+            lastActivityMillis = maxOf(parser.lastAppendMillis, startedAt)
+        )
+    }
+
+    private fun activeDefs(cfg: WidgetsConfig): List<AiAgentDef> {
+        val builtins = BuiltInAiAgents.filter { it.id !in cfg.disabledAiAgents }
+        val customs = cfg.customAiAgents.map { custom ->
+            AiAgentDef(custom.id, custom.name, AiAgentKind.CUSTOM, listOf(custom.processMatch.lowercase()))
+        }
+        return builtins + customs
+    }
+
+    private fun newParser(def: AiAgentDef, cfg: WidgetsConfig): AgentTokens = when (def.kind) {
+        AiAgentKind.CLAUDE_CODE -> JsonlTokenParser(claudeDirs())
+        AiAgentKind.CODEX -> CodexTokenParser(codexDir())
+        AiAgentKind.OPENCODE -> OpenCodeTokenParser()
+        AiAgentKind.GEMINI -> WholeFileTokenParser(geminiDirs())
+        AiAgentKind.CURSOR -> JsonlTokenParser(cursorDirs())
+        AiAgentKind.CUSTOM -> {
+            val custom = cfg.customAiAgents.firstOrNull { it.id == def.id }
+            val dir = custom?.transcriptDir?.takeIf { it.isNotBlank() }?.let { File(it) }
+            if (dir != null) JsonlTokenParser(listOf(dir)) else AgentTokens.Empty
+        }
+    }
+
+    private fun checkDoneTransition(snap: AiAgentSnapshot, cfg: WidgetsConfig) {
+        // NOTE: poll cadence is 2.5s, so episode edges are quantized to that.
+        val now = System.currentTimeMillis()
+        val was = prevWorking[snap.id] == true
+        if (snap.working && !was) {
+            episodeStart[snap.id] = now
+        } else if (was && !snap.working) {
+            val started = episodeStart.remove(snap.id)
+            val longEnough = started != null && now - started >= MinEpisodeForNotifyMs
+            val cooled = now - (lastNotifyAt[snap.id] ?: 0L) >= NotifyCooldownMs
+            if (longEnough && cooled && cfg.aiNotifyOnDone) {
+                lastNotifyAt[snap.id] = now
+                AiAgentNotifier.notifyDone(snap, cfg.aiNotifySound)
+            }
+        }
+        prevWorking[snap.id] = snap.working
+    }
+
+    // ---------- process scan ----------
+
+    private val GenericRuntimes = setOf("node", "nodejs", "bun", "deno", "python", "python3", "java", "electron")
+
+    private data class Proc(
+        val elapsedMs: Long?,
+        val cpuPercent: Float?,
+        val comm: String,
+        val args: String
+    )
+
+    // Match on the executable name first; command-line text only counts for generic
+    // runtimes (node/bun/java...), whose agents hide behind them. Anything looser
+    // false-positives on editors and shells that merely mention an agent's name.
+    private fun AiAgentDef.matches(proc: Proc): Boolean {
+        val comm = proc.comm.substringAfterLast('/').lowercase()
+        val args = proc.args.lowercase()
+        return processMatches.any { match ->
+            match.isNotBlank() &&
+                (comm.contains(match) || (comm in GenericRuntimes && args.contains(match)))
+        }
+    }
+
+    private fun scanProcesses(): List<Proc> =
+        if (HostPlatform.isWindows) scanWindowsProcesses() else scanUnixProcesses()
+
+    private fun scanUnixProcesses(): List<Proc> {
+        val out = runCapture(listOf("ps", "-axo", "pid=,etime=,%cpu=,comm=,args="), 4_000)
+            ?: return emptyList()
+        val selfPid = ProcessHandle.current().pid().toString()
+        return out.lineSequence().mapNotNull { line ->
+            val m = ProcLine.matchEntire(line.trim()) ?: return@mapNotNull null
+            val pid = m.groupValues[1]
+            if (pid == selfPid) return@mapNotNull null
+            Proc(
+                elapsedMs = parseEtimeMs(m.groupValues[2]),
+                cpuPercent = m.groupValues[3].toFloatOrNull(),
+                comm = m.groupValues[4],
+                args = m.groupValues[5]
+            )
+        }.toList()
+    }
+
+    private fun scanWindowsProcesses(): List<Proc> =
+        runCapture(
+            listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-Command", "Get-Process | Select-Object Id, ProcessName | ConvertTo-Csv -NoTypeInformation"),
+            6_000
+        )?.lineSequence()?.mapNotNull { line ->
+            val parts = line.trim().trim('"').split("\",\"")
+            val pid = parts.getOrNull(0)?.trim()
+            val name = parts.getOrNull(1)?.trim()
+            if (pid?.toIntOrNull() == null || name.isNullOrBlank() || pid == "Id") {
+                null
+            } else {
+                Proc(null, null, name, name)
+            }
+        }?.toList().orEmpty()
+
+    private fun parseEtimeMs(etime: String): Long? {
+        // [[dd-]hh:]mm:ss
+        val daysPart = etime.substringBefore('-', "")
+        val rest = if (daysPart.isNotEmpty() && etime.contains('-')) {
+            etime.substringAfter('-')
+        } else {
+            etime
+        }
+        val days = daysPart.toLongOrNull() ?: 0L
+        val parts = rest.split(':').mapNotNull { it.toLongOrNull() }
+        val secs = when (parts.size) {
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> return null
+        }
+        return (days * 86_400L + secs) * 1000L
+    }
+
+    // ---------- credits command ----------
+
+    private data class Credits(val remaining: Double, val total: Double?, val unit: String)
+
+    private fun runCreditsCommand(command: String): Credits? {
+        val out = runCapture(listOf("sh", "-c", command), 5_000) ?: return null
+        val unit = creditsUnitOf(out)
+        val pair = Regex("""(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)""").find(out)
+        val paired = pair?.let {
+            Credits(it.groupValues[1].toDouble(), it.groupValues[2].toDouble(), unit)
+        }
+        return paired ?: Regex("""\d+(?:\.\d+)?""").find(out)?.value?.toDoubleOrNull()
+            ?.let { Credits(it, null, unit) }
+    }
+
+    private fun creditsUnitOf(output: String): String = when {
+        output.contains('%') -> "%"
+        output.contains('$') -> "$"
+        else -> "credits"
+    }
+
+    // ---------- shared process runner (temp-file drain avoids pipe deadlock) ----------
+
+    private fun runCapture(command: List<String>, timeoutMs: Long): String? {
+        val tmp = runCatching { File.createTempFile("quicknotch-ai-", ".txt") }.getOrNull() ?: return null
+        return try {
+            val process = ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .redirectOutput(tmp)
+                .start()
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly()
+                null
+            } else {
+                tmp.readText()
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    // ---------- token sources ----------
+
+    private interface AgentTokens {
+        val today: Long
+        val total: Long
+        val spentCost: Double?
+        val lastAppendMillis: Long
+        fun poll(nowMillis: Long): AgentTokens
+
+        object Empty : AgentTokens {
+            override val today: Long = 0
+            override val total: Long = 0
+            override val spentCost: Double? = null
+            override val lastAppendMillis: Long = 0
+            override fun poll(nowMillis: Long): AgentTokens = this
+        }
+    }
+
+    /** Accumulates usage extracted from appended transcript bytes, attributed by event date. */
+    private abstract class AppendParser : AgentTokens {
+        override var today: Long = 0
+        override var total: Long = 0
+        override var spentCost: Double? = null
+        override var lastAppendMillis: Long = 0
+
+        private var todayStamp: String = todayStamp()
+        private val offsets = mutableMapOf<String, Long>()
+
+        abstract fun roots(): List<File>
+        abstract fun onLine(line: String, file: File)
+
+        override fun poll(nowMillis: Long): AgentTokens {
+            rollDate()
+            roots().flatMap { walkFiles(it) }.forEach { processFile(it) }
+            return this
+        }
+
+        private fun processFile(file: File) {
+            val size = runCatching { file.length() }.getOrDefault(0L)
+            var offset = offsets[file.absolutePath] ?: 0L
+            if (size < offset) offset = 0L
+            if (offset == 0L && size > InitialScanCapBytes) offset = size - InitialScanCapBytes
+            if (size <= offset) return
+            val text = readAppend(file, offset, size) ?: return
+            val consumed = text.lastIndexOf('\n').let { if (it < 0) text.length else it + 1 }
+            if (consumed > 0) {
+                offsets[file.absolutePath] = offset + consumed
+                text.substring(0, consumed).lineSequence().forEach { line ->
+                    if (line.isNotBlank()) onLine(line, file)
+                }
+                lastAppendMillis = maxOf(lastAppendMillis, file.lastModified())
+            }
+        }
+
+        protected fun add(tokens: Long, atMillis: Long) {
+            if (tokens <= 0) return
+            total += tokens
+            if (dateStamp(atMillis) == todayStamp) today += tokens
+            lastAppendMillis = maxOf(lastAppendMillis, atMillis)
+        }
+
+        protected fun rollDate() {
+            val fresh = todayStamp()
+            if (fresh != todayStamp) {
+                todayStamp = fresh
+                today = 0
+            }
+        }
+
+        private fun readAppend(file: File, offset: Long, size: Long): String? = runCatching {
+            val toRead = minOf(size - offset, AppendReadCapBytes).toInt()
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(offset)
+                val bytes = ByteArray(toRead)
+                raf.readFully(bytes)
+                String(bytes, Charsets.UTF_8)
+            }
+        }.getOrNull()
+    }
+
+    /** Claude-style JSONL: per-message `usage` objects, plus generic token keys. */
+    private class JsonlTokenParser(private val dirs: List<File>) : AppendParser() {
+        override fun roots(): List<File> = dirs
+
+        override fun onLine(line: String, file: File) {
+            if (!line.contains("token", ignoreCase = true)) return
+            val tokens = usageTokens(line) ?: return
+            val at = lineTimestampMillis(line) ?: file.lastModified()
+            add(tokens, at)
+        }
+    }
+
+    /** Codex rollouts: cumulative `total_token_usage` per file; only the delta counts. */
+    private class CodexTokenParser(private val root: File) : AppendParser() {
+        private val lastTotalByFile = mutableMapOf<String, Long>()
+
+        override fun roots(): List<File> = listOf(root)
+
+        override fun onLine(line: String, file: File) {
+            if (!line.contains("total_token_usage")) return
+            val current = codexTotalTokens(line) ?: return
+            val key = file.absolutePath
+            val previous = lastTotalByFile[key] ?: 0L
+            lastTotalByFile[key] = current
+            val at = lineTimestampMillis(line) ?: file.lastModified()
+            add((current - previous).coerceAtLeast(0L), at)
+        }
+    }
+
+    /** Gemini chat JSON documents: whole-file totals, diffed against the last read. */
+    private class WholeFileTokenParser(private val dirs: List<File>) : AppendParser() {
+        private val lastTotalByFile = mutableMapOf<String, Long>()
+
+        override fun roots(): List<File> = dirs
+
+        override fun onLine(line: String, file: File) {
+            Unit
+        }
+
+        override fun poll(nowMillis: Long): AgentTokens {
+            rollDate()
+            roots().flatMap { walkFiles(it) }.forEach { processWholeFile(it) }
+            return this
+        }
+
+        private fun processWholeFile(file: File) {
+            if (file.length() <= 8L * 1024 * 1024) {
+                runCatching { file.readText() }.getOrNull()?.let { text ->
+                    genericTokensIn(text)?.let { current ->
+                        val key = file.absolutePath
+                        val previous = lastTotalByFile[key] ?: 0L
+                        lastTotalByFile[key] = current
+                        add((current - previous).coerceAtLeast(0L), file.lastModified())
+                    }
+                }
+            }
+        }
+    }
+
+    /** OpenCode's local SQLite store: step-finish parts carry tokens and cost. */
+    private class OpenCodeTokenParser : AgentTokens {
+        override var today: Long = 0
+        override var total: Long = 0
+        override var spentCost: Double? = null
+        override var lastAppendMillis: Long = 0
+
+        override fun poll(nowMillis: Long): AgentTokens {
+            val db = openCodeDb()
+            if (db != null) {
+                val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val todayRow = queryOpenCode(db, dayStart)
+                val totalRow = queryOpenCode(db, null)
+                if (todayRow != null && totalRow != null) {
+                    today = todayRow.first
+                    total = totalRow.first
+                    spentCost = totalRow.second.takeIf { it > 0.0 }
+                }
+                lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(db) ?: 0L)
+            }
+            return this
+        }
+
+        private fun queryOpenCode(db: File, sinceMs: Long?): Pair<Long, Double>? {
+            val where = if (sinceMs != null) "WHERE m.time_created >= $sinceMs AND " else "WHERE "
+            val sql = "SELECT coalesce(sum(json_extract(p.data,'\$.tokens.input')+" +
+                "json_extract(p.data,'\$.tokens.output')),0) || '|' || " +
+                "coalesce(sum(json_extract(p.data,'\$.cost')),0) " +
+                "FROM part p JOIN message m ON m.id = p.message_id " +
+                where + "json_extract(p.data,'\$.type') = 'step-finish';"
+            return runCatching {
+                val out = runCapture(listOf("sqlite3", "-readonly", "-noheader", db.absolutePath, sql), 5_000)
+                    ?: return@runCatching null
+                val parts = out.trim().split('|')
+                parts[1].trim().toDouble().let { cost ->
+                    parts[0].trim().toDouble().toLong() to cost
+                }
+            }.getOrNull()
+        }
+
+        private fun queryOpenCodeLastActivity(db: File): Long? {
+            val sql = "SELECT coalesce(max(m.time_created),0) FROM message m;"
+            val out = runCapture(listOf("sqlite3", "-readonly", "-noheader", db.absolutePath, sql), 5_000)
+                ?: return null
+            return out.trim().toDoubleOrNull()?.toLong()?.takeIf { it > 0 }
+        }
+    }
+
+    // ---------- source locations ----------
+
+    private fun homeDir(): File = File(System.getProperty("user.home"))
+
+    private fun claudeDirs(): List<File> = listOf(File(homeDir(), ".claude/projects"))
+
+    private fun codexDir(): File = File(homeDir(), ".codex/sessions")
+
+    private fun geminiDirs(): List<File> = listOf(File(homeDir(), ".gemini/tmp"))
+
+    private fun cursorDirs(): List<File> = listOf(File(homeDir(), ".cursor/projects"))
+
+    private fun openCodeDb(): File? {
+        val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+        val base = if (xdg != null) File(xdg) else File(homeDir(), ".local/share")
+        return File(base, "opencode/opencode.db").takeIf { it.isFile }
+    }
+
+    private fun walkFiles(root: File): List<File> {
+        if (!root.exists()) return emptyList()
+        val out = mutableListOf<File>()
+        fun walk(dir: File, depth: Int) {
+            if (depth > 6) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (child.isDirectory) {
+                    walk(child, depth + 1)
+                } else if (child.extension.equals("jsonl", true) || child.extension.equals("json", true)) {
+                    out.add(child)
+                }
+            }
+        }
+        if (root.isFile) out.add(root) else walk(root, 0)
+        return out
+    }
+
+    // ---------- token extraction ----------
+
+    private val ProcLine = Regex("""^(\d+)\s+(\S+)\s+([\d.]+)\s+(\S+)\s+(.*)$""")
+    private val TimestampRe = Regex(""""timestamp"\s*:\s*"([^"]+)"""")
+    private val InputTokensRe = Regex(""""(?:input_tokens|inputTokens)"\s*:\s*(\d+)""")
+    private val OutputTokensRe = Regex(""""(?:output_tokens|outputTokens)"\s*:\s*(\d+)""")
+    private val CacheReadRe = Regex(""""cache_read_input_tokens"\s*:\s*(\d+)""")
+    private val CacheCreationRe = Regex(""""cache_creation_input_tokens"\s*:\s*(\d+)""")
+    private val TotalTokensKeyRe = Regex(""""total_tokens"\s*:\s*(\d+)""")
+    private val CodexTotalRe = Regex(""""total_token_usage"\s*:\s*\{[^}]*"total_tokens"\s*:\s*(\d+)""")
+
+    private fun usageTokens(line: String): Long? {
+        val input = InputTokensRe.find(line)?.groupValues?.get(1)?.toLongOrNull()
+        val output = OutputTokensRe.find(line)?.groupValues?.get(1)?.toLongOrNull()
+        if (input == null && output == null) {
+            return TotalTokensKeyRe.find(line)?.groupValues?.get(1)?.toLongOrNull()
+        }
+        val cacheRead = CacheReadRe.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val cacheCreation = CacheCreationRe.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return (input ?: 0L) + (output ?: 0L) + cacheRead + cacheCreation
+    }
+
+    private fun genericTokensIn(text: String): Long? {
+        var sum = 0L
+        var found = false
+        for (re in listOf(InputTokensRe, OutputTokensRe, CacheReadRe, CacheCreationRe)) {
+            for (m in re.findAll(text)) {
+                sum += m.groupValues[1].toLongOrNull() ?: 0L
+                found = true
+            }
+        }
+        return if (found) sum else null
+    }
+
+    private fun codexTotalTokens(line: String): Long? =
+        CodexTotalRe.find(line)?.groupValues?.get(1)?.toLongOrNull()
+
+    private fun lineTimestampMillis(line: String): Long? {
+        val raw = TimestampRe.find(line)?.groupValues?.get(1) ?: return null
+        return runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
+    }
+
+    private fun todayStamp(): String = LocalDate.now().toString()
+
+    private fun dateStamp(epochMillis: Long): String =
+        Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+}
+
+/** Posts the "agent finished" notification (with sound) outside the poll loop. */
+internal object AiAgentNotifier {
+
+    fun notifyDone(snap: AiAgentSnapshot, sound: Boolean) {
+        val title = "${snap.name} finished work"
+        val body = buildString {
+            if (snap.tokensToday > 0) append("${formatTokenCount(snap.tokensToday)} tokens today")
+            snap.processElapsedMs?.let { elapsed ->
+                if (isNotEmpty()) append(" · ")
+                append("ran ${formatElapsed(elapsed)}")
+            }
+            if (isEmpty()) append("Done")
+        }
+        runCatching {
+            when {
+                HostPlatform.isMac -> runOsascript(title, body, sound)
+                HostPlatform.isWindows -> runWindowsToast(title, body, sound)
+                else -> runCaptureQuiet(listOf("notify-send", title, body))
+            }
+        }
+    }
+
+    private fun runOsascript(title: String, body: String, sound: Boolean) {
+        val soundArg = if (sound) " sound name \"Glass\"" else ""
+        val script = "display notification \"${escapeApple(body)}\" with title \"${escapeApple(title)}\"$soundArg"
+        ProcessBuilder("osascript", "-e", script).redirectErrorStream(true).start()
+            .waitFor(5, TimeUnit.SECONDS)
+    }
+
+    private fun runWindowsToast(title: String, body: String, sound: Boolean) {
+        val soundXml = if (sound) "<audio src=\"ms-winsoundevent:Notification.Default\"/>" else ""
+        val xml = "<toast><visual><binding template=\"ToastGeneric\">" +
+            "<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text></binding></visual>$soundXml</toast>"
+        val script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, " +
+            "ContentType = WindowsRuntime] > \$null; " +
+            "\$x = [Windows.Data.Xml.Dom.XmlDocument]::new(); \$x.LoadXml('$xml'); " +
+            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(" +
+            "'QuickNotch').Show([Windows.UI.Notifications.ToastNotification]::new(\$x))"
+        ProcessBuilder(
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-Command", script
+        ).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
+    }
+
+    private fun runCaptureQuiet(command: List<String>) {
+        ProcessBuilder(command).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
+    }
+
+    private fun escapeApple(s: String): String =
+        s.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun escapeXml(s: String): String =
+        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/** Compact token counts: 950, 12K, 1.2M. */
+internal fun formatTokenCount(tokens: Long): String = when {
+    tokens < 1_000 -> tokens.toString()
+    tokens < 1_000_000 -> "${tokens / 1000}.${(tokens % 1000) / 100}K".replace(".0K", "K")
+    else -> "${tokens / 1_000_000}.${(tokens % 1_000_000) / 100_000}M".replace(".0M", "M")
+}
+
+/** Compact durations: "45s", "12m", "2h 05m", "3d 4h". */
+internal fun formatElapsed(ms: Long): String {
+    val totalMin = ms / 60_000L
+    val days = totalMin / (24 * 60)
+    val hours = (totalMin / 60) % 24
+    val mins = totalMin % 60
+    return when {
+        days > 0 -> "${days}d ${hours}h"
+        hours > 0 -> "${hours}h ${mins.toString().padStart(2, '0')}m"
+        totalMin > 0 -> "${totalMin}m"
+        else -> "${ms / 1000}s"
+    }
+}

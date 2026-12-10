@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.generated.resources.clock_date_separator
 import com.starkdroid.quicknotch.generated.resources.device_battery
 import com.starkdroid.quicknotch.generated.resources.device_battery_charging
@@ -73,6 +74,8 @@ internal fun IdleClockRow(
     calendarEventCount: Int = 0,
     weather: WeatherData? = null,
     fahrenheit: Boolean = false,
+    aiAgent: AiAgentSnapshot? = null,
+    aiTokenSoftCap: Long = 1_000_000L,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -145,6 +148,9 @@ internal fun IdleClockRow(
                 modifier = Modifier.size(IndicatorFrame),
                 lowTint = BatteryLowTint
             )
+        }
+        if (aiAgent != null) {
+            AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(IndicatorFrame))
         }
         // Unread notifications cap the row, farthest right, past the rings —
         // the bell + badge mirror the macOS Dock's badge count and only render

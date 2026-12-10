@@ -247,6 +247,7 @@ fun main(args: Array<String>) {
             Weather.start(repository.config.value.widgets.weatherPlace)
             // Update checks and the remote changelog are background work; the app stays usable offline.
             AppUpdates.start()
+            com.starkdroid.quicknotch.datasource.AiAgents.start()
             onDispose {
                 media.stop()
                 SystemVolume.stop()
@@ -257,6 +258,7 @@ fun main(args: Array<String>) {
                 GameDetector.stop()
                 NotificationCount.stop()
                 Weather.stop()
+                com.starkdroid.quicknotch.datasource.AiAgents.stop()
             }
         }
 
@@ -317,6 +319,10 @@ fun main(args: Array<String>) {
         // leaves the PowerShell/PDH poller stopped.
         val systemMetricsNeeded = config.widgets.showSystem ||
             (gamingActive && config.widgets.gameMetrics.needsSystem)
+        LaunchedEffect(config.widgets) {
+            com.starkdroid.quicknotch.datasource.AiAgents.configure(config.widgets)
+        }
+
         LaunchedEffect(systemMetricsNeeded) {
             SystemMetrics.setEnabled(systemMetricsNeeded)
         }
@@ -492,9 +498,13 @@ private fun NotchOverlayWindow(
     // The window must already be wide enough the instant a game starts; resizing then would flash on macOS.
     val game by GameDetector.game.collectAsState()
     val gameHudActive = HostPlatform.isWindows && game != null && config.gameHudEnabled
+    val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
+    val aiAgentVisible = config.widgets.showAiAgents &&
+        com.starkdroid.quicknotch.datasource.lastUsedAgent(aiSnapshots) != null
     val indicatorSlots = quickViewIndicatorSlots(
         config, musicLive, battery, deviceBattery, notificationCount, calendarEventCount,
-        weatherVisible = weatherData != null
+        weatherVisible = weatherData != null,
+        aiAgentVisible = aiAgentVisible
     )
     val metrics = remember(
         config,
@@ -504,7 +514,8 @@ private fun NotchOverlayWindow(
         calendarConnected,
         weatherReady,
         systemReady,
-        gameHudActive
+        gameHudActive,
+        aiAgentVisible
     ) {
         computeNotchMetrics(
             config,
@@ -514,7 +525,8 @@ private fun NotchOverlayWindow(
             calendarConnected,
             weatherReady,
             systemReady,
-            gameHudActive
+            gameHudActive,
+            aiAgentVisible = aiAgentVisible
         )
     }
     // `window` (not `expanded`) reserves the widest thing the island can draw, so the gaming HUD

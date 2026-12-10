@@ -143,7 +143,30 @@ data class WidgetsConfig(
      * Each HUD cell can be switched off; with all five off the pill returns.
      * FPS and GPU still drop when unavailable.
      */
-    val gameMetrics: GameMetrics = GameMetrics()
+    val gameMetrics: GameMetrics = GameMetrics(),
+    /** AI agents page + collapsed ring; detection runs only while on. */
+    val showAiAgents: Boolean = true,
+    /** Post a notification when an agent finishes a work episode. */
+    val aiNotifyOnDone: Boolean = true,
+    /** Play a sound with the agent-done notification. */
+    val aiNotifySound: Boolean = true,
+    /** Token count the collapsed agent ring reads as full when no credit quota is known. */
+    val aiTokenSoftCap: Long = 1_000_000L,
+    /** Built-in agent ids the user switched off. */
+    val disabledAiAgents: List<String> = emptyList(),
+    /** User-defined agents (name, process match, optional transcript dir / credits command). */
+    val customAiAgents: List<CustomAiAgent> = emptyList()
+)
+
+/** A user-configured AI agent: process match always; transcript/credits sources optional. */
+@Immutable
+@Serializable
+data class CustomAiAgent(
+    val id: String,
+    val name: String,
+    val processMatch: String,
+    val transcriptDir: String = "",
+    val creditsCommand: String = ""
 )
 
 /**

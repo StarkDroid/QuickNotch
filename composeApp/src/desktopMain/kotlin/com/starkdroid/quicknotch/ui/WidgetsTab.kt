@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.HostPlatform
+import com.starkdroid.quicknotch.generated.resources.ai_agents_desc
+import com.starkdroid.quicknotch.generated.resources.ai_agents_title
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
 import com.starkdroid.quicknotch.generated.resources.game_hud_cpu
@@ -393,6 +395,34 @@ internal fun WidgetsTab(
                                 GamingWidgetRows(config = config, onUpdate = onUpdate)
                             }
                         }
+                    }
+                }
+            }
+        }
+        item(key = "agents") {
+            TabEntrance(index = 5) {
+                WidgetAccordion(
+                    icon = AppIcons.Bot,
+                    title = stringResource(Res.string.ai_agents_title),
+                    enabled = config.widgets.showAiAgents,
+                    onToggleEnabled = { enabled ->
+                        onUpdate { it.copy(widgets = it.widgets.copy(showAiAgents = enabled)) }
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.ai_agents_desc),
+                            style = AppTypography.bodySmall,
+                            color = TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                        AiAgentSettingsContent(config = config, onUpdate = onUpdate)
                     }
                 }
             }

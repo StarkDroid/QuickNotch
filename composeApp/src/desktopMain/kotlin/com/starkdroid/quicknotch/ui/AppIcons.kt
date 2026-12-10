@@ -512,6 +512,86 @@ internal object AppIcons {
         }.build()
     }
 
+    val Bot: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Bot",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12.0f, 8.0f)
+                verticalLineTo(4.0f)
+                horizontalLineTo(8.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.0f, 8.0f)
+                horizontalLineTo(18.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 20.0f, 10.0f)
+                verticalLineTo(18.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 18.0f, 20.0f)
+                horizontalLineTo(6.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 4.0f, 18.0f)
+                verticalLineTo(10.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 6.0f, 8.0f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2.0f, 14.0f)
+                horizontalLineTo(4.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20.0f, 14.0f)
+                horizontalLineTo(22.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(15.0f, 13.0f)
+                verticalLineTo(15.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.0f, 13.0f)
+                verticalLineTo(15.0f)
+            }
+        }.build()
+    }
+
     val CalendarMonth: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "CalendarMonth",
@@ -1345,6 +1425,59 @@ internal object AppIcons {
         }.build()
     }
 
+    val Gem: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Gem",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10.5f, 3.0f)
+                lineTo(8.0f, 9.0f)
+                lineTo(12.0f, 22.0f)
+                lineTo(16.0f, 9.0f)
+                lineTo(13.5f, 3.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17.0f, 3.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 18.6f, 3.8f)
+                lineTo(21.6f, 7.8f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 21.613f, 10.182f)
+                lineTo(13.623f, 21.168f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 10.376f, 21.168f)
+                lineTo(2.386f, 10.182f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 2.4f, 7.8f)
+                lineTo(5.398f, 3.803f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 7.0f, 3.0f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2.0f, 9.0f)
+                horizontalLineTo(22.0f)
+            }
+        }.build()
+    }
+
     val Gpu: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "Gpu",
@@ -2144,6 +2277,82 @@ internal object AppIcons {
         }.build()
     }
 
+    val Pointer: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Pointer",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22.0f, 14.0f)
+                arcTo(8.0f, 8.0f, 0.0f, false, true, 14.0f, 22.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.0f, 11.0f)
+                verticalLineTo(10.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 16.0f, 8.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 14.0f, 10.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.0f, 10.0f)
+                verticalLineTo(9.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 12.0f, 7.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 10.0f, 9.0f)
+                verticalLineTo(10.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10.0f, 9.5f)
+                verticalLineTo(4.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 8.0f, 2.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 6.0f, 4.0f)
+                verticalLineTo(14.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.0f, 11.0f)
+                arcTo(2.0f, 2.0f, 0.0f, true, true, 22.0f, 11.0f)
+                verticalLineTo(14.0f)
+                arcTo(8.0f, 8.0f, 0.0f, false, true, 14.0f, 22.0f)
+                horizontalLineTo(12.0f)
+                curveTo(9.2f, 22.0f, 7.5f, 21.14f, 6.01f, 19.66f)
+                lineTo(2.41f, 16.06f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 5.24f, 13.24f)
+                lineTo(7.0f, 15.0f)
+            }
+        }.build()
+    }
+
     val PowerSettingsNew: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "PowerSettingsNew",
@@ -2512,6 +2721,74 @@ internal object AppIcons {
         }.build()
     }
 
+    val Sparkles: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Sparkles",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.017f, 2.814f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 12.983f, 2.814f)
+                lineTo(14.034f, 8.372f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 15.628f, 9.966f)
+                lineTo(21.186f, 11.017f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 21.186f, 12.983f)
+                lineTo(15.628f, 14.034f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 14.034f, 15.628f)
+                lineTo(12.983f, 21.186f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 11.017f, 21.186f)
+                lineTo(9.966f, 15.628f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 8.372f, 14.034f)
+                lineTo(2.814f, 12.983f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 2.814f, 11.017f)
+                lineTo(8.372f, 9.966f)
+                arcTo(2.0f, 2.0f, 0.0f, false, false, 9.966f, 8.372f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20.0f, 2.0f)
+                verticalLineTo(6.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22.0f, 4.0f)
+                horizontalLineTo(18.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.0f, 20.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 2.0f, 20.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 6.0f, 20.0f)
+                close()
+            }
+        }.build()
+    }
+
     val SportsEsports: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "SportsEsports",
@@ -2588,6 +2865,56 @@ internal object AppIcons {
         }.build()
     }
 
+    val SquareTerminal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "SquareTerminal",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.0f, 11.0f)
+                lineTo(9.0f, 9.0f)
+                lineTo(7.0f, 7.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.0f, 13.0f)
+                horizontalLineTo(15.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.0f, 3.0f)
+                horizontalLineTo(19.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 5.0f)
+                verticalLineTo(19.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 21.0f)
+                horizontalLineTo(5.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 19.0f)
+                verticalLineTo(5.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 3.0f)
+                close()
+            }
+        }.build()
+    }
+
     val Straighten: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "Straighten",
@@ -2652,6 +2979,38 @@ internal object AppIcons {
             ) {
                 moveToRelative(17.5f, 15.5f)
                 lineToRelative(2.0f, -2.0f)
+            }
+        }.build()
+    }
+
+    val Terminal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Terminal",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12.0f, 19.0f)
+                horizontalLineTo(20.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.0f, 17.0f)
+                lineTo(10.0f, 11.0f)
+                lineTo(4.0f, 5.0f)
             }
         }.build()
     }

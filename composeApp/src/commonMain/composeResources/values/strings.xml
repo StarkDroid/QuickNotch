@@ -252,4 +252,27 @@ Add apps from the list on the right.</string>
     <string name="support_kofi">Support on Ko-fi</string>
     <string name="menu_support">Support QuickNotch</string>
     <string name="about_copyright">© 2026 VelocityApps · MIT licensed</string>
+
+    <!-- AI agents -->
+    <string name="ai_agents_title">AI Agents</string>
+    <string name="ai_agents_desc">Live status, tokens and credits for your AI agents.</string>
+    <string name="ai_agent_working">Working</string>
+    <string name="ai_agent_idle">Idle</string>
+    <string name="ai_agent_offline">Not running</string>
+    <string name="ai_agent_tokens_today">%1$s tokens today</string>
+    <string name="ai_agent_credits_left">%1$s left</string>
+    <string name="ai_agent_credits_spent">%1$s spent</string>
+    <string name="ai_agent_none">No agents configured</string>
+    <string name="ai_agent_ring_desc">%1$s: %2$s tokens today</string>
+    <string name="ai_notify_done_title">Notify when an agent finishes</string>
+    <string name="ai_notify_sound_title">Play a sound with the notification</string>
+    <string name="ai_builtin_title">Built-in agents</string>
+    <string name="ai_custom_title">Custom agents</string>
+    <string name="ai_custom_name">Name</string>
+    <string name="ai_custom_process">Process match (e.g. my-agent)</string>
+    <string name="ai_custom_dir">Transcript folder (optional)</string>
+    <string name="ai_custom_credits">Credits command (optional)</string>
+    <string name="ai_custom_add">Add agent</string>
+    <string name="ai_custom_hint">Process match watches the process list for anything whose name or command line contains it. A transcript folder (JSONL logs) adds token counts; a credits command\'s first number is read as credits remaining (or used/total).</string>
+    <string name="ai_remove_agent">Remove %1$s</string>
 </resources>

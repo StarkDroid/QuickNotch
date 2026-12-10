@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
@@ -105,6 +106,9 @@ internal fun QuickView(
     titleModifier: Modifier = Modifier,
     volumeRingModifier: Modifier = Modifier,
     batteryRingModifier: Modifier = Modifier,
+    /** Last-used AI agent for the collapsed ring; null when none is known. */
+    aiAgent: AiAgentSnapshot? = null,
+    aiTokenSoftCap: Long = 1_000_000L,
     clock: ClockPrefs,
     /**
      * Reports the width of wrapping branches only; measuring the fill branches
@@ -214,6 +218,9 @@ internal fun QuickView(
                     if (showBattery && battery != null) {
                         AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
+                    if (aiAgent != null) {
+                        AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(22.dp))
+                    }
                 }
             }
         } else if (calendarEvent != null) {
@@ -246,6 +253,8 @@ internal fun QuickView(
                     calendarEventCount = if (showCalendar) calendarEventCount else 0,
                     weather = if (showWeather) weather else null,
                     fahrenheit = fahrenheit,
+                    aiAgent = aiAgent,
+                    aiTokenSoftCap = aiTokenSoftCap,
                 )
             }
         } else {
@@ -266,6 +275,9 @@ internal fun QuickView(
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
                 if (notificationCount != null) {
                     NotificationIndicator(count = notificationCount, tint = dot.copy(alpha = 0.8f))
+                }
+                if (aiAgent != null) {
+                    AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(22.dp))
                 }
                 if (showCalendar) {
                     CalendarDayIndicator(count = calendarEventCount)

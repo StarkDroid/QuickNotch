@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.CalendarState
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -94,7 +95,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 
-internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
+internal enum class WidgetPage { Apps, Music, Agents, Calendar, Weather, System }
 
 /**
  * The active page and its near neighbours stay composed so the pager never measures the music
@@ -102,7 +103,7 @@ internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
  * expanding composes only the page being revealed instead of every page's tree at once. Only the
  * page under the pointer gets input.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun WidgetPages(
     pages: List<WidgetPage>,
@@ -130,6 +131,8 @@ internal fun WidgetPages(
     fahrenheit: Boolean,
     /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
+    aiAgents: List<AiAgentSnapshot>,
+    aiTokenSoftCap: Long,
     onRefreshWeather: () -> Unit,
     /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
@@ -184,6 +187,10 @@ internal fun WidgetPages(
                     // task inspector (see SystemNotchPage).
                     WidgetPage.System -> SystemNotchPage(
                         system, interactive && isActive, onOpenSystemMonitor
+                    )
+                    WidgetPage.Agents -> AiAgentsPage(
+                        snapshots = aiAgents,
+                        softCap = aiTokenSoftCap
                     )
                     WidgetPage.Music -> if (session != null) {
                         MusicContent(
