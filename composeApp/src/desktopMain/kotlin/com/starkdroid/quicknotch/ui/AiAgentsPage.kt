@@ -32,18 +32,24 @@ import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.formatElapsed
 import com.starkdroid.quicknotch.datasource.formatTokenCount
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.ai_agent_credits_left
+import com.starkdroid.quicknotch.generated.resources.ai_agent_credits_left_label
 import com.starkdroid.quicknotch.generated.resources.ai_agent_credits_spent
 import com.starkdroid.quicknotch.generated.resources.ai_agent_none
+import com.starkdroid.quicknotch.generated.resources.ai_agent_spent_label
 import com.starkdroid.quicknotch.generated.resources.ai_agent_time_used
 import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_today
+import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_today_label
+import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total
+import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total_label
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Expanded agents page: one usage tile per agent in a row — name and small logo
  * across the top, the headline usage figure (credits when known, else today's
- * tokens) in the centre, and time spent at the bottom. No live-status chrome:
- * this page is about consumption, the pill ring carries the live signal.
+ * tokens, else spend) in the centre with a different secondary figure under
+ * it (never the same number twice), and time spent at the bottom. No
+ * live-status chrome: this page is about consumption, the pill ring carries
+ * the live signal.
  */
 @Composable
 internal fun AiAgentsPage(
@@ -80,25 +86,41 @@ private data class CenterMetric(val value: String, val caption: String)
 private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
     val credits = snap.creditsRemaining
     val spent = snap.spentCost
+    // The caption under the headline figure always carries a different metric
+    // (tokens when the headline is money/credits, spend when it is tokens);
+    // with nothing else available it degrades to a bare label instead of
+    // repeating the headline number.
+    val tokensCaption = when {
+        snap.tokensToday > 0 -> stringResource(
+            Res.string.ai_agent_tokens_today, formatTokenCount(snap.tokensToday)
+        )
+        snap.tokensTotal > 0 -> stringResource(
+            Res.string.ai_agent_tokens_total, formatTokenCount(snap.tokensTotal)
+        )
+        else -> null
+    }
     return when {
         credits != null -> CenterMetric(
             value = formatCredits(credits, snap.creditsUnit),
-            caption = stringResource(Res.string.ai_agent_credits_left, formatCredits(credits, snap.creditsUnit))
+            caption = tokensCaption ?: stringResource(Res.string.ai_agent_credits_left_label)
         )
         snap.tokensToday > 0 -> CenterMetric(
             value = formatTokenCount(snap.tokensToday),
-            caption = stringResource(Res.string.ai_agent_tokens_today, formatTokenCount(snap.tokensToday)) +
-                spent?.let {
-                    " · " + stringResource(Res.string.ai_agent_credits_spent, formatCredits(it, "$"))
-                }.orEmpty()
+            caption = spent?.let {
+                stringResource(Res.string.ai_agent_credits_spent, formatCredits(it, "$"))
+            } ?: stringResource(Res.string.ai_agent_tokens_today_label)
         )
         spent != null -> CenterMetric(
             value = formatCredits(spent, "$"),
-            caption = stringResource(Res.string.ai_agent_credits_spent, formatCredits(spent, "$"))
+            caption = tokensCaption ?: stringResource(Res.string.ai_agent_spent_label)
+        )
+        snap.tokensTotal > 0 -> CenterMetric(
+            value = formatTokenCount(snap.tokensTotal),
+            caption = stringResource(Res.string.ai_agent_tokens_total_label)
         )
         else -> CenterMetric(
             value = "0",
-            caption = stringResource(Res.string.ai_agent_tokens_today, "0")
+            caption = stringResource(Res.string.ai_agent_tokens_today_label)
         )
     }
 }
@@ -119,7 +141,7 @@ private fun AgentTile(snap: AiAgentSnapshot) {
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
             .padding(10.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${snap.name}: ${metric.caption}, $timeLine"
+                contentDescription = "${snap.name}: ${metric.value} ${metric.caption}, $timeLine"
             }
     ) {
         Row(
@@ -165,8 +187,8 @@ private fun ColumnScope.AgentTileCenter(metric: CenterMetric, timeLine: String) 
         Text(
             text = metric.caption,
             color = Color.White.copy(alpha = 0.5f),
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
+            fontSize = 8.sp,
+            lineHeight = 9.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

@@ -196,13 +196,13 @@ internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
     )
 }
 
-/** Ring glyph per agent kind (Lucide equivalents; customs share the bot). */
+/** Ring/tile glyph per agent kind: the agent's real brand mark; customs share the bot. */
 internal fun agentGlyph(kind: AiAgentKind): ImageVector = when (kind) {
-    AiAgentKind.CLAUDE_CODE -> AppIcons.Sparkles
-    AiAgentKind.CODEX -> AppIcons.Terminal
-    AiAgentKind.OPENCODE -> AppIcons.SquareTerminal
-    AiAgentKind.GEMINI -> AppIcons.Gem
-    AiAgentKind.CURSOR -> AppIcons.Pointer
+    AiAgentKind.CLAUDE_CODE -> AgentBrandIcons.BrandAnthropic
+    AiAgentKind.CODEX -> AgentBrandIcons.BrandOpenAi
+    AiAgentKind.OPENCODE -> AgentBrandIcons.BrandOpenCode
+    AiAgentKind.GEMINI -> AgentBrandIcons.BrandGoogleGemini
+    AiAgentKind.CURSOR -> AgentBrandIcons.BrandCursor
     AiAgentKind.CUSTOM -> AppIcons.Bot
 }
 

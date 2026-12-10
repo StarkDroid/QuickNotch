@@ -260,8 +260,13 @@ Add apps from the list on the right.</string>
     <string name="ai_agent_idle">Idle</string>
     <string name="ai_agent_offline">Not running</string>
     <string name="ai_agent_tokens_today">%1$s tokens today</string>
+    <string name="ai_agent_tokens_total">%1$s tokens</string>
+    <string name="ai_agent_tokens_today_label">tokens today</string>
+    <string name="ai_agent_tokens_total_label">tokens total</string>
     <string name="ai_agent_credits_left">%1$s left</string>
+    <string name="ai_agent_credits_left_label">credits left</string>
     <string name="ai_agent_credits_spent">%1$s spent</string>
+    <string name="ai_agent_spent_label">spent</string>
     <string name="ai_agent_none">No agents configured</string>
     <string name="ai_agent_time_used">%1$s used</string>
     <string name="ai_agent_ring_desc">%1$s: %2$s tokens today</string>
