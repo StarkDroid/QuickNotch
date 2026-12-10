@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -469,6 +470,28 @@ internal fun FloatingNotchOverlay(
     // clipped to the island's animated rect (below), so it can ride the growth instead of
     // appearing a beat late over an already-open pill. The native window keeps its footprint,
     // so there is no resize flash either way.
+    // One-shot warm-up: compose and draw the landing page once while the notch is idle,
+    // shortly after the welcome, so the first real expansion does not pay the one-time
+    // costs (first composition, JIT, shader compilation, font and icon-texture upload)
+    // that made it visibly lag while every later expansion was already warm. The pass is
+    // alpha-0 and non-interactive; it retires itself the moment the dock really opens.
+    var dockWarmed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(DockWarmDelayMs)
+        var waitedMs = 0L
+        while (!showDock && waitedMs < DockWarmIconWaitMs &&
+            favorites.any { iconBitmaps[it.id] == null }
+        ) {
+            delay(250)
+            waitedMs += 250
+        }
+        if (!showDock) {
+            dockWarmed = true
+            delay(DockWarmVisibleMs)
+            dockWarmed = false
+        }
+    }
+
     LaunchedEffect(isExpanded) {
         if (isExpanded) {
             showDock = true
@@ -781,6 +804,47 @@ internal fun FloatingNotchOverlay(
                                 if (config.hideOnAppLaunch) onExpandedChange(false)
                             }
                         }
+                    )
+                }
+            }
+
+            // The warm-up pass itself (see dockWarmed above): the landing page composed and
+            // drawn once at alpha 0, non-interactive, only until the real dock opens.
+            if (dockWarmed && !showDock) {
+                Box(
+                    modifier = Modifier
+                        .size(metrics.dockArea.width, metrics.dockArea.height)
+                        .graphicsLayer(alpha = 0f)
+                        .clip(shape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    WidgetPages(
+                        pages = pages,
+                        pagePosition = pagePosition,
+                        overscroll = pager.overscroll,
+                        favorites = favorites,
+                        config = config,
+                        iconBitmaps = iconBitmaps,
+                        session = liveSession,
+                        media = media,
+                        battery = battery,
+                        volumePercent = volumePercent,
+                        volumeMuted = volumeMuted,
+                        density = density,
+                        interactive = false,
+                        discModifier = Modifier,
+                        titleModifier = Modifier,
+                        volumeRingModifier = Modifier,
+                        batteryRingModifier = Modifier,
+                        calendarState = calendarState,
+                        calendarRefreshing = calendarRefreshing,
+                        weatherState = weatherState,
+                        weatherFetching = weatherFetching,
+                        fahrenheit = config.widgets.weatherFahrenheit,
+                        system = systemState,
+                        onRefreshWeather = {},
+                        onOpenSystemMonitor = {},
+                        onLaunch = {}
                     )
                 }
             }

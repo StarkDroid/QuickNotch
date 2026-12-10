@@ -137,6 +137,19 @@ internal const val DockLabelFontSizeFactor = 0.145f
 internal const val HoverPollMs = 100L
 
 /**
+ * When the one-shot dock warm-up runs after launch: just past the welcome
+ * greeting, so the first real expansion does not pay first-composition,
+ * shader, font and texture-upload costs that every later expansion skips.
+ */
+internal const val DockWarmDelayMs = 3_200L
+
+/** Bounded wait inside the warm-up for favorite icons, so the pass draws real bitmaps. */
+internal const val DockWarmIconWaitMs = 5_000L
+
+/** How long the hidden warm-up composition stays up (a few dozen frames). */
+internal const val DockWarmVisibleMs = 600L
+
+/**
  * Polls to ignore right after expansion, while the size spring and first
  * layout settle, so a transient footprint read cannot retract the notch
  * under a stationary cursor.
