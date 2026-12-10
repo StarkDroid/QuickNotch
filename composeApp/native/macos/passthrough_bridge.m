@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UserNotifications/UserNotifications.h>
 
 // In-process bridge loaded by `WindowPassthrough` (macOS) plus the overlay's
 // window policy and Dock-presence controllers. All AppKit window/application
@@ -148,6 +149,30 @@ void quicknotch_set_activation_policy(int policy) {
 // Pull the app to the front when the Settings window opens (an accessory app
 // cannot activate on its own; flipping its policy back to Regular while another
 // app is active does not surface the Settings window without this nudge).
+// Post a user notification under the app's own bundle identity (so it carries
+// the app icon); authorization is requested on first use and then cached by the
+// system. Returns 1 when queued, 0 only on a nil-center platform.
+int quicknotch_post_notification(const char *title, const char *body, int sound) {
+    NSString *t = [NSString stringWithUTF8String:(title ?: "")];
+    NSString *b = [NSString stringWithUTF8String:(body ?: "")];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+        [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+                              completionHandler:nil];
+        UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+        content.title = t;
+        content.body = b;
+        if (sound) content.sound = [UNNotificationSound defaultSound];
+        NSString *identifier = [NSString stringWithFormat:@"agent-done-%lld",
+            (long long)([[NSDate date] timeIntervalSince1970] * 1000)];
+        [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier
+                                                                             content:content
+                                                                             trigger:nil]
+                         withCompletionHandler:nil];
+    });
+    return 1;
+}
+
 void quicknotch_activate_app(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSApp activateIgnoringOtherApps:YES];

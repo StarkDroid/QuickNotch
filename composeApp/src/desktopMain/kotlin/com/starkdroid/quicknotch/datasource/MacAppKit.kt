@@ -139,6 +139,16 @@ internal object MacAppKit {
         )
     }
 
+    /** Post a notification through the bridge (app-icon branded); false when the bridge is absent. */
+    fun postNotification(title: String, body: String, sound: Boolean): Boolean {
+        val poster = fn("quicknotch_post_notification") ?: return false
+        return try {
+            poster.invokeInt(arrayOf(title, body, if (sound) 1 else 0)) == 1
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun activateApp() {
         call("quicknotch_activate_app")
     }

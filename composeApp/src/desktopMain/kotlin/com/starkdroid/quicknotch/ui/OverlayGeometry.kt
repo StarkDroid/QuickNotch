@@ -79,6 +79,11 @@ internal object DockLayout {
      */
     val SystemPageWidth: Dp = 356.dp
 
+    /** Agents page: fixed logo tiles in a row; the island grows to fit however many are configured. */
+    val AgentsTileWidth: Dp = 92.dp
+    val AgentsTileGap: Dp = 10.dp
+    val AgentsPageHeight: Dp = 112.dp
+
     /**
      * Collapsed pill length once a live session is showing, wide enough for
      * art + marquee title + play/pause in the island's slim cross-section.
@@ -109,7 +114,7 @@ internal object DockLayout {
  * dock.
  */
 @Immutable
-data class NotchMetrics(
+internal data class NotchMetrics(
     /** Visible island when expanded. */
     val island: DpSize,
     /** Visible island when collapsed. */
@@ -127,9 +132,13 @@ data class NotchMetrics(
      * gap is applied to the window *position*, not the footprint, so the island
      * hugs the window edge and the gap stays ordinary click-through desktop.
      */
-    val edgeGapDp: Int = 0
+    val edgeGapDp: Int = 0,
+    /** Expanded island size per widget page; each page sizes to its own content. */
+    val pageIsland: Map<WidgetPage, DpSize> = emptyMap()
 ) {
     fun islandFor(isExpanded: Boolean): DpSize = if (isExpanded) island else islandCollapsed
+
+    fun islandForPage(page: WidgetPage): DpSize = pageIsland[page] ?: island
 }
 
 /**
@@ -137,7 +146,7 @@ data class NotchMetrics(
  * is live. The expanded length hugs content, and indicatorSlots widens
  * the collapsed pill per rendered indicator.
  */
-fun computeNotchMetrics(
+internal fun computeNotchMetrics(
     config: NotchConfig,
     favoriteCount: Int,
     musicActive: Boolean = false,
@@ -146,7 +155,8 @@ fun computeNotchMetrics(
     weatherActive: Boolean = false,
     systemActive: Boolean = false,
     gameActive: Boolean = false,
-    aiAgentVisible: Boolean = false
+    aiAgentVisible: Boolean = false,
+    aiAgentCount: Int = 0
 ): NotchMetrics {
     val calendarActiveWidth = if (calendarActive) DockLayout.CalendarPageWidth else 0.dp
     val base = config.baseIconSizeDp.dp
@@ -187,22 +197,59 @@ fun computeNotchMetrics(
 
     val islandExpanded = DpSize(alongExpanded, islandDepth)
     val islandCollapsed = DpSize(alongCollapsed, collapsedDepth)
-    val dockArea = DpSize(alongExpanded, islandDepth)
-    // The window reserves the widest footprint the island can take, so a game
-    // starting (HUD) or a track starting (live pill) is drawn growth only. The
-    // extra margin is transparent: it lets the size spring overshoot without
-    // the island being clipped by its own window.
-    val window = DpSize(
-        maxOf(alongExpanded, DockLayout.GameHudWidth) + DockLayout.SpringOvershootWidth,
-        islandDepth + DockLayout.SpringOvershootHeight
-    )
+    val sizes = pageSizes(alongExpanded, appsAlong, islandDepth, aiAgentCount)
 
     return NotchMetrics(
         island = islandExpanded,
         islandCollapsed = islandCollapsed,
-        dockArea = dockArea,
-        window = window,
-        edgeGapDp = config.style.edgeGapDp
+        dockArea = sizes.dockArea,
+        window = sizes.window,
+        edgeGapDp = config.style.edgeGapDp,
+        pageIsland = sizes.pageIsland
+    )
+}
+
+private data class PageSizes(
+    val pageIsland: Map<WidgetPage, DpSize>,
+    val dockArea: DpSize,
+    val window: DpSize
+)
+
+/**
+ * Per-page expanded sizes: each page gets the room its content needs, while the
+ * dock layer and window reserve the largest of them.
+ */
+private fun pageSizes(
+    alongExpanded: Dp,
+    appsAlong: Dp,
+    islandDepth: Dp,
+    aiAgentCount: Int
+): PageSizes {
+    val agentsWidth = if (aiAgentCount > 0) {
+        DockLayout.AgentsTileWidth * aiAgentCount +
+            DockLayout.AgentsTileGap * (aiAgentCount - 1) +
+            DockLayout.ContentPadding * 2
+    } else {
+        0.dp
+    }
+    val agentsHeight = if (aiAgentCount > 0) DockLayout.AgentsPageHeight else 0.dp
+    val pageIsland = mapOf(
+        WidgetPage.Music to DpSize(DockLayout.NowPlayingWidth, islandDepth),
+        WidgetPage.Agents to DpSize(agentsWidth, DockLayout.AgentsPageHeight),
+        WidgetPage.Apps to DpSize(if (appsAlong > 0.dp) appsAlong else alongExpanded, islandDepth),
+        WidgetPage.System to DpSize(DockLayout.SystemPageWidth, islandDepth),
+        WidgetPage.Weather to DpSize(DockLayout.WeatherPageWidth, islandDepth),
+        WidgetPage.Calendar to DpSize(DockLayout.CalendarPageWidth, islandDepth)
+    )
+    return PageSizes(
+        pageIsland = pageIsland,
+        dockArea = DpSize(maxOf(alongExpanded, agentsWidth), maxOf(islandDepth, agentsHeight)),
+        // The extra margin is transparent: it lets the size spring overshoot without
+        // the island being clipped by its own window.
+        window = DpSize(
+            maxOf(alongExpanded, agentsWidth, DockLayout.GameHudWidth) + DockLayout.SpringOvershootWidth,
+            maxOf(islandDepth, agentsHeight) + DockLayout.SpringOvershootHeight
+        )
     )
 }
 

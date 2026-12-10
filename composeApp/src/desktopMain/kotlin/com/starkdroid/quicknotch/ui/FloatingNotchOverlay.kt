@@ -314,7 +314,8 @@ internal fun FloatingNotchOverlay(
             weatherReady,
             systemReady,
             gameHudVisible,
-            aiAgentVisible = aiAgentVisible
+            aiAgentVisible = aiAgentVisible,
+            aiAgentCount = if (config.widgets.showAiAgents) aiSnapshots.size else 0
         )
     }
     // Blurred means real backdrop blur where the bridge answers (macOS panel, Windows captured
@@ -409,8 +410,9 @@ internal fun FloatingNotchOverlay(
         formula = formulaCollapsed,
         window = metrics.window
     )
+    val activePage = pages.getOrNull(pager.pageIndex.value.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
     val targetSize = when {
-        islandExpanded -> metrics.islandFor(true)
+        islandExpanded -> activePage?.let { metrics.islandForPage(it) } ?: metrics.islandFor(true)
         welcomeVisible -> formulaCollapsed.copy(
             width = maxOf(collapsedWidth, (welcomeText.length * 11f).dp + 36.dp)
                 .coerceAtMost(metrics.window.width),
@@ -548,7 +550,6 @@ internal fun FloatingNotchOverlay(
             fahrenheit = config.widgets.weatherFahrenheit,
             system = systemState,
             aiAgents = aiSnapshots,
-            aiTokenSoftCap = config.widgets.aiTokenSoftCap,
             onRefreshWeather = onRefreshWeather,
             onOpenSystemMonitor = onOpenSystemMonitor,
             onLaunch = onLaunch

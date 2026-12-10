@@ -334,6 +334,7 @@ val compileMacPassthroughBridge by tasks.registering(Exec::class) {
         "-framework", "Foundation",
         "-framework", "AppKit",
         "-framework", "QuartzCore",
+        "-framework", "UserNotifications",
         "passthrough_bridge.m",
         "-o", project.file("src/desktopMain/resources/macos/passthrough-bridge.dylib")
     )

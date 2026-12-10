@@ -132,7 +132,6 @@ internal fun WidgetPages(
     /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
     aiAgents: List<AiAgentSnapshot>,
-    aiTokenSoftCap: Long,
     onRefreshWeather: () -> Unit,
     /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
@@ -189,8 +188,7 @@ internal fun WidgetPages(
                         system, interactive && isActive, onOpenSystemMonitor
                     )
                     WidgetPage.Agents -> AiAgentsPage(
-                        snapshots = aiAgents,
-                        softCap = aiTokenSoftCap
+                        snapshots = aiAgents
                     )
                     WidgetPage.Music -> if (session != null) {
                         MusicContent(

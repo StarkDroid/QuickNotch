@@ -499,8 +499,9 @@ private fun NotchOverlayWindow(
     val game by GameDetector.game.collectAsState()
     val gameHudActive = HostPlatform.isWindows && game != null && config.gameHudEnabled
     val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
-    val aiAgentVisible = config.widgets.showAiAgents &&
-        com.starkdroid.quicknotch.datasource.lastUsedAgent(aiSnapshots) != null
+    val aiAgentVisible = com.starkdroid.quicknotch.datasource.hasVisibleLastAgent(
+        aiSnapshots, config.widgets.showAiAgents
+    )
     val indicatorSlots = quickViewIndicatorSlots(
         config, musicLive, battery, deviceBattery, notificationCount, calendarEventCount,
         weatherVisible = weatherData != null,
@@ -526,7 +527,8 @@ private fun NotchOverlayWindow(
             weatherReady,
             systemReady,
             gameHudActive,
-            aiAgentVisible = aiAgentVisible
+            aiAgentVisible = aiAgentVisible,
+            aiAgentCount = if (config.widgets.showAiAgents) aiSnapshots.size else 0
         )
     }
     // `window` (not `expanded`) reserves the widest thing the island can draw, so the gaming HUD

@@ -39,7 +39,9 @@ internal data class AiAgentSnapshot(
     val creditsTotal: Double? = null,
     val creditsUnit: String? = null,
     val spentCost: Double? = null,
-    val lastActivityMillis: Long = 0
+    val lastActivityMillis: Long = 0,
+    /** True when the agent's own transcript says it stopped at a turn boundary awaiting the user. */
+    val awaitingUser: Boolean? = null
 ) {
     /** Ring fill: quota-used percent when known, else today's tokens against the soft cap. */
     fun ringPercent(softCap: Long): Int = creditsUsedPercent()
@@ -63,6 +65,10 @@ internal data class AiAgentSnapshot(
     val isLastUsedCandidate: Boolean
         get() = working || running || tokensToday > 0
 }
+
+/** Whether the collapsed pill should claim an agent slot right now. */
+internal fun hasVisibleLastAgent(snapshots: List<AiAgentSnapshot>, enabled: Boolean): Boolean =
+    enabled && lastUsedAgent(snapshots) != null
 
 internal fun lastUsedAgent(snapshots: List<AiAgentSnapshot>): AiAgentSnapshot? =
     snapshots.filter { it.isLastUsedCandidate }
@@ -94,6 +100,10 @@ internal object AiAgents {
     private const val PollMs = 2_500L
     private const val TranscriptFreshMs = 20_000L
     private const val MinEpisodeForNotifyMs = 15_000L
+    private const val DoneConfirmMs = 10_000L
+    private const val UnknownDoneConfirmMs = 60_000L
+    private const val MidTurnDoneConfirmMs = 120_000L
+    private const val WorkingHoldMs = 45_000L
     private const val NotifyCooldownMs = 120_000L
     private const val InitialScanCapBytes = 4L * 1024 * 1024
     private const val AppendReadCapBytes = 8L * 1024 * 1024
@@ -112,8 +122,9 @@ internal object AiAgents {
 
     private val parsers = mutableMapOf<String, AgentTokens>()
     private val episodeStart = mutableMapOf<String, Long>()
+    private val pendingDoneAt = mutableMapOf<String, Long>()
     private val lastNotifyAt = mutableMapOf<String, Long>()
-    private val prevWorking = mutableMapOf<String, Boolean>()
+    private val lastWorkingAt = mutableMapOf<String, Long>()
 
     /** Latest widget config; detection and notifications follow it live. */
     fun configure(widgets: WidgetsConfig) {
@@ -170,15 +181,13 @@ internal object AiAgents {
         val transcriptFresh = parser.lastAppendMillis > 0 &&
             now - parser.lastAppendMillis < TranscriptFreshMs
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
-        val working = matched.isNotEmpty() && (transcriptFresh || cpuWorking)
-        // Credits are only fetched for a custom agent that named a command.
-        val credits = if (def.kind == AiAgentKind.CUSTOM) {
-            cfg.customAiAgents.firstOrNull { it.id == def.id }
-                ?.creditsCommand?.takeIf { it.isNotBlank() }
-                ?.let { runCreditsCommand(it) }
-        } else {
-            null
-        }
+        // Hold "working" through pauses (long tool calls write nothing for a while):
+        // fresh activity refreshes the hold; it only lapses after WorkingHoldMs quiet.
+        val freshWorking = matched.isNotEmpty() && (transcriptFresh || cpuWorking)
+        if (freshWorking) lastWorkingAt[def.id] = now
+        val working = freshWorking ||
+            (matched.isNotEmpty() && now - (lastWorkingAt[def.id] ?: 0L) < WorkingHoldMs)
+        val credits = customCredits(def, cfg)
         val startedAt = primary?.let { now - (it.elapsedMs ?: 0L) } ?: 0L
         return AiAgentSnapshot(
             id = def.id,
@@ -193,9 +202,20 @@ internal object AiAgents {
             creditsTotal = credits?.total,
             creditsUnit = credits?.unit,
             spentCost = tokens.spentCost,
-            lastActivityMillis = maxOf(parser.lastAppendMillis, startedAt)
+            lastActivityMillis = maxOf(parser.lastAppendMillis, startedAt),
+            awaitingUser = tokens.awaitingUser
         )
     }
+
+    // Credits are only fetched for a custom agent that named a command.
+    private fun customCredits(def: AiAgentDef, cfg: WidgetsConfig): Credits? =
+        if (def.kind == AiAgentKind.CUSTOM) {
+            cfg.customAiAgents.firstOrNull { it.id == def.id }
+                ?.creditsCommand?.takeIf { it.isNotBlank() }
+                ?.let { runCreditsCommand(it) }
+        } else {
+            null
+        }
 
     private fun activeDefs(cfg: WidgetsConfig): List<AiAgentDef> {
         val builtins = BuiltInAiAgents.filter { it.id !in cfg.disabledAiAgents }
@@ -218,22 +238,36 @@ internal object AiAgents {
         }
     }
 
+    /**
+     * A "done" notification needs the agent to STAY idle: short confirm when its transcript
+     * says it stopped at a turn boundary awaiting the user, long confirm when it is
+     * mid-turn (a long tool call pauses writes much longer than a turn boundary does),
+     * medium when nothing can confirm it. Resuming work cancels the pending notification.
+     */
     private fun checkDoneTransition(snap: AiAgentSnapshot, cfg: WidgetsConfig) {
-        // NOTE: poll cadence is 2.5s, so episode edges are quantized to that.
         val now = System.currentTimeMillis()
-        val was = prevWorking[snap.id] == true
-        if (snap.working && !was) {
-            episodeStart[snap.id] = now
-        } else if (was && !snap.working) {
-            val started = episodeStart.remove(snap.id)
-            val longEnough = started != null && now - started >= MinEpisodeForNotifyMs
-            val cooled = now - (lastNotifyAt[snap.id] ?: 0L) >= NotifyCooldownMs
-            if (longEnough && cooled && cfg.aiNotifyOnDone) {
-                lastNotifyAt[snap.id] = now
+        if (snap.working) {
+            episodeStart.putIfAbsent(snap.id, now)
+            pendingDoneAt.remove(snap.id)
+            return
+        }
+        val started = episodeStart[snap.id] ?: return
+        val pendingSince = pendingDoneAt.getOrPut(snap.id) { now }
+        val confirmMs = when (snap.awaitingUser) {
+            true -> DoneConfirmMs
+            false -> MidTurnDoneConfirmMs
+            null -> UnknownDoneConfirmMs
+        }
+        val longEnough = now - started >= MinEpisodeForNotifyMs
+        val cooled = now - (lastNotifyAt[snap.id] ?: 0L) >= NotifyCooldownMs
+        if (now - pendingSince >= confirmMs && longEnough && cooled) {
+            lastNotifyAt[snap.id] = now
+            episodeStart.remove(snap.id)
+            pendingDoneAt.remove(snap.id)
+            if (cfg.aiNotifyOnDone) {
                 AiAgentNotifier.notifyDone(snap, cfg.aiNotifySound)
             }
         }
-        prevWorking[snap.id] = snap.working
     }
 
     // ---------- process scan ----------
@@ -363,6 +397,8 @@ internal object AiAgents {
         val total: Long
         val spentCost: Double?
         val lastAppendMillis: Long
+        val awaitingUser: Boolean?
+            get() = null
         fun poll(nowMillis: Long): AgentTokens
 
         object Empty : AgentTokens {
@@ -380,6 +416,10 @@ internal object AiAgents {
         override var total: Long = 0
         override var spentCost: Double? = null
         override var lastAppendMillis: Long = 0
+
+        protected var awaitingHint: Boolean? = null
+        override val awaitingUser: Boolean?
+            get() = awaitingHint
 
         private var todayStamp: String = todayStamp()
         private val offsets = mutableMapOf<String, Long>()
@@ -441,6 +481,10 @@ internal object AiAgents {
         override fun roots(): List<File> = dirs
 
         override fun onLine(line: String, file: File) {
+            if (line.contains("stop_reason")) {
+                val stopReason = StopReasonRe.find(line)?.groupValues?.get(1)
+                if (stopReason != null) awaitingHint = stopReason == "end_turn"
+            }
             if (!line.contains("token", ignoreCase = true)) return
             val tokens = usageTokens(line) ?: return
             val at = lineTimestampMillis(line) ?: file.lastModified()
@@ -455,13 +499,20 @@ internal object AiAgents {
         override fun roots(): List<File> = listOf(root)
 
         override fun onLine(line: String, file: File) {
-            if (!line.contains("total_token_usage")) return
-            val current = codexTotalTokens(line) ?: return
-            val key = file.absolutePath
-            val previous = lastTotalByFile[key] ?: 0L
-            lastTotalByFile[key] = current
-            val at = lineTimestampMillis(line) ?: file.lastModified()
-            add((current - previous).coerceAtLeast(0L), at)
+            when {
+                line.contains("task_complete") -> awaitingHint = true
+                line.contains("total_token_usage") -> {
+                    if (line.contains("token_count")) awaitingHint = false
+                    codexTotalTokens(line)?.let { current ->
+                        val key = file.absolutePath
+                        val previous = lastTotalByFile[key] ?: 0L
+                        lastTotalByFile[key] = current
+                        val at = lineTimestampMillis(line) ?: file.lastModified()
+                        add((current - previous).coerceAtLeast(0L), at)
+                    }
+                }
+                line.contains("agent_message") -> awaitingHint = false
+            }
         }
     }
 
@@ -501,6 +552,7 @@ internal object AiAgents {
         override var total: Long = 0
         override var spentCost: Double? = null
         override var lastAppendMillis: Long = 0
+
 
         override fun poll(nowMillis: Long): AgentTokens {
             val db = openCodeDb()
@@ -588,6 +640,7 @@ internal object AiAgents {
     private val CacheReadRe = Regex(""""cache_read_input_tokens"\s*:\s*(\d+)""")
     private val CacheCreationRe = Regex(""""cache_creation_input_tokens"\s*:\s*(\d+)""")
     private val TotalTokensKeyRe = Regex(""""total_tokens"\s*:\s*(\d+)""")
+    private val StopReasonRe = Regex(""""stop_reason"\s*:\s*"([^"]+)"""")
     private val CodexTotalRe = Regex(""""total_token_usage"\s*:\s*\{[^}]*"total_tokens"\s*:\s*(\d+)""")
 
     private fun usageTokens(line: String): Long? {
@@ -642,7 +695,11 @@ internal object AiAgentNotifier {
         }
         runCatching {
             when {
-                HostPlatform.isMac -> runOsascript(title, body, sound)
+                HostPlatform.isMac -> {
+                    if (!MacAppKit.postNotification(title, body, sound)) {
+                        runOsascript(title, body, sound)
+                    }
+                }
                 HostPlatform.isWindows -> runWindowsToast(title, body, sound)
                 else -> runCaptureQuiet(listOf("notify-send", title, body))
             }
