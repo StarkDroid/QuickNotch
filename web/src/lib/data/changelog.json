@@ -1,8 +1,41 @@
 {
   "schema": 1,
-  "latest": "2.3.0",
-  "updatedAt": "2026-12-06T11:56:53.278Z",
+  "latest": "2.4.0",
+  "updatedAt": "2026-12-10T13:32:23.519Z",
   "releases": [
+    {
+      "version": "2.4.0",
+      "date": "2026-12-10",
+      "title": "Notch character pass: redesigned player, springy flush notch and launch welcome",
+      "pr": 17,
+      "highlights": [
+        "Redesigned expanded music player with a larger spinning vinyl, album-tinted halo and roomier transport controls",
+        "Springier default notch with square top corners, generous bottom corners and a visible bounce on expand and collapse",
+        "Animated Welcome greeting on launch in glowing white and warm white, settling into the quick view"
+      ],
+      "changes": [
+        {
+          "kind": "improved",
+          "text": "Redesigned expanded music player with a larger spinning vinyl, album-tinted halo and roomier transport controls"
+        },
+        {
+          "kind": "improved",
+          "text": "Springier default notch with square top corners, generous bottom corners and a visible bounce on expand and collapse"
+        },
+        {
+          "kind": "improved",
+          "text": "Animated Welcome greeting on launch in glowing white and warm white, settling into the quick view"
+        },
+        {
+          "kind": "improved",
+          "text": "Material-style wavy seek bar, tactile button ripple with a press bounce, and snappier scrubbing that seeks once on release"
+        },
+        {
+          "kind": "improved",
+          "text": "Smoother frosted backdrop with fine grain texture and no directional smearing, clipped cleanly to the notch shape"
+        }
+      ]
+    },
     {
       "version": "2.3.0",
       "date": "2026-12-06",
