@@ -463,7 +463,7 @@ private fun MusicContent(
                         ) {
                             LevelRing(
                                 level = if (mutedNow) 0 else volumePercent,
-                                icon = volumePainter(),
+                                icon = volumeIcon(),
                                 contentDescription = muteLabel,
                                 modifier = Modifier.size(28.dp),
                                 tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
@@ -474,7 +474,7 @@ private fun MusicContent(
                     if (battery != null) {
                         LevelRing(
                             level = battery.levelPercent,
-                            icon = batteryPainter(battery.isAudio),
+                            icon = batteryIcon(battery.isAudio),
                             badgeCount = battery.connectedCount.takeIf { it > 1 },
                             contentDescription = stringResource(
                                 Res.string.music_battery,

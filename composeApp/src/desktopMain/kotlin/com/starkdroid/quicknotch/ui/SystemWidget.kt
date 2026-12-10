@@ -16,18 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.cpu
-import com.starkdroid.quicknotch.generated.resources.gpu
-import com.starkdroid.quicknotch.generated.resources.net_down
-import com.starkdroid.quicknotch.generated.resources.net_up
-import com.starkdroid.quicknotch.generated.resources.ram
-import com.starkdroid.quicknotch.generated.resources.storage
 import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
 import com.starkdroid.quicknotch.generated.resources.system_metric_down
 import com.starkdroid.quicknotch.generated.resources.system_metric_gpu
@@ -39,9 +34,7 @@ import com.starkdroid.quicknotch.generated.resources.system_reading
 import com.starkdroid.quicknotch.generated.resources.system_reading_unknown
 import com.starkdroid.quicknotch.generated.resources.system_unknown
 import com.starkdroid.quicknotch.system.SystemSnapshot
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -51,7 +44,7 @@ private val SystemRingSize = 34.dp
 
 /** Everything one ring tile needs, resolved before the row is laid out. */
 private data class SystemTileSpec(
-    val icon: DrawableResource,
+    val icon: ImageVector,
     /** Caption under the value: CPU, GPU, Memory, … */
     val name: String,
     /** The live value as drawn: "23%", "12.4 M/s", or the placeholder dash. */
@@ -118,21 +111,21 @@ private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
     val up = snapshot?.upBytesPerSec ?: 0L
 
     return buildList {
-        add(percentTile(Res.drawable.cpu, Res.string.system_metric_cpu, cpu, unknown))
+        add(percentTile(AppIcons.Cpu, Res.string.system_metric_cpu, cpu, unknown))
         if (snapshot?.gpuAvailable == true) {
-            add(percentTile(Res.drawable.gpu, Res.string.system_metric_gpu, gpu, unknown))
+            add(percentTile(AppIcons.Gpu, Res.string.system_metric_gpu, gpu, unknown))
         }
-        add(percentTile(Res.drawable.ram, Res.string.system_metric_ram, ram, unknown))
-        add(percentTile(Res.drawable.storage, Res.string.system_metric_storage, storage, unknown))
-        add(rateTile(Res.drawable.net_down, Res.string.system_metric_down, down))
-        add(rateTile(Res.drawable.net_up, Res.string.system_metric_up, up))
+        add(percentTile(AppIcons.MemoryStick, Res.string.system_metric_ram, ram, unknown))
+        add(percentTile(AppIcons.HardDrive, Res.string.system_metric_storage, storage, unknown))
+        add(rateTile(AppIcons.Download, Res.string.system_metric_down, down))
+        add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up))
     }
 }
 
 /** A 0-100 load tile (CPU/GPU/memory/storage); null draws as a dim dash. */
 @Composable
 private fun percentTile(
-    icon: DrawableResource,
+    icon: ImageVector,
     nameRes: StringResource,
     level: Int?,
     unknown: String
@@ -150,7 +143,7 @@ private fun percentTile(
 
 /** A throughput tile: log-swept ring, exact rate as the label. */
 @Composable
-private fun rateTile(icon: DrawableResource, nameRes: StringResource, rate: Long): SystemTileSpec {
+private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long): SystemTileSpec {
     val name = stringResource(nameRes)
     return SystemTileSpec(
         icon = icon,
@@ -176,7 +169,7 @@ private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier
     ) {
         LevelRing(
             level = spec.level ?: 0,
-            icon = painterResource(spec.icon),
+            icon = spec.icon,
             contentDescription = spec.description,
             modifier = Modifier.size(SystemRingSize),
             tint = if (dimmed) LevelRingGlyph.copy(alpha = 0.35f) else LevelRingGlyph,

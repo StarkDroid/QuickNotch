@@ -39,7 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.contentDescription
@@ -50,8 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.weather_chip
-import com.starkdroid.quicknotch.generated.resources.weather_clear
-import com.starkdroid.quicknotch.generated.resources.weather_cloud
 import com.starkdroid.quicknotch.generated.resources.weather_cond_clear
 import com.starkdroid.quicknotch.generated.resources.weather_cond_cloudy
 import com.starkdroid.quicknotch.generated.resources.weather_cond_fog
@@ -62,7 +60,6 @@ import com.starkdroid.quicknotch.generated.resources.weather_cond_rain
 import com.starkdroid.quicknotch.generated.resources.weather_cond_snow
 import com.starkdroid.quicknotch.generated.resources.weather_cond_storm
 import com.starkdroid.quicknotch.generated.resources.weather_failed_hint
-import com.starkdroid.quicknotch.generated.resources.weather_fog
 import com.starkdroid.quicknotch.generated.resources.weather_high_low
 import com.starkdroid.quicknotch.generated.resources.weather_locating
 import com.starkdroid.quicknotch.generated.resources.weather_location_auto
@@ -71,14 +68,8 @@ import com.starkdroid.quicknotch.generated.resources.weather_location_search_hin
 import com.starkdroid.quicknotch.generated.resources.weather_location_title
 import com.starkdroid.quicknotch.generated.resources.weather_location_use_auto
 import com.starkdroid.quicknotch.generated.resources.weather_never_synced
-import com.starkdroid.quicknotch.generated.resources.weather_night
-import com.starkdroid.quicknotch.generated.resources.weather_partly
-import com.starkdroid.quicknotch.generated.resources.weather_partly_night
 import com.starkdroid.quicknotch.generated.resources.weather_precip
-import com.starkdroid.quicknotch.generated.resources.weather_rain
 import com.starkdroid.quicknotch.generated.resources.weather_refresh
-import com.starkdroid.quicknotch.generated.resources.weather_snow
-import com.starkdroid.quicknotch.generated.resources.weather_storm
 import com.starkdroid.quicknotch.generated.resources.weather_today
 import com.starkdroid.quicknotch.generated.resources.weather_unavailable
 import com.starkdroid.quicknotch.generated.resources.weather_unit_celsius
@@ -104,12 +95,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * WMO groups to packaged condition glyphs; clear and partly resolve to the
- * moon variant after dark.
+ * WMO groups to condition glyphs; clear and partly resolve to the moon
+ * variant after dark.
  */
 internal enum class WeatherCondition {
     CLEAR, PARTLY, CLOUDY, FOG, RAIN, SNOW, STORM;
@@ -127,19 +117,16 @@ internal enum class WeatherCondition {
     }
 }
 
-@Composable
-internal fun WeatherCondition.painter(isDay: Boolean = true): Painter = painterResource(
-    when (this) {
-        WeatherCondition.CLEAR -> if (isDay) Res.drawable.weather_clear else Res.drawable.weather_night
-        WeatherCondition.PARTLY ->
-            if (isDay) Res.drawable.weather_partly else Res.drawable.weather_partly_night
-        WeatherCondition.CLOUDY -> Res.drawable.weather_cloud
-        WeatherCondition.FOG -> Res.drawable.weather_fog
-        WeatherCondition.RAIN -> Res.drawable.weather_rain
-        WeatherCondition.SNOW -> Res.drawable.weather_snow
-        WeatherCondition.STORM -> Res.drawable.weather_storm
-    }
-)
+/** Lucide condition glyph; clear/partly resolve to the moon variant after dark. */
+internal fun WeatherCondition.icon(isDay: Boolean = true): ImageVector = when (this) {
+    WeatherCondition.CLEAR -> if (isDay) AppIcons.WbSunny else AppIcons.Moon
+    WeatherCondition.PARTLY -> if (isDay) AppIcons.CloudSun else AppIcons.CloudMoon
+    WeatherCondition.CLOUDY -> AppIcons.Cloud
+    WeatherCondition.FOG -> AppIcons.CloudFog
+    WeatherCondition.RAIN -> AppIcons.CloudRain
+    WeatherCondition.SNOW -> AppIcons.CloudSnow
+    WeatherCondition.STORM -> AppIcons.CloudLightning
+}
 
 @Composable
 internal fun WeatherCondition.label(isDay: Boolean = true): String = stringResource(
@@ -190,9 +177,9 @@ internal fun WeatherQuickChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = condition.painter(data.now.isDay),
+            imageVector = condition.icon(data.now.isDay),
             contentDescription = null,
-            tint = Color.Unspecified,
+            tint = tint,
             modifier = Modifier.size(16.dp)
         )
         Text(
@@ -345,9 +332,9 @@ private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     Column(modifier = Modifier.width(132.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                painter = condition.painter(data.now.isDay),
+                imageVector = condition.icon(data.now.isDay),
                 contentDescription = null,
-                tint = Color.Unspecified,
+                tint = TextPrimary,
                 modifier = Modifier.size(30.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -432,9 +419,9 @@ private fun WeatherDayTile(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Icon(
-            painter = condition.painter(isDay = true),
+            imageVector = condition.icon(isDay = true),
             contentDescription = condition.label(isDay = true),
-            tint = Color.Unspecified,
+            tint = TextPrimary,
             modifier = Modifier.size(15.dp)
         )
         Spacer(modifier = Modifier.height(3.dp))

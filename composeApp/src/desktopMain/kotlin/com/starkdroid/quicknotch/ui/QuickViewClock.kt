@@ -134,7 +134,7 @@ internal fun IdleClockRow(
         if (battery != null) {
             LevelRing(
                 level = battery.levelPercent,
-                icon = batteryPainter(battery.isAudio),
+                icon = batteryIcon(battery.isAudio),
                         badgeCount = battery.connectedCount.takeIf { it > 1 },
                 contentDescription = stringResource(
                     Res.string.music_battery,
@@ -151,7 +151,7 @@ internal fun IdleClockRow(
         if (deviceBattery != null) {
             LevelRing(
                 level = deviceBattery.levelPercent,
-                icon = systemBatteryPainter(deviceBattery.levelPercent, deviceBattery.charging),
+                icon = systemBatteryIcon(deviceBattery.levelPercent, deviceBattery.charging),
                 contentDescription = stringResource(
                     if (deviceBattery.charging) Res.string.device_battery_charging
                     else Res.string.device_battery,
@@ -190,7 +190,7 @@ internal fun NotificationIndicator(
 ) {
     Box(modifier = modifier.size(22.dp), contentAlignment = Alignment.Center) {
         Icon(
-            painter = notificationPainter(),
+            imageVector = notificationIcon(),
             contentDescription = stringResource(Res.string.notification_indicator),
             tint = tint,
             modifier = Modifier.size(17.dp)

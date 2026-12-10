@@ -69,7 +69,6 @@ import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.TextSecondary
 import org.jetbrains.compose.resources.stringResource
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.calendar
 import com.starkdroid.quicknotch.generated.resources.onboarding_apps_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_apps_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_calendar_note
@@ -280,7 +279,7 @@ internal fun OnboardingScreen(
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                     TabEntrance(index = 2, modifier = Modifier.fillMaxHeight()) {
                                         FeatureCard(
-                                            null,
+                                            AppIcons.CalendarMonth,
                                             stringResource(Res.string.onboarding_feature_calendar)
                                         )
                                     }
@@ -681,7 +680,7 @@ private fun StyleCards(
  */
 @Composable
 private fun FeatureCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     wide: Boolean = false
 ) {
@@ -694,21 +693,12 @@ private fun FeatureCard(
                 .border(1.dp, SettingsBorder, RoundedCornerShape(9.dp)),
             contentAlignment = Alignment.Center
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = AccentSolid,
-                    modifier = Modifier.size(17.dp)
-                )
-            } else {
-                Icon(
-                    painter = org.jetbrains.compose.resources.painterResource(Res.drawable.calendar),
-                    contentDescription = null,
-                    tint = AccentSolid,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = AccentSolid,
+                modifier = Modifier.size(17.dp)
+            )
         }
     }
     val chrome = Modifier

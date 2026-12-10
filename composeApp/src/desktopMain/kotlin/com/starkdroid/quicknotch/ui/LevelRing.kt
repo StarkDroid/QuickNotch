@@ -24,21 +24,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.battery_full
-import com.starkdroid.quicknotch.generated.resources.battery_low
-import com.starkdroid.quicknotch.generated.resources.battery_mid
-import com.starkdroid.quicknotch.generated.resources.bluetooth
-import com.starkdroid.quicknotch.generated.resources.charging
-import com.starkdroid.quicknotch.generated.resources.headphone
-import com.starkdroid.quicknotch.generated.resources.notification
-import com.starkdroid.quicknotch.generated.resources.volume
 import com.starkdroid.quicknotch.theme.AccentRed
-import org.jetbrains.compose.resources.painterResource
 
 /**
  * Shared palette for the level rings: a soft white glyph/arc over a faint
@@ -67,18 +57,21 @@ private const val RingSweepAnimationMs = 260
 /**
  * Reusable ring with a glyph inside and a 20% gap at the bottom.
  * lowTint/lowThreshold flags a draining battery; sizing is the caller's.
+ * The default glyph fraction is sized for stroke icons: filled silhouettes
+ * carried the same fraction easily, but a 2dp Lucide stroke thins to under a
+ * pixel inside the 22dp pill rings at the old fraction.
  */
 @Composable
 internal fun LevelRing(
     level: Int,
-    icon: Painter,
+    icon: ImageVector,
     contentDescription: String,
     modifier: Modifier = Modifier,
     tint: Color = LevelRingGlyph,
     ringColor: Color = LevelRingGlyph,
     trackColor: Color = LevelRingTrack,
     strokeWidth: Dp = 2.5.dp,
-    iconFraction: Float = 0.48f,
+    iconFraction: Float = 0.56f,
     lowTint: Color? = null,
     lowThreshold: Int = BatteryLowThreshold,
     /**
@@ -135,7 +128,7 @@ internal fun LevelRing(
             }
         }
         Icon(
-            painter = icon,
+            imageVector = icon,
             contentDescription = contentDescription,
             tint = levelColor,
             modifier = Modifier.fillMaxSize(iconFraction)
@@ -151,41 +144,24 @@ internal fun LevelRing(
     }
 }
 
-/**
- * Volume glyph tinted at draw time; one glyph for every level, since the
- * ring carries the level.
- */
-@Composable
-internal fun volumePainter(): Painter = painterResource(Res.drawable.volume)
+/** Volume glyph; one glyph for every level, since the ring carries the level. */
+internal fun volumeIcon(): ImageVector = AppIcons.Volume
 
-/**
- * Headphone glyph for audio stacks, bluetooth otherwise; both come from
- * packaged resources.
- */
-@Composable
-internal fun batteryPainter(isAudio: Boolean): Painter =
-    if (isAudio) painterResource(Res.drawable.headphone)
-    else painterResource(Res.drawable.bluetooth)
+/** Headphones glyph for audio stacks, bluetooth otherwise. */
+internal fun batteryIcon(isAudio: Boolean): ImageVector =
+    if (isAudio) AppIcons.Headphones else AppIcons.Bluetooth
 
-/**
- * Charging bolt while charging, otherwise a battery silhouette whose fill
- * tracks the level.
- */
-@Composable
-internal fun systemBatteryPainter(level: Int, charging: Boolean): Painter =
+/** Lucide battery glyph whose bars track the level; charging while on AC. */
+internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
     when {
-        charging -> painterResource(Res.drawable.charging)
-        level >= 80 -> painterResource(Res.drawable.battery_full)
-        level >= 3 -> painterResource(Res.drawable.battery_mid)
-        else -> painterResource(Res.drawable.battery_low)
+        charging -> AppIcons.BatteryCharging
+        level >= 80 -> AppIcons.BatteryFull
+        level >= 3 -> AppIcons.BatteryMedium
+        else -> AppIcons.BatteryLow
     }
 
-/**
- * Notification bell glyph as a painter for the quickview's badge indicator —
- * the packaged notification drawable, tinted at draw time like the rings.
- */
-@Composable
-internal fun notificationPainter(): Painter = painterResource(Res.drawable.notification)
+/** Notification bell glyph for the quickview's badge indicator. */
+internal fun notificationIcon(): ImageVector = AppIcons.Bell
 
 /**
  * The small count pill: shape, colour and type ramp only, so the ring badge and

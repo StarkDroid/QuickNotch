@@ -214,7 +214,7 @@ internal fun QuickView(
                         val mutedNow = volumeMuted == true
                         LevelRing(
                             level = if (mutedNow) 0 else volumePercent,
-                            icon = volumePainter(),
+                            icon = volumeIcon(),
                             contentDescription = stringResource(Res.string.music_volume),
                             modifier = volumeRingModifier.size(22.dp),
                             tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
@@ -224,7 +224,7 @@ internal fun QuickView(
                     if (showBattery && battery != null) {
                         LevelRing(
                             level = battery.levelPercent,
-                            icon = batteryPainter(battery.isAudio),
+                            icon = batteryIcon(battery.isAudio),
                         badgeCount = battery.connectedCount.takeIf { it > 1 },
                             contentDescription = stringResource(
                                 Res.string.music_battery,

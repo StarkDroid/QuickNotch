@@ -70,7 +70,6 @@ import com.starkdroid.quicknotch.generated.resources.calendar_last_sync
 import com.starkdroid.quicknotch.generated.resources.calendar_never_synced
 import com.starkdroid.quicknotch.generated.resources.calendar_refresh
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
-import com.starkdroid.quicknotch.generated.resources.calendar
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.NotchBorder
@@ -79,7 +78,6 @@ import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.TextSecondary
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.time.Instant
 import java.time.ZoneId
@@ -99,7 +97,7 @@ internal fun CalendarDayIndicator(
     if (count <= 0) return
     Box(modifier = modifier.size(22.dp), contentAlignment = Alignment.Center) {
         Icon(
-            painter = painterResource(Res.drawable.calendar),
+            imageVector = AppIcons.CalendarMonth,
             contentDescription = stringResource(Res.string.calendar_upcoming_count, count.toString()),
             tint = LevelRingGlyph,
             modifier = Modifier.size(17.dp)

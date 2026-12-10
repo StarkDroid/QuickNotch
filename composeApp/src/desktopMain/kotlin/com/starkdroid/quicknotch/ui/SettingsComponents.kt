@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -676,7 +675,7 @@ internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? =
 @Composable
 internal fun IndicatorToggleBox(
     title: String,
-    icon: Painter,
+    icon: ImageVector,
     level: Int,
     checked: Boolean,
     onClick: (Boolean) -> Unit,
@@ -692,7 +691,7 @@ internal fun IndicatorToggleBox(
             ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
             trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
             strokeWidth = 2.5.dp,
-            iconFraction = 0.5f
+            iconFraction = 0.56f
         )
     }
 }
@@ -711,7 +710,7 @@ internal fun NotificationToggleBox(
     IndicatorCell(title = title, checked = checked, onClick = onClick, modifier = modifier) {
         Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
             Icon(
-                painter = notificationPainter(),
+                imageVector = notificationIcon(),
                 contentDescription = null,
                 tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
                 modifier = Modifier.size(29.dp)

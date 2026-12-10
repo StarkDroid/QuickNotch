@@ -227,7 +227,7 @@ internal fun DockSizingTab(
                     ) {
                         IndicatorToggleBox(
                             title = stringResource(Res.string.indicator_volume),
-                            icon = volumePainter(),
+                            icon = volumeIcon(),
                             level = 72,
                             checked = config.widgets.showCollapsedVolume,
                             modifier = Modifier.weight(1f),
@@ -237,7 +237,7 @@ internal fun DockSizingTab(
                         )
                         IndicatorToggleBox(
                             title = stringResource(Res.string.indicator_bluetooth_battery),
-                            icon = batteryPainter(isAudio = true),
+                            icon = batteryIcon(isAudio = true),
                             level = 68,
                             checked = config.widgets.showCollapsedBattery,
                             modifier = Modifier.weight(1f),
@@ -248,7 +248,7 @@ internal fun DockSizingTab(
                         if (hasDeviceBattery) {
                             IndicatorToggleBox(
                                 title = stringResource(Res.string.indicator_laptop_battery),
-                                icon = systemBatteryPainter(level = 58, charging = false),
+                                icon = systemBatteryIcon(level = 58, charging = false),
                                 level = 58,
                                 checked = config.widgets.showCollapsedDeviceBattery,
                                 modifier = Modifier.weight(1f),
