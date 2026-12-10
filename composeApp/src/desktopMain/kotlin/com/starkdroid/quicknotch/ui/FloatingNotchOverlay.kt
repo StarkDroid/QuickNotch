@@ -550,6 +550,9 @@ internal fun FloatingNotchOverlay(
             fahrenheit = config.widgets.weatherFahrenheit,
             system = systemState,
             aiAgents = aiSnapshots,
+            // Every page lays out at its own island size: agents gets its larger
+            // size, all others resolve to the shared expanded island they had before.
+            pageSizes = pages.associateWith { metrics.islandForPage(it) },
             onRefreshWeather = onRefreshWeather,
             onOpenSystemMonitor = onOpenSystemMonitor,
             onLaunch = onLaunch

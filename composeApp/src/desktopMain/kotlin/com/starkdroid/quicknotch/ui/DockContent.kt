@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,6 +133,12 @@ internal fun WidgetPages(
     /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
     aiAgents: List<AiAgentSnapshot>,
+    /**
+     * Per-page expanded island sizes for pages that outgrow the shared size.
+     * A sized page lays out at exactly its island size (top-centred, matching
+     * the island clip); pages without an entry fill the dock box as before.
+     */
+    pageSizes: Map<WidgetPage, DpSize> = emptyMap(),
     onRefreshWeather: () -> Unit,
     /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
@@ -148,9 +155,16 @@ internal fun WidgetPages(
                 derivedStateOf { abs(index - pagePosition.value) < 1f }
             }
             if (!shouldCompose) return@forEachIndexed
+            val pageSize = pageSizes[page]
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .then(
+                        if (pageSize != null) {
+                            Modifier.size(pageSize.width, pageSize.height).align(Alignment.TopCenter)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    )
                     .graphicsLayer {
                         val relative = index - pagePosition.value
                         alpha = (1f - abs(relative)).coerceIn(0f, 1f)

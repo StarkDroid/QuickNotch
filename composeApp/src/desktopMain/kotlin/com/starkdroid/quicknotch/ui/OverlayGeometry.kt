@@ -133,7 +133,11 @@ internal data class NotchMetrics(
      * hugs the window edge and the gap stays ordinary click-through desktop.
      */
     val edgeGapDp: Int = 0,
-    /** Expanded island size per widget page; each page sizes to its own content. */
+    /**
+     * Expanded island sizes for pages that outgrow the shared expanded size.
+     * Only the agents page needs its own; every other page keeps [island],
+     * the size their layouts were built against.
+     */
     val pageIsland: Map<WidgetPage, DpSize> = emptyMap()
 ) {
     fun islandFor(isExpanded: Boolean): DpSize = if (isExpanded) island else islandCollapsed
@@ -197,7 +201,7 @@ internal fun computeNotchMetrics(
 
     val islandExpanded = DpSize(alongExpanded, islandDepth)
     val islandCollapsed = DpSize(alongCollapsed, collapsedDepth)
-    val sizes = pageSizes(alongExpanded, appsAlong, islandDepth, aiAgentCount)
+    val sizes = pageSizes(alongExpanded, islandDepth, aiAgentCount)
 
     return NotchMetrics(
         island = islandExpanded,
@@ -216,12 +220,13 @@ private data class PageSizes(
 )
 
 /**
- * Per-page expanded sizes: each page gets the room its content needs, while the
- * dock layer and window reserve the largest of them.
+ * Expanded-page sizes. Only the agents page outgrows the shared expanded
+ * island, so it is the only entry here; all other pages fall back to it and
+ * keep the exact size they always had. The dock layer and window still
+ * reserve the agents size so its island is never clipped by its own window.
  */
 private fun pageSizes(
     alongExpanded: Dp,
-    appsAlong: Dp,
     islandDepth: Dp,
     aiAgentCount: Int
 ): PageSizes {
@@ -233,14 +238,11 @@ private fun pageSizes(
         0.dp
     }
     val agentsHeight = if (aiAgentCount > 0) DockLayout.AgentsPageHeight else 0.dp
-    val pageIsland = mapOf(
-        WidgetPage.Music to DpSize(DockLayout.NowPlayingWidth, islandDepth),
-        WidgetPage.Agents to DpSize(agentsWidth, DockLayout.AgentsPageHeight),
-        WidgetPage.Apps to DpSize(if (appsAlong > 0.dp) appsAlong else alongExpanded, islandDepth),
-        WidgetPage.System to DpSize(DockLayout.SystemPageWidth, islandDepth),
-        WidgetPage.Weather to DpSize(DockLayout.WeatherPageWidth, islandDepth),
-        WidgetPage.Calendar to DpSize(DockLayout.CalendarPageWidth, islandDepth)
-    )
+    val pageIsland = if (aiAgentCount > 0) {
+        mapOf(WidgetPage.Agents to DpSize(agentsWidth, DockLayout.AgentsPageHeight))
+    } else {
+        emptyMap()
+    }
     return PageSizes(
         pageIsland = pageIsland,
         dockArea = DpSize(maxOf(alongExpanded, agentsWidth), maxOf(islandDepth, agentsHeight)),
