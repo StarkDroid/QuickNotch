@@ -590,11 +590,17 @@ private fun NotchOverlayWindow(
             }
         }
 
-        LaunchedEffect(config.style, targetSize) {
+        // Keyed on the gap itself: the Window subcomposition can relaunch this effect with the
+        // previous frame's captured metrics (its own config reads re-execute it before the
+        // parent recomputes metrics), which used to write the old gap back over the new one —
+        // switching style left the island floating/stuck by exactly one switch. The gap is
+        // also read live below, after the settle delays, so either ordering lands correct.
+        LaunchedEffect(config.style, targetSize, metrics.edgeGapDp) {
             // Absolute placement is silently dropped before the window is mapped: wait for
             // isShowing, let layout settle, then pin it to the edge.
             while (!awtWindow.isShowing) delay(10)
             delay(100)
+            val edgeGapDp = config.style.edgeGapDp
             val graphicsConfiguration = awtWindow.graphicsConfiguration
             val insets = Toolkit.getDefaultToolkit().getScreenInsets(graphicsConfiguration)
             // Window size is expressed in the same AWT units overlayScreenLocation
@@ -604,14 +610,14 @@ private fun NotchOverlayWindow(
                 screen = graphicsConfiguration.bounds,
                 insets = insets,
                 hugMenuBar = HostPlatform.isMac,
-                edgeGapPx = metrics.edgeGapDp
+                edgeGapPx = edgeGapDp
             )
             overlayState.size = targetSize
             overlayState.position = WindowPosition.Absolute(location.x.dp, location.y.dp)
             // Compose just re-parked the window at AWT's visible-clamped spot (30pt low on macOS),
             // so re-adhere to the true top instead of waiting for the next reconcile tick.
             delay(120)
-            macPolicy?.update(config.alwaysOnTop, metrics.edgeGapDp)
+            macPolicy?.update(config.alwaysOnTop, edgeGapDp)
         }
 
         QuickNotchTheme(darkTheme = config.themeDark) {
