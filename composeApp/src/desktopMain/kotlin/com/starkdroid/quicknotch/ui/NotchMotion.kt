@@ -130,12 +130,6 @@ internal val HoverGlow = 10.dp
 internal const val DockLabelFontSizeFactor = 0.145f
 
 /**
- * Hard limit on waiting for the size spring, so an interrupted animation
- * cannot leave the notch stuck.
- */
-internal const val IslandSettleTimeoutMs = 800L
-
-/**
  * Cadence of the expanded-notch cursor watchdog. It reads the real pointer
  * because a click-through window gets no mouse events, so a lost Exit would
  * otherwise leave the dock expanded forever.

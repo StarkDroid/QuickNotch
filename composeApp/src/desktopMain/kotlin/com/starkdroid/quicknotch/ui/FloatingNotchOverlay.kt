@@ -34,9 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -78,10 +82,8 @@ import com.starkdroid.quicknotch.weather.Weather
 import com.starkdroid.quicknotch.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Point
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -463,29 +465,18 @@ internal fun FloatingNotchOverlay(
         }
     }
 
-    // Hold the dock hidden until the size spring settles, then fade it in, so it never appears
-    // mid-measure. The native window keeps its footprint, so there is no resize flash.
+    // Reveal the dock with the hover, not after the size spring settles: the dock layer is
+    // clipped to the island's animated rect (below), so it can ride the growth instead of
+    // appearing a beat late over an already-open pill. The native window keeps its footprint,
+    // so there is no resize flash either way.
     LaunchedEffect(isExpanded) {
         if (isExpanded) {
-            val island = metrics.islandFor(true)
-            withTimeoutOrNull(IslandSettleTimeoutMs) {
-                snapshotFlow {
-                    animatedWidth.value >= island.width - 1.dp &&
-                        animatedHeight.value >= island.height - 1.dp
-                }.first { settled -> settled }
-            }
-            if (isExpanded) showDock = true
+            showDock = true
         } else {
             // Snap the pager to its leading page before the dock fades, so the next expansion
             // re-opens the live activity and the morph reads the now-playing page's bounds.
             pager.pageIndex.value = 0
             showDock = false
-            withTimeoutOrNull(IslandSettleTimeoutMs) {
-                snapshotFlow {
-                    animatedWidth.value <= collapsedWidth + 1.dp &&
-                        animatedHeight.value <= formulaCollapsed.height + 1.dp
-                }.first { settled -> settled }
-            }
         }
     }
 
@@ -721,7 +712,33 @@ internal fun FloatingNotchOverlay(
                     // The dock is a sibling of the clipped island, so clip it to the same
                     // silhouette: full-bleed page backgrounds (the player's accent wash,
                     // widget tiles) must never spill square corners past the rounded island.
-                    .clip(shape),
+                    .clip(shape)
+                    // Clip to the island's *animated* rect, read in the draw phase so a spring
+                    // tick redraws only. The dock can then reveal together with the growth —
+                    // unveiled by the island edge — instead of waiting for the spring to settle
+                    // before showing, which read as expansion lag.
+                    .drawWithContent {
+                        val islandW = animatedWidth.value.toPx()
+                        val islandH = animatedHeight.value.toPx()
+                        val left = ((size.width - islandW) / 2f).coerceAtLeast(0f)
+                        val islandClip = if (config.style.capsule) {
+                            val corner = notchCornerRadius(true, config.style).toPx()
+                            Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        rect = Rect(left, 0f, left + islandW, islandH),
+                                        cornerRadius = CornerRadius(corner, corner)
+                                    )
+                                )
+                            }
+                        } else {
+                            flushNotchPath(left, 0f, left + islandW, islandH)
+                        }
+                        drawContext.canvas.save()
+                        drawContext.canvas.clipPath(islandClip)
+                        drawContent()
+                        drawContext.canvas.restore()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedVisibility(

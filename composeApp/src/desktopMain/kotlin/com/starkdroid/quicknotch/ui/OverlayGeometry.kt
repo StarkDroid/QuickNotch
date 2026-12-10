@@ -271,7 +271,7 @@ internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
 }
 
 /** The flush notch silhouette inside [left]..[right] x [top]..[bottom]: square top corners, rounded bottom corners. */
-private fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
+internal fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
     val w = right - left
     val h = bottom - top
     return Path().apply {

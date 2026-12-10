@@ -99,10 +99,12 @@ import kotlin.math.abs
 internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
 
 /**
- * Every active page stays composed so the pager never measures the music page mid-animation;
- * inactive pages are offset with alpha+slide, and only the page under the pointer gets input.
+ * The active page and its near neighbours stay composed so the pager never measures the music
+ * page mid-animation; pages further out are not composed at all (alpha would be 0 anyway), so
+ * expanding composes only the page being revealed instead of every page's tree at once. Only the
+ * page under the pointer gets input.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun WidgetPages(
     pages: List<WidgetPage>,
@@ -140,6 +142,12 @@ internal fun WidgetPages(
             val isActive by remember(index) {
                 derivedStateOf { abs(index - pagePosition.value) < 0.5f }
             }
+            // At rest exactly one page is within a step; the next composes the moment a pager
+            // spring starts moving toward it, early in the slide rather than at the end.
+            val shouldCompose by remember(index) {
+                derivedStateOf { abs(index - pagePosition.value) < 1f }
+            }
+            if (!shouldCompose) return@forEachIndexed
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -571,6 +579,13 @@ private fun Dock(
         Modifier
     }
 
+    // One sweep clock for the whole row's loading placeholders, ticking only
+    // while some icon is actually missing: the reveal animation never waits
+    // on the loader, it just paints over each slot as its bitmap lands.
+    val shimmerProgress = rememberShimmerProgress(
+        active = favorites.any { iconBitmaps[it.id] == null }
+    )
+
     val icons: @Composable () -> Unit = {
         favorites.forEachIndexed { index, app ->
             DockIcon(
@@ -584,6 +599,7 @@ private fun Dock(
                 baseSizeDp = config.baseIconSizeDp,
                 enabled = interactive,
                 revealIndex = index,
+                shimmerProgress = shimmerProgress,
                 onPositioned = { centers[index] = it },
                 onClick = { onLaunch(app) }
             )
@@ -626,9 +642,14 @@ private fun DockIcon(
     baseSizeDp: Int,
     enabled: Boolean,
     revealIndex: Int,
+    shimmerProgress: State<Float>,
     onPositioned: (Float) -> Unit,
     onClick: () -> Unit
 ) {
+    // Fast path when the loader finished before the overlay's map saw it: the
+    // first frame already carries the real icon instead of a shimmer flash.
+    val cachedBitmap = remember(app.id) { AppIconLoader.getCachedIcon(app.id) }
+    val shownBitmap = iconBitmap ?: cachedBitmap
     // Read the pointer here, not in the dock body, so recomposition stays local to each icon;
     // derivedStateOf drops frames whose scale is unchanged (icons outside the radius).
     val targetScale by remember(enabled, center, radiusPx, peakScale) {
@@ -688,7 +709,7 @@ private fun DockIcon(
         contentAlignment = Alignment.Center
     ) {
         Crossfade(
-            targetState = iconBitmap,
+            targetState = shownBitmap,
             animationSpec = tween(220),
             label = "dockIconFade"
         ) { bitmap ->
@@ -701,11 +722,13 @@ private fun DockIcon(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Shimmer while the icon loads in the background, so a cold dock
-                // never flashes a wall of empty grey squares.
+                // Shared-clock shimmer while the off-thread load runs: the slot
+                // paints immediately and crossfades to the icon whenever the
+                // bitmap lands, never holding the reveal up.
                 ShimmerBox(
                     modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(11.dp),
+                    progress = shimmerProgress
                 )
             }
         }
