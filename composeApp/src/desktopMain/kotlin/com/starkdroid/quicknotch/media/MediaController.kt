@@ -195,8 +195,7 @@ internal abstract class MediaControllerBase : MediaController {
             sampledAt = sampledAt,
             artwork = art.bitmap,
             artTint = art.tint,
-            contentId = snapshot.contentId,
-            canSeek = supportsSeek
+            contentId = snapshot.contentId
         )
         snapshot
     }
@@ -374,10 +373,7 @@ private fun dominantArtTint(img: BufferedImage): Color? {
     )
 }
 
-/**
- * Decodes art straight to 256 px with sourceSubsampling; a full decode
- * and rescale was the heaviest work on track start.
- */
+/** Decodes art straight to 256 px with sourceSubsampling. */
 private fun decodeArtBytes(bytes: ByteArray): BufferedImage? {
     val stream = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))
     if (stream == null) return ImageIO.read(ByteArrayInputStream(bytes))
@@ -410,7 +406,6 @@ private fun decodeArtBytes(bytes: ByteArray): BufferedImage? {
     }
 }
 
-/** One bilinear step down to [maxPx] on the long edge; identity when small. */
 private fun scaleToMax(img: BufferedImage, maxPx: Int): BufferedImage {
     val longest = maxOf(img.width, img.height)
     if (longest <= maxPx) return img
@@ -429,5 +424,4 @@ private fun scaleToMax(img: BufferedImage, maxPx: Int): BufferedImage {
     return out
 }
 
-/** Artwork plus its derived tint, as one cacheable unit. */
 private data class DecodedArtwork(val bitmap: ImageBitmap?, val tint: Color?)

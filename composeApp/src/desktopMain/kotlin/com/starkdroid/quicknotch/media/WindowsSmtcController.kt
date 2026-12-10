@@ -24,6 +24,14 @@ internal class WindowsSmtcController : MediaControllerBase() {
     private var statusId = ""
     private var statusHaveArt = "0"
 
+    /** Latest seek awaiting execution, and whether the drain loop is alive. */
+    private val seekGate = Any()
+    private var pendingSeekMs: Long? = null
+    private var seekRunning = false
+
+    /** Last toggle/skip spawn, so rapid clicks cannot flood PowerShell. */
+    private var lastUnitNanos = 0L
+
     override fun start() {
         val ps1 = NativeResources.extract("windows/smtc.ps1", ".ps1")
         if (ps1 == null) return
@@ -50,7 +58,15 @@ internal class WindowsSmtcController : MediaControllerBase() {
                     statusId = ""
                     statusHaveArt = "0"
                 }
-                kotlinx.coroutines.delay(1_000)
+                // Adaptive cadence: position extrapolates locally between polls, so
+                // playing needs 1s freshness while paused/idle can poll far less
+                // often instead of spawning PowerShell every second forever.
+                val pollDelayMs = when (current?.state) {
+                    PlaybackState.PLAYING -> PollPlayingMs
+                    PlaybackState.PAUSED -> PollPausedMs
+                    else -> PollIdleMs
+                }
+                kotlinx.coroutines.delay(pollDelayMs)
             }
         }
     }
@@ -65,9 +81,51 @@ internal class WindowsSmtcController : MediaControllerBase() {
     override fun playPause() = invokeUnit(listOf("toggle"))
     override fun next() = invokeUnit(listOf("next"))
     override fun previous() = invokeUnit(listOf("previous"))
-    override fun seekTo(positionMs: Long) = invokeUnit(listOf("seek $positionMs"))
+
+    /**
+     * Coalesced seek: rapid calls (a scrub in flight) keep only the latest
+     * target, and one drain loop executes it — never a PowerShell spawn per
+     * call, which could swamp the machine and the media app.
+     */
+    override fun seekTo(positionMs: Long) {
+        val start = synchronized(seekGate) {
+            pendingSeekMs = positionMs
+            if (seekRunning) {
+                false
+            } else {
+                seekRunning = true
+                true
+            }
+        }
+        if (!start) return
+        ioScope.launch {
+            try {
+                while (isActive) {
+                    val next = synchronized(seekGate) {
+                        val pending = pendingSeekMs
+                        pendingSeekMs = null
+                        if (pending == null) seekRunning = false
+                        pending
+                    } ?: break
+                    runCatching { invoke(listOf("seek $next")) }
+                }
+            } finally {
+                synchronized(seekGate) { seekRunning = false }
+            }
+        }
+    }
 
     private fun invokeUnit(arguments: List<String>) {
+        val now = System.nanoTime()
+        val allowed = synchronized(seekGate) {
+            if (now - lastUnitNanos < UnitMinIntervalNanos) {
+                false
+            } else {
+                lastUnitNanos = now
+                true
+            }
+        }
+        if (!allowed) return
         ioScope.launch { runCatching { invoke(arguments) } }
     }
 
@@ -105,6 +163,14 @@ internal class WindowsSmtcController : MediaControllerBase() {
     companion object {
         /** Deadline for one script run — spawn + WinRT query + art transfer. */
         private const val BRIDGE_TIMEOUT_MS = 4_000L
+
+        /** Minimum gap between toggle/skip spawns; rapid clicks are dropped. */
+        private const val UnitMinIntervalNanos = 300_000_000L
+
+        /** Status poll cadence by playback state (see the start loop). */
+        private const val PollPlayingMs = 1_000L
+        private const val PollPausedMs = 2_500L
+        private const val PollIdleMs = 5_000L
 
         /**
          * One daemon thread drains every spawn; a killed wedge frees it for the

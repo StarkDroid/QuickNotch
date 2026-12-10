@@ -24,21 +24,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.battery_full
-import com.starkdroid.quicknotch.generated.resources.battery_low
-import com.starkdroid.quicknotch.generated.resources.battery_mid
-import com.starkdroid.quicknotch.generated.resources.bluetooth
-import com.starkdroid.quicknotch.generated.resources.charging
-import com.starkdroid.quicknotch.generated.resources.headphone
-import com.starkdroid.quicknotch.generated.resources.notification
-import com.starkdroid.quicknotch.generated.resources.volume
+import com.starkdroid.quicknotch.generated.resources.music_audio_device
+import com.starkdroid.quicknotch.generated.resources.music_battery
+import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.theme.AccentRed
-import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Shared palette for the level rings: a soft white glyph/arc over a faint
@@ -67,18 +62,20 @@ private const val RingSweepAnimationMs = 260
 /**
  * Reusable ring with a glyph inside and a 20% gap at the bottom.
  * lowTint/lowThreshold flags a draining battery; sizing is the caller's.
+ * The default glyph fraction is sized for stroke icons: a 2dp Lucide stroke
+ * thins to under a pixel inside the 22dp pill rings at a smaller fraction.
  */
 @Composable
 internal fun LevelRing(
     level: Int,
-    icon: Painter,
+    icon: ImageVector,
     contentDescription: String,
     modifier: Modifier = Modifier,
     tint: Color = LevelRingGlyph,
     ringColor: Color = LevelRingGlyph,
     trackColor: Color = LevelRingTrack,
     strokeWidth: Dp = 2.5.dp,
-    iconFraction: Float = 0.48f,
+    iconFraction: Float = 0.56f,
     lowTint: Color? = null,
     lowThreshold: Int = BatteryLowThreshold,
     /**
@@ -86,7 +83,6 @@ internal fun LevelRing(
      * colour, and a low warning wins.
      */
     highTint: Color? = null,
-    highThreshold: Int = LoadHighThreshold,
     /**
      * Count badge on the ring; null or <= 1 draws nothing.
      */
@@ -95,7 +91,7 @@ internal fun LevelRing(
     val clamped = level.coerceIn(0, 100)
     val alertTint = when {
         lowTint != null && clamped <= lowThreshold -> lowTint
-        highTint != null && clamped >= highThreshold -> highTint
+        highTint != null && clamped >= LoadHighThreshold -> highTint
         else -> null
     }
     val levelColor = alertTint ?: tint
@@ -135,7 +131,7 @@ internal fun LevelRing(
             }
         }
         Icon(
-            painter = icon,
+            imageVector = icon,
             contentDescription = contentDescription,
             tint = levelColor,
             modifier = Modifier.fillMaxSize(iconFraction)
@@ -151,41 +147,53 @@ internal fun LevelRing(
     }
 }
 
-/**
- * Volume glyph tinted at draw time; one glyph for every level, since the
- * ring carries the level.
- */
-@Composable
-internal fun volumePainter(): Painter = painterResource(Res.drawable.volume)
+internal fun batteryIcon(isAudio: Boolean): ImageVector =
+    if (isAudio) AppIcons.Headphones else AppIcons.Bluetooth
 
 /**
- * Headphone glyph for audio stacks, bluetooth otherwise; both come from
- * packaged resources.
+ * Volume ring; a muted system reads as level 0 with a dimmed glyph and ring,
+ * identically on the collapsed pill and the music page.
  */
 @Composable
-internal fun batteryPainter(isAudio: Boolean): Painter =
-    if (isAudio) painterResource(Res.drawable.headphone)
-    else painterResource(Res.drawable.bluetooth)
+internal fun VolumeLevelRing(
+    volumePercent: Int,
+    muted: Boolean,
+    contentDescription: String,
+    modifier: Modifier
+) {
+    LevelRing(
+        level = if (muted) 0 else volumePercent,
+        icon = AppIcons.Volume,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        tint = if (muted) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
+        ringColor = if (muted) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+    )
+}
 
-/**
- * Charging bolt while charging, otherwise a battery silhouette whose fill
- * tracks the level.
- */
+/** Battery ring for a connected audio/Bluetooth device; shared by every surface that shows it. */
 @Composable
-internal fun systemBatteryPainter(level: Int, charging: Boolean): Painter =
+internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
+    LevelRing(
+        level = battery.levelPercent,
+        icon = batteryIcon(battery.isAudio),
+        badgeCount = battery.connectedCount.takeIf { it > 1 },
+        contentDescription = stringResource(
+            Res.string.music_battery,
+            battery.name?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.music_audio_device)
+        ),
+        modifier = modifier,
+        lowTint = BatteryLowTint
+    )
+}
+
+internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
     when {
-        charging -> painterResource(Res.drawable.charging)
-        level >= 80 -> painterResource(Res.drawable.battery_full)
-        level >= 3 -> painterResource(Res.drawable.battery_mid)
-        else -> painterResource(Res.drawable.battery_low)
+        charging -> AppIcons.BatteryCharging
+        level >= 80 -> AppIcons.BatteryFull
+        level >= 3 -> AppIcons.BatteryMedium
+        else -> AppIcons.BatteryLow
     }
-
-/**
- * Notification bell glyph as a painter for the quickview's badge indicator —
- * the packaged notification drawable, tinted at draw time like the rings.
- */
-@Composable
-internal fun notificationPainter(): Painter = painterResource(Res.drawable.notification)
 
 /**
  * The small count pill: shape, colour and type ramp only, so the ring badge and

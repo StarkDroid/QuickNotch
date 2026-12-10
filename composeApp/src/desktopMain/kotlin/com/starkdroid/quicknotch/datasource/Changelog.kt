@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /**
@@ -41,7 +43,6 @@ data class ChangelogRelease(
 
 @Serializable
 data class ChangelogChange(
-    val kind: String = "improved",
     val text: String = ""
 )
 
@@ -73,6 +74,8 @@ object Changelog {
         }
     }
 
+    private val refreshMutex = Mutex()
+
     private val _feed = MutableStateFlow(ChangelogFeed.Empty)
     val feed: StateFlow<ChangelogFeed> = _feed
 
@@ -93,7 +96,8 @@ object Changelog {
     /**
      * Fetch the feed; a failure keeps the cached history and only surfaces Offline when nothing is cached.
      */
-    suspend fun refresh(feedUrl: String? = null): Boolean = withContext(Dispatchers.IO) {
+    suspend fun refresh(feedUrl: String? = null): Boolean = refreshMutex.withLock {
+        withContext(Dispatchers.IO) {
         _status.value = ChangelogStatus.Loading
         // Name the URL in the failure log: a bare "HTTP 404" cannot tell a rate limit from a missing feed.
         val url = feedUrl ?: FEED_URL
@@ -126,6 +130,7 @@ object Changelog {
                 ChangelogStatus.Ready
             }
         }
-        result.isSuccess
+            result.isSuccess
+        }
     }
 }

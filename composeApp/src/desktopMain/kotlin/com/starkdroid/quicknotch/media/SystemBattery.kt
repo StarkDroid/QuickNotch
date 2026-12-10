@@ -52,16 +52,14 @@ data class SystemBattery(
         private val _state = MutableStateFlow<SystemBattery?>(null)
         val state: StateFlow<SystemBattery?> = _state.asStateFlow()
 
-        /**
-         * One upcoming date: month and day over the count badge. Clicking it opens
-         * that date in Google Calendar.
-         */
+        /** Whether the machine has a battery; gates the settings toggle so desktops never offer a dead control. */
         private val _hasBattery = MutableStateFlow(false)
         val hasBattery: StateFlow<Boolean> = _hasBattery.asStateFlow()
 
         @Volatile
         private var script: File? = null
 
+        @Volatile
         private var scope: CoroutineScope? = null
         private var pollJob: Job? = null
 
@@ -120,10 +118,7 @@ data class SystemBattery(
             _state.value = SystemBattery(level.coerceIn(0, 100), snap.charging, snap.onAc)
         }
 
-        //
-        //   Now drawing from 'AC Power'
-        //    -InternalBattery-0 (id=123)	87%; charging; 0:00 remaining present: true
-
+        /** Parses `pmset -g batt` output, e.g. "87%; charging; 0:00 remaining present: true". */
         private fun probeMac() {
             val raw = runProcess(listOf("pmset", "-g", "batt"), MacProbeTimeoutMs) ?: return
             val parsed = parseMacBattery(raw)

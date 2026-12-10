@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 class WeatherApi(
     private val client: HttpClient = defaultClient()
-) : AutoCloseable {
+) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -49,15 +49,14 @@ class WeatherApi(
      * Current conditions plus a 7-day outlook; timezone=auto makes today the
      * place's day.
      */
-    suspend fun forecast(latitude: Double, longitude: Double, fahrenheit: Boolean): WeatherResult {
-        val unit = if (fahrenheit) "&temperature_unit=fahrenheit" else ""
+    suspend fun forecast(latitude: Double, longitude: Double): WeatherResult {
         val body = runCatching {
             client.get(
                 "$FORECAST_ENDPOINT?latitude=$latitude&longitude=$longitude" +
                     "&current=temperature_2m,relative_humidity_2m,weather_code,is_day" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
                     "precipitation_probability_max,uv_index_max" +
-                    "&timezone=auto&forecast_days=7$unit"
+                    "&timezone=auto&forecast_days=7"
             ).bodyAsText()
         }.getOrNull() ?: return WeatherResult.Unreachable
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
@@ -98,7 +97,6 @@ class WeatherApi(
             WeatherData(
                 now = now,
                 days = days,
-                fahrenheit = fahrenheit,
                 fetchedAtMillis = Clock.System.now().toEpochMilliseconds()
             )
         )
@@ -141,7 +139,6 @@ class WeatherApi(
         return GeocodeResult.Ok(places)
     }
 
-    override fun close() = client.close()
 
     companion object {
         const val FORECAST_ENDPOINT = "https://api.open-meteo.com/v1/forecast"
@@ -183,7 +180,6 @@ data class WeatherPlace(
     val longitude: Double = 0.0
 )
 
-/** Conditions right now. Temperatures are in the requested unit. */
 data class WeatherNow(
     val temperature: Double,
     val humidity: Int? = null,
@@ -205,16 +201,14 @@ data class WeatherDay(
     val uvIndexMax: Double? = null
 )
 
-/** A fetched forecast: position label, current conditions, 7-day outlook. */
 data class WeatherData(
     val now: WeatherNow,
     val days: List<WeatherDay> = emptyList(),
-    val fahrenheit: Boolean = false,
     val place: String = "",
     val fetchedAtMillis: Long = 0L
 )
 
-/** The three outcomes of a location lookup. */
+/** The outcomes of a location lookup. */
 sealed interface LocationResult {
     data class Found(val latitude: Double, val longitude: Double, val city: String = "") : LocationResult
     data object Refused : LocationResult
@@ -229,10 +223,8 @@ sealed interface GeocodeResult {
     data object Malformed : GeocodeResult
 }
 
-/** The outcomes of a forecast fetch. */
 sealed interface WeatherResult {
     data class Ok(val data: WeatherData) : WeatherResult
-    data class Http(val status: Int) : WeatherResult
     data object Unreachable : WeatherResult
     data object Malformed : WeatherResult
 }

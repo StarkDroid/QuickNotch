@@ -3,7 +3,7 @@
 #
 #  Prints the current system master volume as one plain line:
 #    "<percent>,<muted>"   e.g. "40,False"
-#  or, when invoked with `-Action toggle|mute|unmute`, flips the mute flag of
+#  or, when invoked with `-Action mute|unmute`, sets the mute flag of
 #  the default render device (no output). SMTC carries no volume, so the music
 #  widget reads this from the OS directly — the same endpoint the volume
 #  flyout reflects (the default render device's master volume + mute).
@@ -108,8 +108,4 @@ switch ($Action) {
     "get"    { [QuickNotchAudio.VolumeReader]::GetState() }
     "mute"   { [QuickNotchAudio.VolumeReader]::SetMute($true) }
     "unmute" { [QuickNotchAudio.VolumeReader]::SetMute($false) }
-    "toggle" {
-        $state = [QuickNotchAudio.VolumeReader]::GetState().Split(',')[1]
-        [QuickNotchAudio.VolumeReader]::SetMute($state -ne "True")
-    }
 }

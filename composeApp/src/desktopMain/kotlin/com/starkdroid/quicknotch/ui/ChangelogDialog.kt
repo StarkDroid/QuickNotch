@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,12 +49,12 @@ import com.starkdroid.quicknotch.AppVersion
 import com.starkdroid.quicknotch.datasource.AppUpdates
 import com.starkdroid.quicknotch.datasource.AppVersions
 import com.starkdroid.quicknotch.datasource.Changelog
-import com.starkdroid.quicknotch.datasource.ChangelogChange
 import com.starkdroid.quicknotch.datasource.ChangelogRelease
 import com.starkdroid.quicknotch.datasource.ChangelogStatus
 import com.starkdroid.quicknotch.datasource.ProjectLinks
 import com.starkdroid.quicknotch.datasource.UpdateState
 import com.starkdroid.quicknotch.datasource.AppInstaller
+import kotlinx.coroutines.launch
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_copyright
 import com.starkdroid.quicknotch.generated.resources.view_source
@@ -117,7 +116,6 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
         label = "changelogScale"
     )
 
-    // Only the versions this build has actually lived through.
     val releases = remember(feed, AppVersion.VERSION) {
         feed.releases.filter { release ->
             release.version.isNotBlank() &&
@@ -229,7 +227,7 @@ private fun DialogHeader(onDismiss: () -> Unit) {
         )
         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = AppIcons.Close,
                 contentDescription = stringResource(Res.string.close),
                 tint = TextMuted,
                 modifier = Modifier.size(16.dp)
@@ -284,24 +282,19 @@ private fun ProductHeader() {
     }
 }
 
-/**
- * One state machine, one strip: checking is a quiet line, an available release
- * gets the CTA, a download gets a bar, a ready download gets "restart".
- */
 @Composable
 private fun UpdateBanner(state: UpdateState) {
     when (state) {
-        UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate -> {
-            if (state == UpdateState.UpToDate) {
-                Text(
-                    text = stringResource(Res.string.changelog_up_to_date),
-                    style = AppTypography.labelSmall,
-                    color = TextMuted,
-                    fontSize = 10.5.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        UpdateState.Idle, UpdateState.Checking -> Unit
+        UpdateState.UpToDate -> {
+            Text(
+                text = stringResource(Res.string.changelog_up_to_date),
+                style = AppTypography.labelSmall,
+                color = TextMuted,
+                fontSize = 10.5.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         is UpdateState.Available -> BannerCard(
@@ -338,7 +331,7 @@ private fun UpdateBanner(state: UpdateState) {
 
         is UpdateState.Failed -> BannerCard(
             title = stringResource(Res.string.changelog_update_failed, state.message),
-            body = stringResource(Res.string.changelog_view_release),
+            body = "",
             action = stringResource(Res.string.changelog_retry) to { AppUpdates.check(force = true) }
         )
     }
@@ -428,11 +421,7 @@ private fun ReleaseBlock(release: ChangelogRelease) {
                 lineHeight = 18.sp
             )
         }
-        val lines = if (release.changes.isNotEmpty()) {
-            release.changes
-        } else {
-            release.highlights.map { ChangelogChange("improved", it) }
-        }
+        val lines = release.changes.map { it.text }.ifEmpty { release.highlights }
         Spacer(Modifier.height(6.dp))
         lines.forEach { change ->
             ChangeRow(change)
@@ -441,14 +430,11 @@ private fun ReleaseBlock(release: ChangelogRelease) {
 }
 
 @Composable
-private fun ChangeRow(change: ChangelogChange) {
+private fun ChangeRow(text: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // One neutral bullet for every entry. The old per-kind colours
-        // (new/fixed/improved) read as unrelated status dots; the text already
-        // says what changed.
         Box(
             modifier = Modifier
                 .padding(top = 5.dp)
@@ -458,7 +444,7 @@ private fun ChangeRow(change: ChangelogChange) {
         )
         Spacer(Modifier.width(9.dp))
         Text(
-            text = change.text,
+            text = text,
             style = AppTypography.bodySmall,
             color = TextSecondary,
             fontSize = 12.sp,
@@ -470,6 +456,7 @@ private fun ChangeRow(change: ChangelogChange) {
 
 @Composable
 private fun EmptyChangelog(status: ChangelogStatus) {
+    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -488,7 +475,7 @@ private fun EmptyChangelog(status: ChangelogStatus) {
         )
         if (status == ChangelogStatus.Offline) {
             Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(Res.string.changelog_retry), onClick = { AppUpdates.check(force = true) })
+            GhostButton(stringResource(Res.string.changelog_retry), onClick = { scope.launch { Changelog.refresh() } })
         }
     }
 }

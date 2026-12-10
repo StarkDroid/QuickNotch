@@ -46,7 +46,6 @@ internal object WindowsSystemProbe {
         return info.gpuName?.takeIf { it.isNotBlank() }
     }
 
-    /** One tick: CPU, memory, GPU, disk and network rates. */
     fun sample(script: File?): SystemSample? {
         val counters = runScript(script, static = false)
             ?.decode(WindowsCounters.serializer())

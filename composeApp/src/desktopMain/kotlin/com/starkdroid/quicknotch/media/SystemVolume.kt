@@ -32,7 +32,10 @@ internal object SystemVolume {
 
     @Volatile
     private var script: File? = null
+    @Volatile
     private var scope: CoroutineScope? = null
+
+    @Volatile
     private var job: Job? = null
 
     fun start() {

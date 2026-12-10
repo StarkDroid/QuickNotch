@@ -31,9 +31,7 @@ data class MediaSession(
      * cover is effectively achromatic — callers fall back to their own default.
      */
     val artTint: Color? = null,
-    val contentId: String,
-    /** Whether the backend can seek to an arbitrary position (Windows SMTC). */
-    val canSeek: Boolean = false
+    val contentId: String
 ) {
     val isActive: Boolean
         get() = state != PlaybackState.NONE && title.isNotBlank()

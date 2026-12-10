@@ -105,7 +105,9 @@ object MacStartupManager {
 
     private fun userId(): String = try {
         val process = ProcessBuilder("id", "-u").start()
-        process.inputStream.bufferedReader().readText().trim().ifBlank { "501" }
+        val id = process.inputStream.bufferedReader().readText().trim()
+        if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+        id.ifBlank { "501" }
     } catch (_: Exception) {
         "501"
     }

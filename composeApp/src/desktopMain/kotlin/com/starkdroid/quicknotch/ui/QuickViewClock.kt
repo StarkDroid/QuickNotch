@@ -20,15 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.clock_date_separator
 import com.starkdroid.quicknotch.generated.resources.device_battery
 import com.starkdroid.quicknotch.generated.resources.device_battery_charging
-import com.starkdroid.quicknotch.generated.resources.music_audio_device
-import com.starkdroid.quicknotch.generated.resources.music_battery
 import com.starkdroid.quicknotch.generated.resources.notification_indicator
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
@@ -53,11 +50,12 @@ internal data class ClockPrefs(
     val dateFormat: ClockDateFormat = ClockDateFormat.DD_MMM
 )
 
-/** Renders a date in the selected layout, in the system's locale. */
+/** Shared 22dp frame for collapsed-pill indicators. */
+internal val IndicatorFrame = 22.dp
+
 internal fun formatClockDate(format: ClockDateFormat, now: LocalDateTime = LocalDateTime.now()): String =
     now.toLocalDate().format(DateTimeFormatter.ofPattern(format.pattern, Locale.getDefault()))
 
-/** Renders the time in 12- or 24-hour style with the system's locale. */
 internal fun formatClockTime(clock24Hour: Boolean, now: LocalDateTime = LocalDateTime.now()): String =
     now.toLocalTime().format(DateTimeFormatter.ofPattern(if (clock24Hour) "HH:mm" else "h:mm a", Locale.getDefault()))
 
@@ -92,7 +90,6 @@ internal fun IdleClockRow(
     // fixed-height frame, so their vertical centres always coincide no matter
     // what the font's line box reports — the default typography inflates the
     // text box and would otherwise push the glyphs below the ring's centre.
-    val indicatorFrame = 22.dp
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -132,34 +129,21 @@ internal fun IdleClockRow(
         // Connected device battery right beside the date/time stamps, gated
         // by the same quickview indicator toggle as the music-state battery.
         if (battery != null) {
-            LevelRing(
-                level = battery.levelPercent,
-                icon = batteryPainter(battery.isAudio),
-                        badgeCount = battery.connectedCount.takeIf { it > 1 },
-                contentDescription = stringResource(
-                    Res.string.music_battery,
-                    battery.name?.takeIf { it.isNotBlank() }
-                        ?: stringResource(Res.string.music_audio_device)
-                ),
-                modifier = Modifier.size(indicatorFrame),
-                lowTint = BatteryLowTint,
-                lowThreshold = BatteryLowThreshold
-            )
+            AudioBatteryRing(battery, Modifier.size(IndicatorFrame))
         }
         // The machine's own battery (laptops): the same ring design, gated by
         // its own collapsed-only toggle, and shown only beside the clock.
         if (deviceBattery != null) {
             LevelRing(
                 level = deviceBattery.levelPercent,
-                icon = systemBatteryPainter(deviceBattery.levelPercent, deviceBattery.charging),
+                icon = systemBatteryIcon(deviceBattery.levelPercent, deviceBattery.charging),
                 contentDescription = stringResource(
                     if (deviceBattery.charging) Res.string.device_battery_charging
                     else Res.string.device_battery,
                     deviceBattery.levelPercent
                 ),
-                modifier = Modifier.size(indicatorFrame),
-                lowTint = BatteryLowTint,
-                lowThreshold = BatteryLowThreshold
+                modifier = Modifier.size(IndicatorFrame),
+                lowTint = BatteryLowTint
             )
         }
         // Unread notifications cap the row, farthest right, past the rings —
@@ -188,9 +172,9 @@ internal fun NotificationIndicator(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.size(22.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(IndicatorFrame), contentAlignment = Alignment.Center) {
         Icon(
-            painter = notificationPainter(),
+            imageVector = AppIcons.Bell,
             contentDescription = stringResource(Res.string.notification_indicator),
             tint = tint,
             modifier = Modifier.size(17.dp)
@@ -214,11 +198,10 @@ internal fun NotificationIndicator(
 private fun ClockTextFrame(
     text: String,
     color: Color,
-    weight: FontWeight,
-    frameHeight: Dp = 22.dp
+    weight: FontWeight
 ) {
     Box(
-        modifier = Modifier.height(frameHeight),
+        modifier = Modifier.height(IndicatorFrame),
         contentAlignment = Alignment.Center
     ) {
         Text(

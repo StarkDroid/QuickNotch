@@ -89,6 +89,9 @@ internal object MacAppKit {
     private val originXBuf: Memory by lazy { Memory(8) }
     private val originYBuf: Memory by lazy { Memory(8) }
 
+    // Synchronized: the passthrough poll (30 ms) and the drift poller share
+    // the buffers below from IO threads, and interleaved writes would mix origins.
+    @Synchronized
     fun windowCgOrigin(ptr: Long): Point? {
         val getter = fn("quicknotch_get_window_cg_origin") ?: return null
         return try {

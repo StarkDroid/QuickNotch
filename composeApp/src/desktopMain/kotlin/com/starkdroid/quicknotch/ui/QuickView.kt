@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -39,8 +40,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.music_audio_device
-import com.starkdroid.quicknotch.generated.resources.music_battery
 import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
@@ -205,34 +204,15 @@ internal fun QuickView(
                         CalendarDayIndicator(count = calendarEventCount)
                     }
                     if (showVolume && volumePercent != null) {
-                        // Mirror the expanded page exactly: a muted system
-                        // reads as level 0 with a dimmed glyph and ring, so the
-                        // collapsed pill and the music player never disagree
-                        // about whether you can hear anything.
-                        val mutedNow = volumeMuted == true
-                        LevelRing(
-                            level = if (mutedNow) 0 else volumePercent,
-                            icon = volumePainter(),
+                        VolumeLevelRing(
+                            volumePercent = volumePercent,
+                            muted = volumeMuted == true,
                             contentDescription = stringResource(Res.string.music_volume),
-                            modifier = volumeRingModifier.size(22.dp),
-                            tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
-                            ringColor = if (mutedNow) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+                            modifier = volumeRingModifier.size(22.dp)
                         )
                     }
                     if (showBattery && battery != null) {
-                        LevelRing(
-                            level = battery.levelPercent,
-                            icon = batteryPainter(battery.isAudio),
-                        badgeCount = battery.connectedCount.takeIf { it > 1 },
-                            contentDescription = stringResource(
-                                Res.string.music_battery,
-                                battery.name?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(Res.string.music_audio_device)
-                            ),
-                            modifier = batteryRingModifier.size(22.dp),
-                            lowTint = BatteryLowTint,
-                            lowThreshold = BatteryLowThreshold
-                        )
+                        AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
                 }
             }
@@ -378,59 +358,73 @@ internal fun NotchProgressOutlineForSession(
     // and draws nothing of its own besides the outline stroke.
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            val f = eased
-            if (f <= 0f) return@Canvas
-            // The stroke rides CENTRED on the island's edge: the island's own
-            // clip would cut the outer half, so this canvas lives in the
-            // padded wrapper as the island's sibling, with the island's
-            // top-left at (pad, 0) — pad each side, flush at the top where the
-            // island hugs the screen edge.
-            val strokePx = 2.dp.toPx()
-            val padPx = spec.outerPad.toPx()
-            val r = spec.radius.toPx().coerceAtLeast(0f)
-            val w = size.width - padPx * 2f
-            val h = size.height - padPx
-            if (w <= 0f || h <= 0f) return@Canvas
-            val ox = padPx
-            // Top edge of the island in canvas coords (flush, no top margin).
-            val oy = 0f
-            val top = if (spec.roundTop) r else 0f
-            // Perimeter from top-left clockwise; Android angles run clockwise, so the
-            // bottom quarters sweep negative.
-            val path = Path().apply {
-                moveTo(ox, oy + top)
-                lineTo(ox, oy + h - r)
-                arcTo(
-                    rect = Rect(ox, oy + h - 2f * r, ox + 2f * r, oy + h),
-                    startAngleDegrees = 180f,
-                    sweepAngleDegrees = -90f,
-                    forceMoveTo = false
-                )
-                lineTo(ox + w - r, oy + h)
-                arcTo(
-                    rect = Rect(ox + w - 2f * r, oy + h - 2f * r, ox + w, oy + h),
-                    startAngleDegrees = 90f,
-                    sweepAngleDegrees = -90f,
-                    forceMoveTo = false
-                )
-                lineTo(ox + w, oy + top)
-            }
-            // Analytic length (straights + two quarter arcs): dashing needs the
-            // real perimeter, and there is no public path measurer to ask.
-            val straights = 2f * (h - r - top) + (w - 2f * r)
-            val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
-            drawPath(
-                path = path,
-                color = accent,
-                style = Stroke(
-                    width = strokePx,
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(
-                        floatArrayOf(total * f, total),
-                        0f
-                    )
-                )
-            )
+            drawNotchProgress(spec, eased, accent)
         }
     }
+}
+
+@Suppress("LongMethod")
+private fun DrawScope.drawNotchProgress(
+    spec: NotchOutlineSpec,
+    fraction: Float,
+    accent: Color
+) {
+    val f = fraction
+    if (f <= 0f) return
+    // The stroke rides centred on the island's edge: the island's own clip
+    // would cut the outer half, so this canvas lives in the padded wrapper as
+    // the island's sibling, with the island's top-left at (pad, 0).
+    val strokePx = 2.dp.toPx()
+    val padPx = spec.outerPad.toPx()
+    val w = size.width - padPx * 2f
+    val h = size.height - padPx
+    if (w <= 0f || h <= 0f) return
+    val ox = padPx
+    val capsule = spec.roundTop
+    // The flush notch keeps its top corners square and rounds only the bottom
+    // corners, proportionally to the island, exactly as in notchShape; capsule
+    // styles use their fixed shape radius.
+    val r = if (capsule) {
+        spec.radius.toPx().coerceAtLeast(0f)
+    } else {
+        (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtLeast(0f)
+    }
+    val top = if (capsule) r else 0f
+    // Perimeter from the island's top-left clockwise; bottom quarters sweep
+    // negative. The flush style starts and ends at the top corners, so the
+    // ring traces the visible silhouette instead of the screen edge.
+    val path = Path().apply {
+        moveTo(ox, top)
+        lineTo(ox, h - r)
+        arcTo(
+            rect = Rect(ox, h - 2f * r, ox + 2f * r, h),
+            startAngleDegrees = 180f,
+            sweepAngleDegrees = -90f,
+            forceMoveTo = false
+        )
+        lineTo(ox + w - r, h)
+        arcTo(
+            rect = Rect(ox + w - 2f * r, h - 2f * r, ox + w, h),
+            startAngleDegrees = 90f,
+            sweepAngleDegrees = -90f,
+            forceMoveTo = false
+        )
+        lineTo(ox + w, top)
+    }
+    // Analytic length for the dash: straights plus the two bottom corner arcs
+    // (a half circle), plus the top straight for capsules.
+    val straights = 2f * (h - top - r) + (w - 2f * r)
+    val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
+    drawPath(
+        path = path,
+        color = accent,
+        style = Stroke(
+            width = strokePx,
+            cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(
+                floatArrayOf(total * f, total),
+                0f
+            )
+        )
+    )
 }

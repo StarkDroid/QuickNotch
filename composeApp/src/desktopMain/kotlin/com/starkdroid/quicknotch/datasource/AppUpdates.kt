@@ -59,6 +59,7 @@ object AppUpdates {
     private val checking = AtomicBoolean(false)
     private val downloading = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
+    @Volatile
     private var lastCheckAt = 0L
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -138,7 +139,7 @@ object AppUpdates {
 
     private suspend fun refresh() {
         _state.value = UpdateState.Checking
-        // The release's exact changelog URL beats the `/releases/latest` guess, which finds the old tag.
+        // The release's exact changelog URL beats the `/releases/latest` guess.
         val release = ReleaseApi.latest()
         Changelog.refresh(release?.changelogUrl)
 

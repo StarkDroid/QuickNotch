@@ -158,8 +158,10 @@ switch -Wildcard ($command) {
         exit 0
     }
     'seek *' {
-        $position = [TimeSpan]::FromMilliseconds([int64]($command.Substring(5)))
-        $manager.GetCurrentSession().TryChangePlaybackPositionAsync($position) | Out-Null
+        # TryChangePlaybackPositionAsync takes Int64 ticks (100ns units), not a
+        # TimeSpan — passing one throws on the projected surface.
+        $positionTicks = [int64]($command.Substring(5)) * 10000
+        $manager.GetCurrentSession().TryChangePlaybackPositionAsync($positionTicks) | Out-Null
         exit 0
     }
 }

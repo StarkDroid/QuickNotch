@@ -41,10 +41,8 @@ data class CalendarEvent(
             endMillis > nowMillis
 }
 
-/** Wall-clock now, in the units the event model uses. */
 fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-/** Today, in the system zone. */
 fun todayDate(
     timeZone: TimeZone = TimeZone.currentSystemDefault()
 ): LocalDate = Clock.System.todayIn(timeZone)

@@ -2,6 +2,10 @@ package com.starkdroid.quicknotch.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.starkdroid.quicknotch.datasource.FrameDiagnostics
 import kotlinx.coroutines.delay
@@ -26,18 +30,24 @@ internal fun FrameDiagnosticsSampler(active: Boolean) {
             FrameDiagnostics.logPassthrough()
         }
     }
+    var hasBeenActive by remember { mutableStateOf(false) }
     LaunchedEffect(active) {
+        if (active) hasBeenActive = true
+        if (!hasBeenActive) return@LaunchedEffect
         FrameDiagnostics.beginBurst()
-        val tailUntil = System.nanoTime() + TailNanos
-        var nextReport = System.nanoTime() + ReportEveryNanos
-        while (isActive && (active || System.nanoTime() < tailUntil)) {
-            withFrameNanos { FrameDiagnostics.record(it) }
-            val now = System.nanoTime()
-            if (now >= nextReport) {
-                FrameDiagnostics.logNow(if (active) "expanded" else "settling")
-                nextReport = now + ReportEveryNanos
+        try {
+            val tailUntil = System.nanoTime() + TailNanos
+            var nextReport = System.nanoTime() + ReportEveryNanos
+            while (isActive && (active || System.nanoTime() < tailUntil)) {
+                withFrameNanos { FrameDiagnostics.record(it) }
+                val now = System.nanoTime()
+                if (now >= nextReport) {
+                    FrameDiagnostics.logNow(if (active) "expanded" else "settling")
+                    nextReport = now + ReportEveryNanos
+                }
             }
+        } finally {
+            FrameDiagnostics.logNow(if (active) "expanded" else "settling")
         }
-        FrameDiagnostics.logNow(if (active) "expanded" else "settling")
     }
 }

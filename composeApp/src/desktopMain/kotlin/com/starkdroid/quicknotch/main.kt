@@ -37,6 +37,7 @@ import com.starkdroid.quicknotch.datasource.MacDockPresence
 import com.starkdroid.quicknotch.datasource.MacOverlayWindowPolicy
 import com.starkdroid.quicknotch.datasource.ProjectLinks
 import com.starkdroid.quicknotch.datasource.RendererInfo
+import com.starkdroid.quicknotch.datasource.SystemAccent
 import com.starkdroid.quicknotch.datasource.WindowPassthrough
 import com.starkdroid.quicknotch.datasource.WindowsOverlayWindowPolicy
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -62,21 +63,26 @@ import com.starkdroid.quicknotch.weather.WeatherState
 import com.starkdroid.quicknotch.media.SystemVolume
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.FavoritesRepository
+import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
 import com.starkdroid.quicknotch.theme.QuickNotchTheme
+import com.starkdroid.quicknotch.theme.applyThemePreferences
 import com.starkdroid.quicknotch.ui.AnimationBudget
 import com.starkdroid.quicknotch.ui.FloatingNotchOverlay
 import com.starkdroid.quicknotch.ui.OverlayPager
 import com.starkdroid.quicknotch.ui.SettingsScreen
+import com.starkdroid.quicknotch.ui.SystemAccentPollMs
 import com.starkdroid.quicknotch.ui.computeNotchMetrics
 import com.starkdroid.quicknotch.ui.isMusicLive
 import com.starkdroid.quicknotch.ui.overlayScreenLocation
 import com.starkdroid.quicknotch.ui.quickViewIndicatorSlots
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.event.MouseWheelListener
 import java.io.RandomAccessFile
@@ -94,7 +100,6 @@ import org.jetbrains.compose.resources.stringResource
 /** File lock held for the whole process lifetime; released on exit. */
 private var instanceLockChannel: FileChannel? = null
 
-/** How long a dev run waits for the previous process to release the lock. */
 private const val LockAttempts = 8
 private const val RetryLockMs = 200L
 private const val StopTimeoutMs = 3_000L
@@ -265,6 +270,29 @@ fun main(args: Array<String>) {
         var isNotchVisible by remember { mutableStateOf(true) }
         var isExpanded by remember { mutableStateOf(false) }
 
+        // App-wide theming: the shared colour tokens follow light mode and, when
+        // the user opts in, the OS accent. The accent probe costs a PowerShell
+        // spawn on Windows, so it only runs while something actually reads it.
+        val systemAccent by SystemAccent.accent.collectAsState()
+        LaunchedEffect(config.surface, config.useSystemAccent) {
+            if (!config.useSystemAccent && config.surface != NotchSurface.SYSTEM_ACCENT) {
+                return@LaunchedEffect
+            }
+            while (true) {
+                withContext(Dispatchers.IO) { SystemAccent.refresh() }
+                delay(SystemAccentPollMs)
+            }
+        }
+        // Keyed on the accent value itself: a SideEffect would not observe the flow, so a
+        // poll that landed after the toggle left the old accent until something else
+        // recomposed the app (the reported toggle-off-and-on workaround).
+        LaunchedEffect(config.themeDark, config.useSystemAccent, systemAccent) {
+            applyThemePreferences(
+                darkTheme = config.themeDark,
+                systemAccent = if (config.useSystemAccent) systemAccent else null
+            )
+        }
+
         // The installer script waits for this PID to vanish before it replaces the app.
         val quittingForUpdate by AppUpdates.quitting.collectAsState()
         LaunchedEffect(quittingForUpdate) {
@@ -399,7 +427,7 @@ fun main(args: Array<String>) {
                     settingsWindow.addWindowFocusListener(listener)
                     onDispose { settingsWindow.removeWindowFocusListener(listener) }
                 }
-                QuickNotchTheme(darkTheme = true) {
+                QuickNotchTheme(darkTheme = config.themeDark) {
                     Crossfade(
                         targetState = onboardingDone,
                         animationSpec = tween(320),
@@ -561,11 +589,17 @@ private fun NotchOverlayWindow(
             }
         }
 
-        LaunchedEffect(config.style, targetSize) {
+        // Keyed on the gap itself: the Window subcomposition can relaunch this effect with the
+        // previous frame's captured metrics (its own config reads re-execute it before the
+        // parent recomputes metrics), which would write the old gap back over the new one —
+        // switching style left the island floating/stuck by exactly one switch. The gap is
+        // also read live below, after the settle delays, so either ordering lands correct.
+        LaunchedEffect(config.style, targetSize, metrics.edgeGapDp) {
             // Absolute placement is silently dropped before the window is mapped: wait for
             // isShowing, let layout settle, then pin it to the edge.
             while (!awtWindow.isShowing) delay(10)
             delay(100)
+            val edgeGapDp = config.style.edgeGapDp
             val graphicsConfiguration = awtWindow.graphicsConfiguration
             val insets = Toolkit.getDefaultToolkit().getScreenInsets(graphicsConfiguration)
             // Window size is expressed in the same AWT units overlayScreenLocation
@@ -575,14 +609,14 @@ private fun NotchOverlayWindow(
                 screen = graphicsConfiguration.bounds,
                 insets = insets,
                 hugMenuBar = HostPlatform.isMac,
-                edgeGapPx = metrics.edgeGapDp
+                edgeGapPx = edgeGapDp
             )
             overlayState.size = targetSize
             overlayState.position = WindowPosition.Absolute(location.x.dp, location.y.dp)
             // Compose just re-parked the window at AWT's visible-clamped spot (30pt low on macOS),
             // so re-adhere to the true top instead of waiting for the next reconcile tick.
             delay(120)
-            macPolicy?.update(config.alwaysOnTop, metrics.edgeGapDp)
+            macPolicy?.update(config.alwaysOnTop, edgeGapDp)
         }
 
         QuickNotchTheme(darkTheme = config.themeDark) {

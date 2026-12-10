@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +53,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,8 +76,6 @@ import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.music_audio_device
-import com.starkdroid.quicknotch.generated.resources.music_battery
 import com.starkdroid.quicknotch.generated.resources.music_mute
 import com.starkdroid.quicknotch.generated.resources.music_unmute
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
@@ -88,7 +88,6 @@ import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import com.starkdroid.quicknotch.weather.WeatherState
-import com.starkdroid.quicknotch.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -98,10 +97,12 @@ import kotlin.math.abs
 internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
 
 /**
- * Every active page stays composed so the pager never measures the music page mid-animation;
- * inactive pages are offset with alpha+slide, and only the page under the pointer gets input.
+ * The active page and its near neighbours stay composed so the pager never measures the music
+ * page mid-animation; pages further out are not composed at all (alpha would be 0 anyway), so
+ * expanding composes only the page being revealed instead of every page's tree at once. Only the
+ * page under the pointer gets input.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun WidgetPages(
     pages: List<WidgetPage>,
@@ -139,6 +140,12 @@ internal fun WidgetPages(
             val isActive by remember(index) {
                 derivedStateOf { abs(index - pagePosition.value) < 0.5f }
             }
+            // At rest exactly one page is within a step; the next composes the moment a pager
+            // spring starts moving toward it, early in the slide rather than at the end.
+            val shouldCompose by remember(index) {
+                derivedStateOf { abs(index - pagePosition.value) < 1f }
+            }
+            if (!shouldCompose) return@forEachIndexed
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -179,7 +186,7 @@ internal fun WidgetPages(
                         system, interactive && isActive, onOpenSystemMonitor
                     )
                     WidgetPage.Music -> if (session != null) {
-                        MusicPage(
+                        MusicContent(
                             session = session,
                             media = media,
                             battery = battery,
@@ -198,41 +205,11 @@ internal fun WidgetPages(
     }
 }
 
-@Composable
-private fun MusicPage(
-    session: MediaSession,
-    media: MediaController,
-    battery: AudioDeviceBattery?,
-    volumePercent: Int?,
-    volumeMuted: Boolean?,
-    interactive: Boolean,
-    discModifier: Modifier,
-    titleModifier: Modifier,
-    volumeRingModifier: Modifier,
-    batteryRingModifier: Modifier
-) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        MusicContent(
-            session = session,
-            media = media,
-            battery = battery,
-            volumePercent = volumePercent,
-            volumeMuted = volumeMuted,
-            interactive = interactive,
-            discModifier = discModifier,
-            titleModifier = titleModifier,
-            volumeRingModifier = volumeRingModifier,
-            batteryRingModifier = batteryRingModifier
-        )
-    }
-}
-
 /**
- * Vinyl left in an album-tinted halo with a live dot, metadata in the middle over a thicker
- * playhead, rings above a roomier transport cluster; the title block crossfades on track change.
+ * Album-led player: the spinning vinyl sits in an art-tinted halo, the metadata
+ * and seekable playhead own the middle, and the transport cluster anchors the
+ * right edge under a small glass pill holding the level rings. The title block
+ * crossfades on track change.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,19 +237,29 @@ private fun MusicContent(
             .filter { it.isNotEmpty() }
             .joinToString(" — ")
     }
+    val accent = session.artTint ?: LiveAccent
 
     Row(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .padding(horizontal = 16.dp),
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        accent.copy(alpha = 0.12f),
+                        accent.copy(alpha = 0.04f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // The vinyl slot swaps records on a track change: keyed on the artwork, so the entrance
         // fires when the next cover decodes and a cover that lands a poll late still gets one.
         Box(
-            modifier = discModifier.size(62.dp),
+            modifier = discModifier.size(66.dp),
             contentAlignment = Alignment.Center
         ) {
             // Ambient halo tinted by the cover's dominant colour (accent cyan with no cover).
@@ -280,8 +267,8 @@ private fun MusicContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background((session.artTint ?: LiveAccent).copy(alpha = 0.18f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                    .background(accent.copy(alpha = 0.18f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
             )
             AnimatedContent(
                 targetState = session.artwork,
@@ -313,7 +300,7 @@ private fun MusicContent(
                 VinylDisc(
                     art = art,
                     playing = playing,
-                    size = 56.dp,
+                    size = 60.dp,
                     // null while inactive: the clickable modifier only exists when onClick != null,
                     // so an inactive page contributes no hit node.
                     onClick = if (interactive) {
@@ -336,6 +323,14 @@ private fun MusicContent(
                     .border(2.dp, Color(0xFF0B0D12).copy(alpha = 0.9f), CircleShape)
             )
         }
+
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color.White.copy(alpha = 0.09f))
+        )
 
         // Title block floats above the progress strip, which hugs the bottom edge to share the
         // transport cluster's baseline.
@@ -364,8 +359,8 @@ private fun MusicContent(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         MarqueeText(
                             text = session.title,
-                            color = Color.White.copy(alpha = 0.96f),
-                            fontSize = 15.sp,
+                            color = Color.White.copy(alpha = 0.97f),
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = titleModifier
                         )
@@ -402,69 +397,58 @@ private fun MusicContent(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Both rings reuse the quickview's shapes so volume and battery read the same everywhere;
-        // the fixed stack of 30 + 4 + 36 + 4 = 74dp keeps the minimum island depth fitting.
+        // Level rings sit in a small glass pill above the transport cluster; both reuse
+        // the quickview's shapes so volume and battery read the same everywhere. The fixed
+        // stack (pill ~34dp + transport 40dp) fits the minimum island depth.
         Column(
             modifier = Modifier.fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (volumePercent != null) {
-                    // The expanded ring doubles as the mute toggle: one click flips the OS mute and
-                    // the ring empties to level 0 with a dimmed glyph.
-                    val mutedNow = volumeMuted == true
-                    val muteLabel = stringResource(
-                        if (mutedNow) Res.string.music_unmute else Res.string.music_mute
-                    )
-                    Box(
-                        modifier = volumeRingModifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .then(
-                                if (interactive) {
-                                    Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LevelRing(
-                            level = if (mutedNow) 0 else volumePercent,
-                            icon = volumePainter(),
-                            contentDescription = muteLabel,
-                            modifier = Modifier.size(30.dp),
-                            tint = if (mutedNow) LevelRingGlyph.copy(alpha = 0.4f) else LevelRingGlyph,
-                            ringColor = if (mutedNow) LevelRingGlyph.copy(alpha = 0.3f) else LevelRingGlyph
+            if (volumePercent != null || battery != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.055f))
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (volumePercent != null) {
+                        // The expanded ring doubles as the mute toggle: one click flips the OS mute and
+                        // the ring empties to level 0 with a dimmed glyph.
+                        val mutedNow = volumeMuted == true
+                        val muteLabel = stringResource(
+                            if (mutedNow) Res.string.music_unmute else Res.string.music_mute
                         )
+                        Box(
+                            modifier = volumeRingModifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (interactive) {
+                                        Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            VolumeLevelRing(volumePercent, mutedNow, muteLabel, Modifier.size(28.dp))
+                        }
+                    }
+                    if (battery != null) {
+                        AudioBatteryRing(battery, batteryRingModifier.size(28.dp))
                     }
                 }
-                if (battery != null) {
-                    LevelRing(
-                        level = battery.levelPercent,
-                        icon = batteryPainter(battery.isAudio),
-                        badgeCount = battery.connectedCount.takeIf { it > 1 },
-                        contentDescription = stringResource(
-                            Res.string.music_battery,
-                            battery.name?.takeIf { it.isNotBlank() }
-                                ?: stringResource(Res.string.music_audio_device)
-                        ),
-                        modifier = batteryRingModifier.size(30.dp),
-                        lowTint = BatteryLowTint,
-                        lowThreshold = BatteryLowThreshold
-                    )
-                }
+                Spacer(modifier = Modifier.height(4.dp))
             }
-            Spacer(modifier = Modifier.height(4.dp))
             TransportControls(
                 state = session.state,
                 enabled = interactive,
                 media = media,
-                accent = session.artTint ?: LiveAccent
+                accent = accent
             )
             Spacer(modifier = Modifier.height(4.dp))
         }
@@ -472,9 +456,6 @@ private fun MusicContent(
 }
 
 
-/**
- * Warms the shared icon cache so the dock never shows a wall of shimmering placeholders.
- */
 @Composable
 internal fun LoadFavoriteIcons(
     favorites: List<AppItem>,
@@ -542,6 +523,13 @@ private fun Dock(
         Modifier
     }
 
+    // One sweep clock for the whole row's loading placeholders, ticking only
+    // while some icon is actually missing: the reveal animation never waits
+    // on the loader, it just paints over each slot as its bitmap lands.
+    val shimmerProgress = rememberShimmerProgress(
+        active = favorites.any { iconBitmaps[it.id] == null }
+    )
+
     val icons: @Composable () -> Unit = {
         favorites.forEachIndexed { index, app ->
             DockIcon(
@@ -555,6 +543,7 @@ private fun Dock(
                 baseSizeDp = config.baseIconSizeDp,
                 enabled = interactive,
                 revealIndex = index,
+                shimmerProgress = shimmerProgress,
                 onPositioned = { centers[index] = it },
                 onClick = { onLaunch(app) }
             )
@@ -564,7 +553,7 @@ private fun Dock(
     // Centred on the depth axis so no dead strip piles up under the icons or above the label,
     // and the label's descenders stay clear of the window border.
     Column(
-        modifier = Modifier.fillMaxSize().padding(dockPadding()),
+        modifier = Modifier.fillMaxSize().padding(PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -576,13 +565,6 @@ private fun Dock(
         ) { icons() }
     }
 }
-
-/**
- * Insets the dock away from the top screen edge, with extra room on the inner edge for the
- * magnification lift.
- */
-private fun dockPadding(): PaddingValues =
-    PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
 
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -597,9 +579,14 @@ private fun DockIcon(
     baseSizeDp: Int,
     enabled: Boolean,
     revealIndex: Int,
+    shimmerProgress: State<Float>,
     onPositioned: (Float) -> Unit,
     onClick: () -> Unit
 ) {
+    // Fast path when the loader finished before the overlay's map saw it: the
+    // first frame already carries the real icon instead of a shimmer flash.
+    val cachedBitmap = remember(app.id) { AppIconLoader.getCachedIcon(app.id) }
+    val shownBitmap = iconBitmap ?: cachedBitmap
     // Read the pointer here, not in the dock body, so recomposition stays local to each icon;
     // derivedStateOf drops frames whose scale is unchanged (icons outside the radius).
     val targetScale by remember(enabled, center, radiusPx, peakScale) {
@@ -659,7 +646,7 @@ private fun DockIcon(
         contentAlignment = Alignment.Center
     ) {
         Crossfade(
-            targetState = iconBitmap,
+            targetState = shownBitmap,
             animationSpec = tween(220),
             label = "dockIconFade"
         ) { bitmap ->
@@ -672,11 +659,13 @@ private fun DockIcon(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Shimmer while the icon loads in the background, so a cold dock
-                // never flashes a wall of empty grey squares.
+                // Shared-clock shimmer while the off-thread load runs: the slot
+                // paints immediately and crossfades to the icon whenever the
+                // bitmap lands, never holding the reveal up.
                 ShimmerBox(
                     modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(11.dp),
+                    progress = shimmerProgress
                 )
             }
         }
@@ -698,7 +687,8 @@ private fun DockLabel(nameState: State<String?>, config: NotchConfig) {
     ) {
         Text(
             text = nameState.value.orEmpty(),
-            color = TextPrimary.copy(alpha = 0.9f),
+            // The dock sits on the notch's dark glass, which ignores the app theme.
+            color = Color.White.copy(alpha = 0.9f),
             fontSize = labelSize,
             lineHeight = lineHeight,
             fontWeight = FontWeight.Medium,

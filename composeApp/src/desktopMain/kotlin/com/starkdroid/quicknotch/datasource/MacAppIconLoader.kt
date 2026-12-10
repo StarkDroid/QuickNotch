@@ -60,17 +60,7 @@ object MacAppIconLoader {
             ?: iconHint?.takeIf { it.isDirectory && it.extension.equals("app", true) }
             ?: return iconHint?.takeIf { it.isFile }
 
-        val resources = File(bundle, "Contents/Resources")
-        val iconFileName = MacInstalledAppsScanner.readBundleInfo(bundle, "CFBundleIconFile")
-        if (!iconFileName.isNullOrBlank()) {
-            val named = if (iconFileName.endsWith(".icns", ignoreCase = true)) iconFileName else "$iconFileName.icns"
-            val candidate = File(resources, named)
-            if (candidate.isFile) return candidate
-        }
-
-        return resources.takeIf { it.isDirectory }
-            ?.listFiles { file -> file.isFile && file.extension.equals("icns", ignoreCase = true) }
-            ?.maxByOrNull { it.length() }
+        return MacInstalledAppsScanner.bundleIconFile(bundle)
     }
 
     /**

@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  * Enable it with `-Dquicknotch.diagnostics=true`, `QUICKNOTCH_DIAGNOSTICS=1`,
  * or a `diagnostics` file in the config dir. Reports land in `quicknotch.log`
  * while the island is visible; the passthrough counters show how often the
- * island geometry moved and the backdrop blur re-applied its region.
+ * island geometry moved.
  */
 internal object FrameDiagnostics {
     private const val Capacity = 240
@@ -31,9 +31,7 @@ internal object FrameDiagnostics {
     private var lastFrameNanos = 0L
     private var hitches = 0
 
-    private val regionApplies = AtomicLong()
     private val rectChanges = AtomicLong()
-    private var reportedApplies = 0L
     private var reportedChanges = 0L
 
     @Synchronized
@@ -55,10 +53,6 @@ internal object FrameDiagnostics {
         lastFrameNanos = 0L
     }
 
-    fun onRegionApplied() {
-        if (enabled) regionApplies.incrementAndGet()
-    }
-
     fun onRectChanged() {
         if (enabled) rectChanges.incrementAndGet()
     }
@@ -70,7 +64,6 @@ internal object FrameDiagnostics {
             intervals[(cursor - 1 - offset + Capacity) % Capacity]
         }
         ordered.sort()
-        val applies = regionApplies.get()
         val changes = rectChanges.get()
         AppLog.line(
             "$label frames: p50=${millis(percentile(ordered, 0.50))}ms " +
@@ -78,10 +71,8 @@ internal object FrameDiagnostics {
                 "max=${millis(ordered.last())}ms " +
                 "hitches=$hitches/$samples " +
                 "renderer=${RendererInfo.label.value} " +
-                "passthrough=${changes - reportedChanges} moves/" +
-                "${applies - reportedApplies} blur regions"
+                "passthrough=${changes - reportedChanges} moves"
         )
-        reportedApplies = applies
         reportedChanges = changes
         samples = 0
         cursor = 0
@@ -93,13 +84,10 @@ internal object FrameDiagnostics {
     @Synchronized
     fun logPassthrough() {
         if (!enabled) return
-        val applies = regionApplies.get()
         val changes = rectChanges.get()
         AppLog.line(
-            "passthrough: ${changes - reportedChanges} moves, " +
-                "${applies - reportedApplies} blur region updates"
+            "passthrough: ${changes - reportedChanges} moves"
         )
-        reportedApplies = applies
         reportedChanges = changes
     }
 

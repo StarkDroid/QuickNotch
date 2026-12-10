@@ -16,18 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.cpu
-import com.starkdroid.quicknotch.generated.resources.gpu
-import com.starkdroid.quicknotch.generated.resources.net_down
-import com.starkdroid.quicknotch.generated.resources.net_up
-import com.starkdroid.quicknotch.generated.resources.ram
-import com.starkdroid.quicknotch.generated.resources.storage
 import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
 import com.starkdroid.quicknotch.generated.resources.system_metric_down
 import com.starkdroid.quicknotch.generated.resources.system_metric_gpu
@@ -39,9 +34,7 @@ import com.starkdroid.quicknotch.generated.resources.system_reading
 import com.starkdroid.quicknotch.generated.resources.system_reading_unknown
 import com.starkdroid.quicknotch.generated.resources.system_unknown
 import com.starkdroid.quicknotch.system.SystemSnapshot
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -51,7 +44,7 @@ private val SystemRingSize = 34.dp
 
 /** Everything one ring tile needs, resolved before the row is laid out. */
 private data class SystemTileSpec(
-    val icon: DrawableResource,
+    val icon: ImageVector,
     /** Caption under the value: CPU, GPU, Memory, … */
     val name: String,
     /** The live value as drawn: "23%", "12.4 M/s", or the placeholder dash. */
@@ -64,13 +57,12 @@ private data class SystemTileSpec(
     val alert: Boolean
 )
 
-/** Starts the poller once. A manual place seeds the position so the first
- * fetch skips the IP lookup. */
+/** The System page: one ring tile per metric; clicking the page opens the OS monitor. */
 @Composable
 internal fun SystemNotchPage(
     snapshot: SystemSnapshot?,
-    interactive: Boolean = false,
-    onOpenMonitor: () -> Unit = {}
+    interactive: Boolean,
+    onOpenMonitor: () -> Unit
 ) {
     val tiles = systemTiles(snapshot)
     val openLabel = stringResource(Res.string.system_open_monitor)
@@ -114,25 +106,25 @@ private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
     val gpu = snapshot?.gpuPercent
     val ram = snapshot?.ramPercent
     val storage = snapshot?.storagePercent
-    val down = snapshot?.downBytesPerSec ?: 0L
-    val up = snapshot?.upBytesPerSec ?: 0L
+    val down = snapshot?.downBytesPerSec
+    val up = snapshot?.upBytesPerSec
 
     return buildList {
-        add(percentTile(Res.drawable.cpu, Res.string.system_metric_cpu, cpu, unknown))
+        add(percentTile(AppIcons.Cpu, Res.string.system_metric_cpu, cpu, unknown))
         if (snapshot?.gpuAvailable == true) {
-            add(percentTile(Res.drawable.gpu, Res.string.system_metric_gpu, gpu, unknown))
+            add(percentTile(AppIcons.Gpu, Res.string.system_metric_gpu, gpu, unknown))
         }
-        add(percentTile(Res.drawable.ram, Res.string.system_metric_ram, ram, unknown))
-        add(percentTile(Res.drawable.storage, Res.string.system_metric_storage, storage, unknown))
-        add(rateTile(Res.drawable.net_down, Res.string.system_metric_down, down))
-        add(rateTile(Res.drawable.net_up, Res.string.system_metric_up, up))
+        add(percentTile(AppIcons.MemoryStick, Res.string.system_metric_ram, ram, unknown))
+        add(percentTile(AppIcons.HardDrive, Res.string.system_metric_storage, storage, unknown))
+        add(rateTile(AppIcons.Download, Res.string.system_metric_down, down, unknown))
+        add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up, unknown))
     }
 }
 
 /** A 0-100 load tile (CPU/GPU/memory/storage); null draws as a dim dash. */
 @Composable
 private fun percentTile(
-    icon: DrawableResource,
+    icon: ImageVector,
     nameRes: StringResource,
     level: Int?,
     unknown: String
@@ -148,16 +140,17 @@ private fun percentTile(
     )
 }
 
-/** A throughput tile: log-swept ring, exact rate as the label. */
+/** A throughput tile: log-swept ring, exact rate as the label; null draws as a dim dash. */
 @Composable
-private fun rateTile(icon: DrawableResource, nameRes: StringResource, rate: Long): SystemTileSpec {
+private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long?, unknown: String): SystemTileSpec {
     val name = stringResource(nameRes)
+    val label = rate?.let { systemRate(it) }
     return SystemTileSpec(
         icon = icon,
         name = name,
-        value = systemRate(rate),
-        description = systemDescription(name, systemRate(rate)),
-        level = systemRateLevel(rate),
+        value = label ?: unknown,
+        description = systemDescription(name, label),
+        level = rate?.let { systemRateLevel(it) },
         alert = false
     )
 }
@@ -176,7 +169,7 @@ private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier
     ) {
         LevelRing(
             level = spec.level ?: 0,
-            icon = painterResource(spec.icon),
+            icon = spec.icon,
             contentDescription = spec.description,
             modifier = Modifier.size(SystemRingSize),
             tint = if (dimmed) LevelRingGlyph.copy(alpha = 0.35f) else LevelRingGlyph,
@@ -205,7 +198,6 @@ private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier
     }
 }
 
-/** "23%", or the placeholder dash when the OS gave no reading. */
 private fun systemPercent(value: Int?, unknown: String): String =
     value?.let { "$it%" } ?: unknown
 
@@ -242,8 +234,7 @@ internal fun systemRate(bytesPerSec: Long): String {
 private fun systemRateBand(value: Double): String {
     val tenths = (value * 10).roundToInt()
     return when {
-        tenths >= 1000 -> "${tenths / 10}"
-        tenths % 10 == 0 -> "${tenths / 10}"
+        tenths >= 1000 || tenths % 10 == 0 -> "${tenths / 10}"
         else -> "${tenths / 10}.${tenths % 10}"
     }
 }

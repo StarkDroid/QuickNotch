@@ -4,15 +4,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import com.starkdroid.quicknotch.model.NotchStyle
+import com.starkdroid.quicknotch.ui.flushBottomRadius
 import com.sun.jna.Memory
-import com.sun.jna.Native
 import com.sun.jna.Pointer
-import com.sun.jna.Structure
 import com.sun.jna.platform.win32.GDI32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinGDI
-import com.sun.jna.win32.StdCallLibrary
 import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.Window
@@ -24,202 +22,12 @@ import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-
-/**
- * Acrylic blur for the experimental native helper.
- *
- * `DwmEnableBlurBehindWindow` is a no-op on Windows 8 and later, so the helper
- * uses `SetWindowCompositionAttribute` with the acrylic accent. Measured on
- * Windows 11 26H2, the accent fills the whole window rectangle and ignores
- * both `SetWindowRgn` and a layered window's alpha, so it cannot follow the
- * island's rounded silhouette. The captured strip stays the default; this
- * helper is opt-in (`-Dquicknotch.nativeBlur=1`) until a DirectComposition
- * visual can clip the native backdrop.
- */
-internal class WindowsAcrylicBlur(
-    private val hwnd: WinDef.HWND,
-    private val padPx: Int
-) {
-    private val _active = MutableStateFlow(false)
-    val active: StateFlow<Boolean> = _active.asStateFlow()
-
-    @Volatile
-    private var lastRect: Rectangle? = null
-
-    @Volatile
-    private var radiusPx: Int = 0
-
-    @Volatile
-    private var roundTop: Boolean = true
-
-    private var wanted = false
-    private var appliedRect: Rectangle? = null
-    private var appliedRadius: Int = -1
-    private var appliedRoundTop = false
-
-    fun enable(rect: Rectangle?, radius: Float, roundTop: Boolean): Boolean {
-        wanted = true
-        updateShape(rect, radius, roundTop)
-        return applyIfReady()
-    }
-
-    fun disable() {
-        wanted = false
-        _active.value = false
-        appliedRect = null
-        appliedRadius = -1
-        setAcrylic(false)
-        User32.INSTANCE.SetWindowRgn(hwnd, null, true)
-    }
-
-    fun updateIsland(rect: Rectangle?, radius: Float, roundTop: Boolean) {
-        updateShape(rect, radius, roundTop)
-        if (wanted) applyIfReady()
-    }
-
-    fun close() {
-        disable()
-    }
-
-    private fun updateShape(rect: Rectangle?, radius: Float, roundTop: Boolean) {
-        lastRect = rect?.clone() as Rectangle?
-        radiusPx = radius.roundToInt().coerceAtLeast(0)
-        this.roundTop = roundTop
-    }
-
-    private fun applyIfReady(): Boolean {
-        val rect = lastRect ?: return false
-        val regionRect = Rectangle(
-            rect.x - padPx,
-            rect.y - padPx,
-            rect.width + padPx * 2,
-            rect.height + padPx * 2
-        )
-        val radius = radiusPx.coerceIn(0, minOf(regionRect.width, regionRect.height) / 2)
-        val sameRect = _active.value && regionRect == appliedRect
-        val sameShape = radius == appliedRadius && roundTop == appliedRoundTop
-        return if (sameRect && sameShape) true else applyRegion(regionRect, radius)
-    }
-
-    private fun applyRegion(regionRect: Rectangle, radius: Int): Boolean {
-        val windowRegion = createRegion(regionRect, radius) ?: return false
-        User32.INSTANCE.SetWindowRgn(hwnd, windowRegion, true)
-        // The accent is a window attribute, so it only has to be set once; a
-        // later region update just re-clips the same acrylic surface.
-        val applied = _active.value || setAcrylic(true)
-        if (applied) {
-            val wasActive = _active.value
-            appliedRect = regionRect
-            appliedRadius = radius
-            appliedRoundTop = roundTop
-            _active.value = true
-            FrameDiagnostics.onRegionApplied()
-            if (!wasActive) AppLog.line("backdrop: acrylic blur active")
-        } else {
-            User32.INSTANCE.SetWindowRgn(hwnd, null, true)
-            _active.value = false
-            wanted = false
-        }
-        return applied
-    }
-
-    private fun createRegion(rect: Rectangle, radius: Int): WinDef.HRGN? = try {
-        if (radius <= 0) {
-            GDI32.INSTANCE.CreateRectRgn(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
-        } else {
-            val rounded = GDI32.INSTANCE.CreateRoundRectRgn(
-                rect.x,
-                rect.y,
-                rect.x + rect.width,
-                rect.y + rect.height,
-                radius * 2,
-                radius * 2
-            )
-            if (roundTop) {
-                rounded
-            } else {
-                // Flush style: square the two corners that touch the screen edge.
-                val top = GDI32.INSTANCE.CreateRectRgn(
-                    rect.x,
-                    rect.y,
-                    rect.x + rect.width,
-                    rect.y + radius
-                )
-                val combined = GDI32.INSTANCE.CreateRectRgn(0, 0, 0, 0)
-                GDI32.INSTANCE.CombineRgn(combined, rounded, top, WinGDI.RGN_OR)
-                GDI32.INSTANCE.DeleteObject(rounded)
-                GDI32.INSTANCE.DeleteObject(top)
-                combined
-            }
-        }
-    } catch (_: Throwable) {
-        null
-    }
-
-    /**
-     * Toggles the acrylic accent. The colour is nearly transparent so the
-     * Compose scrim, not a native tint, sets the surface colour.
-     */
-    private fun setAcrylic(enabled: Boolean): Boolean = try {
-        val policy = AccentPolicy().apply {
-            nAccentState = if (enabled) AccentAcrylic else AccentDisabled
-            nFlags = 0
-            nColor = AcrylicTint
-            nAnimationId = 0
-            write()
-        }
-        val data = WindowCompositionAttributeData().apply {
-            nAttribute = WcaAccentPolicy
-            pData = policy.pointer
-            ulDataSize = policy.size()
-            write()
-        }
-        User32Ex.INSTANCE.SetWindowCompositionAttribute(hwnd, data) != 0
-    } catch (_: Throwable) {
-        false
-    }
-
-    private companion object {
-        const val AccentDisabled = 0
-        const val AccentAcrylic = 4
-        const val WcaAccentPolicy = 19
-
-        /** ABGR with a 1/255 alpha: blur with no visible native tint. */
-        const val AcrylicTint = 0x01000000
-    }
-}
-
-@Structure.FieldOrder("nAccentState", "nFlags", "nColor", "nAnimationId")
-internal class AccentPolicy : Structure() {
-    @JvmField var nAccentState: Int = 0
-    @JvmField var nFlags: Int = 0
-    @JvmField var nColor: Int = 0
-    @JvmField var nAnimationId: Int = 0
-}
-
-@Structure.FieldOrder("nAttribute", "pData", "ulDataSize")
-internal class WindowCompositionAttributeData : Structure() {
-    @JvmField var nAttribute: Int = 0
-    @JvmField var pData: Pointer? = null
-    @JvmField var ulDataSize: Int = 0
-}
-
-@Suppress("FunctionNaming")
-internal interface User32Ex : StdCallLibrary {
-    companion object {
-        val INSTANCE: User32Ex = Native.load("user32", User32Ex::class.java)
-    }
-
-    fun SetWindowCompositionAttribute(
-        hwnd: WinDef.HWND,
-        data: WindowCompositionAttributeData
-    ): Int
-}
 /**
  * Backdrop blur: a macOS helper panel; on Windows a captured and blurred strip
- * clipped by Compose to the island shape. The experimental native helper is
- * opt-in because its accent cannot be clipped on this build. Missing bridge
- * keeps the last frame or painted glass.
+ * clipped by Compose to the island shape. The native acrylic-accent helper was
+ * removed: on current Windows builds the accent ignores the window region, so
+ * its blur spilled square past the rounded silhouette. Missing bridge keeps
+ * the last frame or painted glass.
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
@@ -241,6 +49,12 @@ internal class WindowsBackdropBlur private constructor(
     @Volatile
     private var lastRect: Rectangle? = null
 
+    /** Extra area the overlay may paint while the island animates (the dock
+     *  layer spans the expanded footprint during a collapse). Never part of
+     *  the touch target; only kept out of the backdrop capture. */
+    @Volatile
+    var paintCover: Rectangle? = null
+
     /** Set by [close]; stops the capture loop. */
     @Volatile
     private var closed = false
@@ -249,56 +63,26 @@ internal class WindowsBackdropBlur private constructor(
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
-    /**
-     * The native acrylic helper is opt-in. On this build both
-     * `SetWindowCompositionAttribute` accents ignore the window region *and*
-     * the layered alpha, so the helper's blur spills past the island's rounded
-     * silhouette as a square rectangle. The captured strip is the default
-     * because Compose can clip it to the shape; the helper stays available for
-     * the DirectComposition follow-up that can clip a native backdrop.
-     */
-    private val nativeHelper = System.getProperty("quicknotch.nativeBlur") == "1"
-
-    /** Native backdrop surface; [frame] stays empty while it is active. */
-    private val helper: WindowsBlurHelper? =
-        if (nativeHelper) WindowsBlurHelper(overlayHwnd) { _frame.value = null } else null
-
-    @Volatile
-    private var shapeRadiusPx: Float = 0f
-
-    @Volatile
-    private var shapeRoundTop: Boolean = true
-
     init {
         captureLoop()
     }
 
     fun setBlur(enabled: Boolean, intensity: Int) {
+        // Only drop the held frame when the frost is switched off. Blanking it
+        // on every intensity tick made the notch flicker while the slider was
+        // dragged; a new capture lands within one frame interval anyway.
+        if (this.enabled && !enabled) _frame.value = null
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        if (!enabled) {
-            helper?.disable()
-            _frame.value = null
-        } else if (helper != null) {
-            helper.setEnabled(true)
-            helper.update(lastRect, shapeRadiusPx, shapeRoundTop)
-            if (helper.active.value) _frame.value = null
-        } else {
-            _frame.value = null
-        }
     }
 
-    /** Keeps the native surface on the same rounded silhouette as the island. */
-    fun updateIsland(rect: Rectangle?, radiusPx: Float, roundTop: Boolean) {
+    /** Feeds the latest island rect (window-client px) to the capture thread. */
+    fun updateIsland(rect: Rectangle?) {
         lastRect = rect?.clone() as Rectangle?
-        shapeRadiusPx = radiusPx
-        shapeRoundTop = roundTop
-        if (enabled) helper?.update(lastRect, radiusPx, roundTop)
     }
 
     fun close() {
         closed = true
-        helper?.close()
     }
 
     /**
@@ -309,7 +93,7 @@ internal class WindowsBackdropBlur private constructor(
         val thread = Thread({
             while (!closed) {
                 val rect = lastRect.drawableOrNull()
-                if (!enabled || helper?.active?.value == true || rect == null) {
+                if (!enabled || rect == null) {
                     runCatching { Thread.sleep(IdlePollMs) }
                     continue
                 }
@@ -331,9 +115,12 @@ internal class WindowsBackdropBlur private constructor(
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
         val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
-        // Capture only as far past the island as the current Gaussian reaches.
-        // The old fixed band was sized for the maximum intensity and was
-        // wasted work at every lower setting.
+        // The hole fill is the blur the eye actually sees inside the island
+        // (the filled hole is the island's backdrop), so it scales with the
+        // slider instead of staying fixed. The floor keeps the
+        // nearest-neighbour fill's seams smoothed even at the lowest setting.
+        val strength = intensity / BlurRadiusMax.toFloat()
+        // Capture only as far past the island as the widest blur reaches.
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
@@ -364,17 +151,28 @@ internal class WindowsBackdropBlur private constructor(
             }
             ) ?: return
         val cap = Rectangle(0, 0, capW, capH)
-        // Everything this window paints — scrim, content, the outline ring
-        // straddling the edge — lands in the capture and must never reach the
+        // Everything this window paints - scrim, content, the outline ring
+        // straddling the edge - lands in the capture and must never reach the
         // backdrop (it would ghost the clock into the blur). The hole is the
         // island rect plus the ring's reach, in capture-local px.
         val pad = (FrostHolePadDp * scale).roundToInt()
-        inpaintHole(
-            captured,
-            cap,
-            Rectangle(islandX - capX - pad, islandY - capY - pad, rect.width + pad * 2, rect.height + pad * 2)
+        val hole = Rectangle(
+            islandX - capX - pad,
+            islandY - capY - pad,
+            rect.width + pad * 2,
+            rect.height + pad * 2
         )
+        // The dock layer spans the expanded footprint while it fades, so it can
+        // paint outside the shrinking island; keep all of it out of the capture.
+        paintCover?.let { cover ->
+            hole.add(Rectangle(cover.x - capX, cover.y - capY, cover.width, cover.height))
+        }
+        val maxFillSigmaPx = (minOf(hole.width, hole.height) * FillSigmaFraction)
+            .coerceAtLeast(MinFillSigmaPx)
+        val fillStrength = FillScaleFloor + (1f - FillScaleFloor) * strength
+        inpaintHole(captured, cap, hole, (maxFillSigmaPx * fillStrength).coerceAtLeast(MinHoleSmoothPx * scale))
         blurArgb(captured, cap, sigmaDp * scale)
+        addGrain(captured, cap, strength)
         // The crop makes the published bitmap exactly island-sized — the
         // frost leaf blits it 1:1 under the scrim.
         _frame.value = cropBuffer(
@@ -433,18 +231,37 @@ internal class WindowsBackdropBlur private constructor(
         }
 
     /**
-     * Replaces the self-drawn hole with the average of a row lerp and a
-     * column blend; under the Gaussian the seam disappears.
+     * Replaces the self-drawn hole (the notch's own pixels in the capture) with
+     * a fill sourced only from outside it, feathered into the hole. The old
+     * fill blurred the strip with the hole's own content included, so at low
+     * blur the clock and scrim ghosted through; the ring-sourced fill cannot.
      */
-    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
-        val x0 = hole.x.coerceIn(0, cap.width)
-        val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
-        val y0 = hole.y.coerceIn(0, cap.height)
-        val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
-        if (x1 - x0 < 2 || y1 <= y0) return
-        val bounds = Rectangle(x0, y0, x1 - x0, y1 - y0)
-        lerpRows(pixels, cap, bounds)
-        blendColumns(pixels, cap, bounds)
+    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle, fillSigmaPx: Float) {
+        val target = clampedHole(hole, cap) ?: return
+        val original = pixels.copyOf()
+        val filled = pixels.copyOf()
+        blurArgb(filled, cap, fillSigmaPx)
+        val feather = (minOf(target.width, target.height) * FeatherFraction)
+            .coerceAtLeast(MinFeatherPx)
+        val x1 = target.x + target.width
+        val y1 = target.y + target.height
+        for (y in target.y until y1) {
+            val row = y * cap.width
+            for (x in target.x until x1) {
+                val dist = minOf(x - target.x, x1 - 1 - x, y - target.y, y1 - 1 - y).toFloat()
+                val weight = (dist / feather).coerceIn(0f, 1f)
+                if (weight <= 0f) continue
+                val idx = row + x
+                val from = original[idx]
+                val to = filled[idx]
+                val r = ((from and 0xFF) * (1f - weight) + (to and 0xFF) * weight).roundToInt()
+                val g = (((from shr 8) and 0xFF) * (1f - weight) +
+                    ((to shr 8) and 0xFF) * weight).roundToInt()
+                val b = (((from shr 16) and 0xFF) * (1f - weight) +
+                    ((to shr 16) and 0xFF) * weight).roundToInt()
+                pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
+            }
+        }
     }
 
     /**
@@ -568,6 +385,43 @@ private const val OpaqueAlpha = 0xFF000000.toInt()
  *  thread idles on null instead of blitting an empty strip every frame. */
 private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
 
+/** Hole clamped into the capture; null when degenerate. */
+private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
+    val x0 = hole.x.coerceIn(0, cap.width)
+    val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
+    val y0 = hole.y.coerceIn(0, cap.height)
+    val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
+    return if (x1 - x0 < 2 || y1 <= y0) null else Rectangle(x0, y0, x1 - x0, y1 - y0)
+}
+
+/**
+ * Fine luminance grain over the blurred strip, like the noise in a real
+ * acrylic frost. The pattern is a fixed hash of the pixel position, so it
+ * sits still instead of crawling at the capture rate. Amplitude is a few
+ * levels either way — texture, not sparkle.
+ */
+private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
+    // Grain fades with the blur: at a light frost it read as pixel noise.
+    val amplitude = GrainFloor + (1f - GrainFloor) * strength
+    for (y in 0 until cap.height) {
+        val row = y * cap.width
+        for (x in 0 until cap.width) {
+            var h = x * 374761393 + y * 668265263
+            h = h xor (h ushr 13)
+            h *= 1274126177
+            val delta = ((((h ushr 24) and 0xFF) - 128) / FrostGrainDivisor.toFloat() * amplitude)
+                .roundToInt()
+            if (delta == 0) continue
+            val idx = row + x
+            val p = pixels[idx]
+            val r = ((p and 0xFF) + delta).coerceIn(0, 255)
+            val g = (((p shr 8) and 0xFF) + delta).coerceIn(0, 255)
+            val b = (((p shr 16) and 0xFF) + delta).coerceIn(0, 255)
+            pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
+        }
+    }
+}
+
 /**
  * Box widths whose three-pass cascade approximates a Gaussian of [sigma].
  * Standard mapping (three boxes ≈ Gaussian); clamped so a hairline sigma
@@ -582,71 +436,6 @@ private fun gaussianBoxes(sigma: Float): IntArray {
     val mIdeal = (12f * sigma * sigma - n * lo * lo - 4f * n * lo - 3f * n) / (-4f * lo - 4)
     val m = round(mIdeal).toInt()
     return IntArray(n) { if (it < m) lo else hi }
-}
-
-/** Horizontal half of the hole reconstruction: each row becomes a linear
- *  blend between the real columns flanking the hole, keeping its own
- *  top-to-bottom neighbours. [bounds] is the clamped hole, capture-local. */
-private fun lerpRows(pixels: IntArray, cap: Rectangle, bounds: Rectangle) {
-    val x0 = bounds.x
-    val x1 = bounds.x + bounds.width
-    val leftX = (x0 - 1).coerceAtLeast(0)
-    val rightX = x1.coerceAtMost(cap.width - 1)
-    val span = (rightX - leftX).coerceAtLeast(1)
-    for (y in bounds.y until bounds.y + bounds.height) {
-        val row = y * cap.width
-        val left = pixels[row + leftX]
-        val right = pixels[row + rightX]
-        val dR = ((right and 0xFF) - (left and 0xFF))
-        val dG = (((right shr 8) and 0xFF) - ((left shr 8) and 0xFF))
-        val dB = (((right shr 16) and 0xFF) - ((left shr 16) and 0xFF))
-        for (x in x0 until x1) {
-            val t = (x - leftX).toFloat() / span
-            val r = ((left and 0xFF) + dR * t).roundToInt()
-            val g = (((left shr 8) and 0xFF) + dG * t).roundToInt()
-            val b = (((left shr 16) and 0xFF) + dB * t).roundToInt()
-            pixels[row + x] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-        }
-    }
-}
-
-/**
- * Blends each column between the real rows above and below, then averages
- * with lerpRows.
- */
-private fun blendColumns(pixels: IntArray, cap: Rectangle, bounds: Rectangle) {
-    val x0 = bounds.x
-    val x1 = bounds.x + bounds.width
-    val y0 = bounds.y
-    val y1 = bounds.y + bounds.height
-    // The screen edge may take the row above the hole; below is always real
-    // (the capture extends past the island on every side that exists).
-    val topY = (y0 - 1).coerceAtLeast(0)
-    val bottomY = y1.coerceAtMost(cap.height - 1)
-    val spanY = (bottomY - topY).coerceAtLeast(1)
-    for (x in x0 until x1) {
-        val top = pixels[topY * cap.width + x]
-        val bottom = pixels[bottomY * cap.width + x]
-        for (y in y0 until y1) {
-            val vy = ((y - topY).toFloat() / spanY).coerceIn(0f, 1f)
-            val blended = averageChannels(top, bottom, vy)
-            val i = y * cap.width + x
-            val lerped = pixels[i]
-            val r = ((lerped and 0xFF) + (blended and 0xFF)) / 2
-            val g = (((lerped shr 8) and 0xFF) + ((blended shr 8) and 0xFF)) / 2
-            val b = (((lerped shr 16) and 0xFF) + ((blended shr 16) and 0xFF)) / 2
-            pixels[i] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-        }
-    }
-}
-
-/** One pixel: the per-channel linear blend of [top] toward [bottom] at
- *  [vy] (0 = top row, 1 = bottom row). */
-private fun averageChannels(top: Int, bottom: Int, vy: Float): Int {
-    val r = ((top and 0xFF) + (((bottom and 0xFF) - (top and 0xFF)) * vy)).roundToInt()
-    val g = (((top shr 8) and 0xFF) + (((bottom shr 8) and 0xFF) - ((top shr 8) and 0xFF)) * vy).roundToInt()
-    val b = (((top shr 16) and 0xFF) + (((bottom shr 16) and 0xFF) - ((top shr 16) and 0xFF)) * vy).roundToInt()
-    return OpaqueAlpha or (b shl 16) or (g shl 8) or r
 }
 
 /** Crops the blurred strip to [crop] (clamped defensively, so a screen-edge
@@ -666,12 +455,34 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 }
 
 /**
- * Gaussian sigma the capture thread blurs with: zero at the slider floor (the
- * capture is off) and half a dp per step, reaching 24dp at the maximum. The
- * slider is a blur-strength control, not a brightness control.
+ * Final-pass Gaussian sigma: zero at the slider floor (the capture is off)
+ * and 0.6dp per step, reaching 24dp at the maximum. The dominant term is the
+ * intensity-scaled hole fill below; this pass softens what the fill leaves.
+ * The slider is a blur-strength control, not a brightness control.
  */
 private const val FrostRadiusBaseDp = 0f
 private const val FrostRadiusPerStepDp = 0.6f
+
+/** Hole fill at maximum intensity: blur sigma as a fraction of the hole's
+ *  smaller side, feathered over a matching fraction of the rim so no seam
+ *  survives the final blur. */
+private const val FillSigmaFraction = 0.35f
+private const val MinFillSigmaPx = 12f
+private const val FeatherFraction = 0.22f
+private const val MinFeatherPx = 6f
+
+/** The slider scales the fill down to this fraction at its floor: enough to
+ *  feel the change, never so little that the hole's own content shows through. */
+private const val FillScaleFloor = 0.5f
+private const val MinHoleSmoothPx = 3f
+
+/** Grain strength: per-pixel luminance noise is divided by this (±7 levels),
+ *  fading toward [GrainFloor] as the blur weakens so a light frost stays
+ *  clean instead of reading as noise. */
+private const val FrostGrainDivisor = 18
+private const val GrainFloor = 0.25f
+
+
 
 /** Capture inflation beyond the island: three sigmas plus a margin, so the
  *  Gaussian's whole sample window at the island rim is real captured backdrop
@@ -724,7 +535,13 @@ internal class MacContentBlur(window: Window?) {
             BlurFrame(
                 w = island.width.value.toDouble(),
                 h = island.height.value.toDouble(),
-                cornerRadius = if (expanded) 18.0 else if (style.capsule) 14.0 else 13.0,
+                // Must match the island silhouette exactly: a squarer mask than the island's
+                // bottom curve leaves a frost lip outside the tinted body at both corners.
+                cornerRadius = if (style.capsule) {
+                    if (expanded) 18.0 else 14.0
+                } else {
+                    flushBottomRadius(island.width.value, island.height.value).toDouble()
+                },
                 roundTop = style.capsule,
                 intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble()
             )

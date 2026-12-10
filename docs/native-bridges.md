@@ -18,8 +18,7 @@ config dir), on the 165 Hz development display:
   The old DWM helper moved its window and updated its blur region on the
   spring's layout frames (43 region updates for one collapse).
 - The default blur is the captured strip: BitBlt, inpaint, Gaussian, cropped to
-  the island and clipped by Compose to its rounded shape. The native accent
-  helper is opt-in and off by default.
+  the island and clipped by Compose to its rounded shape.
 - Idle process cost after the 2.2.0 merge: ~8.5% of one core on this dev box
   (its probe PowerShells dominate that number). The captured strip adds about
   6–8% at 20 fps; intensity 0 turns the backdrop blur off completely.
@@ -40,8 +39,7 @@ composition/JIT, not the steady-state animation path.
   clipped by Compose's rounded shape. The Compose window stays unshaped, so its
   content and progress ring are never clipped. The overlay paints the island
   content above the frost; the blurred surface adds no tint unless the Black
-  Tint switch is on, so the slider only changes the blur strength. The
-  experimental native accent helper is opt-in.
+  Tint switch is on, so the slider only changes the blur strength.
 - The overlay carries `WS_EX_TOOLWINDOW` (no taskbar/Alt+Tab entry) and
   `WS_EX_NOACTIVATE`, re-checked on the click-through poll because AWT clears
   the bit after the frame is shown. The bit does not stop a click from
@@ -73,8 +71,8 @@ Tested on Windows 11 26H2 (build 26300) with a high-contrast backdrop:
   Black Tint switch adds a fixed 12% scrim; it never mixes with the slider.
 - Remaining work: a DirectComposition visual with a rounded clip around a
   D3D-captured backdrop is the way to get a clipped native blur without the
-  capture cost. The acrylic helper stays behind `-Dquicknotch.nativeBlur=1`
-  for that follow-up.
+  capture cost. The acrylic-accent helper that preceded it was removed once
+  the captured strip became the only shipped path.
 - Verify the hit-test bridge on the oldest supported Windows builds.
 - macOS stays on the helper panel until the same effects are available through
   `NSVisualEffectView` / Metal.

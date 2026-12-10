@@ -9,7 +9,7 @@
 #  values the OS may still hand out after a device unplugs never confuse it,
 #  and nothing here ever reads the slow battery property.
 #
-#    {"present":true,"instance":"BTHENUM\\...","name":"...","address":"840F2A94240A","audio":true,"count":2}
+#    {"present":true,"instance":"BTHENUM\\...","name":"...","audio":true,"count":2}
 #    {"present":false}
 #
 #  With -InstanceId (the slow ~30-second refresh) it reads that device's
@@ -106,7 +106,7 @@ function Test-IsAudioInstance([string]$InstanceId, [string]$Class) {
 }
 
 if ([string]::IsNullOrWhiteSpace($InstanceId)) {
-    # ── Mode A: is a Bluetooth audio device connected right now? ─────────────
+    # Mode A: is a Bluetooth audio device connected right now?
     $connected = Get-ConnectedBluetooth
 
     # Nothing connected at all — skip the (slower) device walk entirely so a
@@ -151,7 +151,6 @@ if ([string]::IsNullOrWhiteSpace($InstanceId)) {
                 present  = $true
                 instance = $entry.Device.InstanceId
                 name     = Get-DeviceName $entry.Device
-                address  = $entry.Address
                 audio    = (Test-IsAudioInstance $entry.Device.InstanceId $entry.Device.Class)
                 # How many Bluetooth devices the OS reports connected, so the
                 # ring can badge a count when more than one is around.
@@ -166,7 +165,7 @@ if ([string]::IsNullOrWhiteSpace($InstanceId)) {
     exit 0
 }
 else {
-    # ── Mode B: battery level for one specific instance (slow refresh) ───────
+    # Mode B: battery level for one specific instance (slow refresh)
     $device = Get-PnpDevice -PresentOnly -InstanceId $InstanceId -ErrorAction SilentlyContinue
     if ($null -eq $device) {
         '{"present":false}'

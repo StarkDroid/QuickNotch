@@ -22,13 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ToggleOn
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +55,6 @@ import com.starkdroid.quicknotch.generated.resources.reset_defaults
 import com.starkdroid.quicknotch.generated.resources.settings_appearance_desc
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
-import com.starkdroid.quicknotch.generated.resources.settings_widgets_desc
 import com.starkdroid.quicknotch.generated.resources.support_kofi
 import com.starkdroid.quicknotch.generated.resources.style_default
 import com.starkdroid.quicknotch.generated.resources.style_drag_handle
@@ -79,8 +71,8 @@ import com.starkdroid.quicknotch.generated.resources.tab_dock_sizing
 import com.starkdroid.quicknotch.generated.resources.tab_widgets
 import com.starkdroid.quicknotch.media.MediaController
 import com.starkdroid.quicknotch.model.AppItem
-import com.starkdroid.quicknotch.model.ClockDateFormat
 import com.starkdroid.quicknotch.model.FavoritesRepository
+import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.model.VisualiserStyle
@@ -113,18 +105,15 @@ fun SettingsScreen(
         stringResource(Res.string.tab_widgets),
         stringResource(Res.string.tab_behavior)
     )
-    val tabIcons = listOf(Icons.Default.Tune, Icons.Default.Apps, Icons.Default.ToggleOn)
+    val tabIcons = listOf(AppIcons.Tune, AppIcons.Apps, AppIcons.ToggleOn)
     val tabDescriptions = listOf(
         stringResource(Res.string.settings_appearance_desc),
-        stringResource(Res.string.settings_widgets_desc),
+        null,
         stringResource(Res.string.settings_behavior_desc)
     )
 
     var showChangelogDialog by remember { mutableStateOf(false) }
 
-    // The calendar connection is a process-wide, file-backed thing (tokens on
-    // disk), not a screen concern: the widget reads its state, the notch reads
-    // the same flow, and only the actions are handed down.
     val calendarState by GoogleCalendar.state.collectAsState()
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
     val rendererLabel by RendererInfo.label.collectAsState()
@@ -133,19 +122,20 @@ fun SettingsScreen(
     // assignment; one writer drains the snapshots into a single disk write, so
     // no JSON is torn.
     val onResetDefaults: () -> Unit = {
+        val defaults = NotchConfig()
         repository.updateConfig {
             it.copy(
-                style = NotchStyle.NOTCH,
-                surface = NotchSurface.SOLID,
-                dockScaleFactor = 1.35f,
-                baseIconSizeDp = 38,
-                quickViewWidthDp = 150,
-                quickViewHeightDp = 30,
-                expandedNotchHeightDp = 78,
-                clockDate = true,
-                clockTime = true,
-                clock24Hour = false,
-                clockDateFormat = ClockDateFormat.DD_MMM
+                style = defaults.style,
+                surface = defaults.surface,
+                dockScaleFactor = defaults.dockScaleFactor,
+                baseIconSizeDp = defaults.baseIconSizeDp,
+                quickViewWidthDp = defaults.quickViewWidthDp,
+                quickViewHeightDp = defaults.quickViewHeightDp,
+                expandedNotchHeightDp = defaults.expandedNotchHeightDp,
+                clockDate = defaults.clockDate,
+                clockTime = defaults.clockTime,
+                clock24Hour = defaults.clock24Hour,
+                clockDateFormat = defaults.clockDateFormat
             )
         }
     }
@@ -186,7 +176,6 @@ fun SettingsScreen(
                     .background(SettingsSidebar)
                     .padding(horizontal = 14.dp, vertical = 18.dp)
             ) {
-                // Brand block.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(Res.drawable.quicknotch_icon),
@@ -228,7 +217,6 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Sidebar footer: platform tag + about entry.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -257,14 +245,13 @@ fun SettingsScreen(
                 ChangelogNavItem(onClick = { showChangelogDialog = true })
                 Spacer(modifier = Modifier.height(6.dp))
                 SidebarNavItem(
-                    icon = Icons.Default.Coffee,
+                    icon = AppIcons.Coffee,
                     label = stringResource(Res.string.support_kofi),
                     selected = false,
                     onClick = { ProjectLinks.open(ProjectLinks.KOFI) }
                 )
             }
 
-            // Hairline sidebar divider — solid, no gradient.
             Box(
                 modifier = Modifier
                     .width(1.dp)
@@ -278,7 +265,6 @@ fun SettingsScreen(
                     .fillMaxHeight()
                     .padding(horizontal = 26.dp, vertical = 20.dp)
             ) {
-                // Content header: animated title per tab + contextual actions.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -346,7 +332,6 @@ fun SettingsScreen(
     }
 }
 
-/** Content-header reset chip — only on Appearance, the page it affects. */
 @Composable
 private fun ContentHeaderReset(onReset: () -> Unit) {
     val hoverPress = rememberHoverPressState()
@@ -363,7 +348,7 @@ private fun ContentHeaderReset(onReset: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Default.Refresh,
+                imageVector = AppIcons.Refresh,
                 contentDescription = null,
                 tint = AccentRed,
                 modifier = Modifier.size(14.dp)
@@ -431,13 +416,11 @@ private fun ChangelogNavItem(onClick: () -> Unit) {
     }
     Box(modifier = Modifier.fillMaxWidth()) {
         SidebarNavItem(
-            icon = Icons.Default.NewReleases,
+            icon = AppIcons.NewReleases,
             label = stringResource(Res.string.changelog),
             selected = false,
             onClick = onClick
         )
-        // Overlaid rather than added to SidebarNavItem: keeping that signature
-        // stable keeps its long-standing detekt baseline entry valid.
         if (hasNews) {
             Box(
                 modifier = Modifier

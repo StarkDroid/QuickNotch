@@ -116,11 +116,7 @@ data class WidgetsConfig(
      * load null.
      */
     val weatherPlace: WeatherPlace? = null,
-    /** Display temperatures in Fahrenheit instead of Celsius. */
     val weatherFahrenheit: Boolean = false,
-    /**
-     * Tints condition glyphs per condition instead of the text tint.
-     */
     val waveformTint: WaveformTint = WaveformTint.ALBUM_ART,
     /**
      * Which visualiser shape the collapsed bars take. Defaults to the
@@ -217,10 +213,11 @@ data class NotchConfig(
      */
     val transparentInGame: Boolean = false,
     /**
-     * Backdrop blur strength for the Blurred surface: the captured strip's
-     * Gaussian sigma in dp. Old files load the default.
+     * Backdrop blur strength for the Blurred surface, 0..40 (see
+     * BlurRadiusMax). Defaults to the maximum: the slider exists to dial the
+     * frost down, not up. Old files without the field load the default.
      */
-    val blurRadius: Int = 22,
+    val blurRadius: Int = 40,
     /** Optional black scrim over the blurred backdrop; off keeps the raw blur. */
     val blurTint: Boolean = false,
     val widgets: WidgetsConfig = WidgetsConfig(),
@@ -244,7 +241,9 @@ data class NotchConfig(
     val clockTime: Boolean = true,
     val clock24Hour: Boolean = false,
     val clockDateFormat: ClockDateFormat = ClockDateFormat.DD_MMM,
-    val themeDark: Boolean = true
+    val themeDark: Boolean = true,
+    /** Tints the app with the OS accent colour instead of the bundled indigo. */
+    val useSystemAccent: Boolean = false
 ) {
     /**
      * True when the HUD is on and at least one metric is selected; every

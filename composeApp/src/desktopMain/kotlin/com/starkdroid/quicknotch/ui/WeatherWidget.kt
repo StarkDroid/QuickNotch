@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -43,7 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.contentDescription
@@ -54,8 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.weather_chip
-import com.starkdroid.quicknotch.generated.resources.weather_clear
-import com.starkdroid.quicknotch.generated.resources.weather_cloud
 import com.starkdroid.quicknotch.generated.resources.weather_cond_clear
 import com.starkdroid.quicknotch.generated.resources.weather_cond_cloudy
 import com.starkdroid.quicknotch.generated.resources.weather_cond_fog
@@ -66,7 +59,6 @@ import com.starkdroid.quicknotch.generated.resources.weather_cond_rain
 import com.starkdroid.quicknotch.generated.resources.weather_cond_snow
 import com.starkdroid.quicknotch.generated.resources.weather_cond_storm
 import com.starkdroid.quicknotch.generated.resources.weather_failed_hint
-import com.starkdroid.quicknotch.generated.resources.weather_fog
 import com.starkdroid.quicknotch.generated.resources.weather_high_low
 import com.starkdroid.quicknotch.generated.resources.weather_locating
 import com.starkdroid.quicknotch.generated.resources.weather_location_auto
@@ -75,14 +67,8 @@ import com.starkdroid.quicknotch.generated.resources.weather_location_search_hin
 import com.starkdroid.quicknotch.generated.resources.weather_location_title
 import com.starkdroid.quicknotch.generated.resources.weather_location_use_auto
 import com.starkdroid.quicknotch.generated.resources.weather_never_synced
-import com.starkdroid.quicknotch.generated.resources.weather_night
-import com.starkdroid.quicknotch.generated.resources.weather_partly
-import com.starkdroid.quicknotch.generated.resources.weather_partly_night
 import com.starkdroid.quicknotch.generated.resources.weather_precip
-import com.starkdroid.quicknotch.generated.resources.weather_rain
 import com.starkdroid.quicknotch.generated.resources.weather_refresh
-import com.starkdroid.quicknotch.generated.resources.weather_snow
-import com.starkdroid.quicknotch.generated.resources.weather_storm
 import com.starkdroid.quicknotch.generated.resources.weather_today
 import com.starkdroid.quicknotch.generated.resources.weather_unavailable
 import com.starkdroid.quicknotch.generated.resources.weather_unit_celsius
@@ -108,12 +94,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * WMO groups to packaged condition glyphs; clear and partly resolve to the
- * moon variant after dark.
+ * WMO groups to condition glyphs; clear and partly resolve to the moon
+ * variant after dark.
  */
 internal enum class WeatherCondition {
     CLEAR, PARTLY, CLOUDY, FOG, RAIN, SNOW, STORM;
@@ -131,19 +116,16 @@ internal enum class WeatherCondition {
     }
 }
 
-@Composable
-internal fun WeatherCondition.painter(isDay: Boolean = true): Painter = painterResource(
-    when (this) {
-        WeatherCondition.CLEAR -> if (isDay) Res.drawable.weather_clear else Res.drawable.weather_night
-        WeatherCondition.PARTLY ->
-            if (isDay) Res.drawable.weather_partly else Res.drawable.weather_partly_night
-        WeatherCondition.CLOUDY -> Res.drawable.weather_cloud
-        WeatherCondition.FOG -> Res.drawable.weather_fog
-        WeatherCondition.RAIN -> Res.drawable.weather_rain
-        WeatherCondition.SNOW -> Res.drawable.weather_snow
-        WeatherCondition.STORM -> Res.drawable.weather_storm
-    }
-)
+/** Lucide condition glyph; clear/partly resolve to the moon variant after dark. */
+internal fun WeatherCondition.icon(isDay: Boolean = true): ImageVector = when (this) {
+    WeatherCondition.CLEAR -> if (isDay) AppIcons.WbSunny else AppIcons.Moon
+    WeatherCondition.PARTLY -> if (isDay) AppIcons.CloudSun else AppIcons.CloudMoon
+    WeatherCondition.CLOUDY -> AppIcons.Cloud
+    WeatherCondition.FOG -> AppIcons.CloudFog
+    WeatherCondition.RAIN -> AppIcons.CloudRain
+    WeatherCondition.SNOW -> AppIcons.CloudSnow
+    WeatherCondition.STORM -> AppIcons.CloudLightning
+}
 
 @Composable
 internal fun WeatherCondition.label(isDay: Boolean = true): String = stringResource(
@@ -194,9 +176,9 @@ internal fun WeatherQuickChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = condition.painter(data.now.isDay),
+            imageVector = condition.icon(data.now.isDay),
             contentDescription = null,
-            tint = Color.Unspecified,
+            tint = tint,
             modifier = Modifier.size(16.dp)
         )
         Text(
@@ -239,11 +221,7 @@ internal fun WeatherNotchPage(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(15.dp),
-                color = AccentSolid,
-                strokeWidth = 2.dp
-            )
+            AccentSpinner()
         }
         data == null -> {
             // Failed with nothing cached: an honest error plus a retry that
@@ -254,32 +232,41 @@ internal fun WeatherNotchPage(
                 onRefresh = onRefresh
             )
         }
-        else -> Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            WeatherCurrentBlock(data = data, fahrenheit = fahrenheit)
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .width(1.dp)
-                    .height(40.dp)
-                    .background(NotchBorder)
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            // One-shot flourish behind the content whenever this page is the
+            // one under the pager in the expanded notch (interactive is exactly
+            // that: dock open and this page centred).
+            WeatherEffectOverlay(
+                condition = WeatherCondition.of(data.now.code),
+                isDay = data.now.isDay,
+                playing = interactive
             )
-            data.days.take(7).forEachIndexed { index, day ->
-                if (index > 0) Spacer(modifier = Modifier.width(2.dp))
-                WeatherDayTile(
-                    day = day,
-                    today = index == 0,
-                    fahrenheit = fahrenheit,
-                                        modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WeatherCurrentBlock(data = data, fahrenheit = fahrenheit)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .width(1.dp)
+                        .height(40.dp)
+                        .background(NotchBorder)
                 )
+                data.days.take(7).forEachIndexed { index, day ->
+                    if (index > 0) Spacer(modifier = Modifier.width(2.dp))
+                    WeatherDayTile(
+                        day = day,
+                        today = index == 0,
+                        fahrenheit = fahrenheit,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 }
 
-/** Failed-with-no-cache branch of the page: honest error + tap-to-retry. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun WeatherErrorPage(interactive: Boolean, onRefresh: () -> Unit) {
@@ -331,7 +318,6 @@ private fun WeatherErrorPage(interactive: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-/** Left anchor: glyph + temperature over place, high/low and precip/UV. */
 @Composable
 private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     val condition = WeatherCondition.of(data.now.code)
@@ -339,9 +325,9 @@ private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     Column(modifier = Modifier.width(132.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                painter = condition.painter(data.now.isDay),
+                imageVector = condition.icon(data.now.isDay),
                 contentDescription = null,
-                tint = Color.Unspecified,
+                tint = TextPrimary,
                 modifier = Modifier.size(30.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -402,7 +388,6 @@ private fun WeatherCurrentBlock(data: WeatherData, fahrenheit: Boolean) {
     }
 }
 
-/** One outlook day: weekday over glyph over high/low. Outlook days are daytime. */
 @Composable
 private fun WeatherDayTile(
     day: WeatherDay,
@@ -426,9 +411,9 @@ private fun WeatherDayTile(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Icon(
-            painter = condition.painter(isDay = true),
+            imageVector = condition.icon(isDay = true),
             contentDescription = condition.label(isDay = true),
-            tint = Color.Unspecified,
+            tint = TextPrimary,
             modifier = Modifier.size(15.dp)
         )
         Spacer(modifier = Modifier.height(3.dp))
@@ -454,7 +439,6 @@ private fun WeatherDayTile(
     }
 }
 
-/** Short weekday name in the system locale ("Mon"), from an ISO date. */
 private fun weatherDow(dateIso: String): String = runCatching {
     LocalDate.parse(dateIso).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 }.getOrNull() ?: dateIso
@@ -539,7 +523,7 @@ private fun WeatherStatusRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = if (data != null && data.fetchedAtMillis > 0L) {
-                    stringResource(Res.string.weather_updated, weatherAgo(data.fetchedAtMillis))
+                    stringResource(Res.string.weather_updated, relativeTime(data.fetchedAtMillis))
                 } else {
                     stringResource(Res.string.weather_never_synced)
                 },
@@ -550,14 +534,10 @@ private fun WeatherStatusRow(
         Spacer(modifier = Modifier.width(10.dp))
         if (fetching) {
             Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(15.dp),
-                    color = AccentSolid,
-                    strokeWidth = 2.dp
-                )
+                AccentSpinner()
             }
         } else {
-            CalendarActionChipShim(
+            CalendarActionChip(
                 text = stringResource(Res.string.weather_refresh),
                 onClick = onRefresh
             )
@@ -565,10 +545,6 @@ private fun WeatherStatusRow(
     }
 }
 
-/**
- * Pins the feed to a searched place; reset returns to IP location, and
- * search is debounced.
- */
 @Composable
 private fun WeatherLocationSection(
     manualPlace: WeatherPlace?,
@@ -626,10 +602,6 @@ private fun WeatherLocationSection(
     }
 }
 
-/**
- * Title over the active place (the manual pick, else the auto city), with the
- * reset chip while a manual place is pinned.
- */
 @Composable
 private fun WeatherLocationHeader(
     manualPlace: WeatherPlace?,
@@ -715,7 +687,7 @@ private fun WeatherLocationField(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Search,
+                        AppIcons.Search,
                         contentDescription = null,
                         tint = TextMuted,
                         modifier = Modifier.size(16.dp)
@@ -745,7 +717,6 @@ private fun WeatherLocationField(
     }
 }
 
-/** Spinner mid-search, clear button when there is text, else nothing. */
 @Composable
 private fun WeatherLocationFieldTrailing(
     searching: Boolean,
@@ -753,11 +724,7 @@ private fun WeatherLocationFieldTrailing(
 ) {
     Spacer(modifier = Modifier.width(4.dp))
     if (searching) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(12.dp),
-            color = AccentSolid,
-            strokeWidth = 2.dp
-        )
+        AccentSpinner(12.dp)
     } else {
         Box(
             modifier = Modifier
@@ -766,7 +733,7 @@ private fun WeatherLocationFieldTrailing(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Default.Close,
+                AppIcons.Close,
                 contentDescription = null,
                 tint = TextMuted,
                 modifier = Modifier.size(14.dp)
@@ -775,7 +742,6 @@ private fun WeatherLocationFieldTrailing(
     }
 }
 
-/** Search outcomes: spinner, empty note, or the place rows. */
 @Composable
 private fun WeatherLocationResults(
     searching: Boolean,
@@ -789,11 +755,7 @@ private fun WeatherLocationResults(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(15.dp),
-                color = AccentSolid,
-                strokeWidth = 2.dp
-            )
+            AccentSpinner()
         }
         results.isEmpty() -> {
             if (searched) {
@@ -817,7 +779,6 @@ private fun WeatherLocationResults(
     }
 }
 
-/** One geocoded place: label row with a check on the active pick. */
 @Composable
 private fun WeatherLocationResultRow(
     place: WeatherPlace,
@@ -846,7 +807,7 @@ private fun WeatherLocationResultRow(
         if (selected) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                Icons.Default.Check,
+                AppIcons.Check,
                 contentDescription = null,
                 tint = AccentSolid,
                 modifier = Modifier.size(14.dp)
@@ -855,38 +816,4 @@ private fun WeatherLocationResultRow(
     }
 }
 
-/**
- * The refresh chip the calendar card uses, minus the calendar coupling. Kept
- * local (not shared chrome) because it is one call site: promoting it would
- * pretend at reuse that does not exist.
- */
-@Composable
-private fun CalendarActionChipShim(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(AccentSolid)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = text,
-            style = AppTypography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF1A1B25)
-        )
-    }
-}
 
-/** "just now" / "12 min ago" / a clock time once it is old enough to be a time. */
-internal fun weatherAgo(millis: Long): String {
-    val elapsed = System.currentTimeMillis() - millis
-    val minutes = elapsed / 60_000L
-    return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        else -> java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-            .withZone(java.time.ZoneId.systemDefault())
-            .format(java.time.Instant.ofEpochMilli(millis))
-    }
-}

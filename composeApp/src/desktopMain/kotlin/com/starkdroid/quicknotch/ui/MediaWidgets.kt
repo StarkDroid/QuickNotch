@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,14 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +44,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
@@ -77,12 +76,13 @@ import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.model.VisualiserStyle
-import com.starkdroid.quicknotch.theme.TextPrimary
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 
@@ -137,20 +137,18 @@ internal fun VinylDisc(
     var angle by remember { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
     val spinning = playing && animate
-    if (spinning) {
-        // Accumulate frame deltas so pause/resume is seamless: the effect stops on cancel and
-        // skipped frames still count, so the budget caps writes, never speed.
-        LaunchedEffect(spinning) {
-            // A `delay` tick, not `withFrameNanos`: awaiting the frame clock subscribes the whole
-            // scene to display rate, which cost ~16% of a core even at a 10 writes/s cap.
-            var last = System.nanoTime()
-            while (true) {
-                delay(step.value)
-                val now = System.nanoTime()
-                val dt = (now - last) / 1e9f
-                last = now
-                angle += dt * (360f / 12f) // one turn per 12s
-            }
+    // Accumulate frame deltas so pause/resume is seamless: the budget caps writes, never speed.
+    // A `delay` tick, not `withFrameNanos`: awaiting the frame clock subscribes the whole
+    // scene to display rate, which cost ~16% of a core even at a 10 writes/s cap.
+    LaunchedEffect(spinning) {
+        if (!spinning) return@LaunchedEffect
+        var last = System.nanoTime()
+        while (true) {
+            delay(step.value)
+            val now = System.nanoTime()
+            val dt = (now - last) / 1e9f
+            last = now
+            angle += dt * (360f / 12f) // one turn per 12s
         }
     }
 
@@ -175,30 +173,77 @@ internal fun VinylDisc(
                 .background(VinylDiscFill)
                 .border(1.dp, VinylRing, CircleShape)
         )
+        // At expanded size the cover sits inside a real record rim: groove rings on the
+        // black vinyl around it, plus a rim marker so the turn reads even on square art.
+        // The small collapsed disc keeps the full-bleed cover instead.
+        val detailed = size >= 40.dp
+        if (detailed) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val grooveStroke = 1.dp.toPx()
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val radii = listOf(0.485f, 0.44f, 0.395f, 0.35f)
+                radii.forEachIndexed { index, fraction ->
+                    drawCircle(
+                        color = if (index % 2 == 0) {
+                            Color.White.copy(alpha = 0.16f)
+                        } else {
+                            Color.Black.copy(alpha = 0.42f)
+                        },
+                        radius = this.size.minDimension * fraction / 2f,
+                        center = center,
+                        style = Stroke(width = grooveStroke)
+                    )
+                }
+            }
+        }
         if (art != null) {
             Image(
                 bitmap = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
+                modifier = if (detailed) {
+                    Modifier
+                        .size(size * 0.79f)
+                        .clip(CircleShape)
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                }
             )
         } else {
             Icon(
-                imageVector = Icons.Default.MusicNote,
+                imageVector = AppIcons.MusicNote,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.size(size * 0.5f)
             )
         }
+        if (detailed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = size * 0.045f)
+                    .size(size * 0.05f)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.55f))
+            )
+        }
         Box(
             modifier = Modifier
-                .size(size * 0.22f)
+                .size(size * if (detailed) 0.15f else 0.22f)
                 .clip(CircleShape)
                 .background(Color(0xFF07080C))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-        )
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(size * 0.045f)
+                    .clip(CircleShape)
+                    .background(LiveAccent.copy(alpha = 0.9f))
+            )
+        }
     }
 }
 
@@ -215,10 +260,7 @@ internal fun MarqueeText(
     fontSize: TextUnit,
     fontWeight: FontWeight,
     modifier: Modifier = Modifier,
-    lineHeight: TextUnit = TextUnit.Unspecified,
-    // Callers can hold the scroll still (the settings preview does); the travel
-    // itself ticks at the [AnimationBudget] rate in the draw phase.
-    animate: Boolean = true
+    lineHeight: TextUnit = TextUnit.Unspecified
 ) {
     val measurer = rememberTextMeasurer()
     val textStyle = remember(color, fontSize, fontWeight, lineHeight) {
@@ -244,12 +286,11 @@ internal fun MarqueeText(
     val durationMs = (travelPx * 1000 / 30).coerceIn(2500, 20000)
     val speedPxPerSecond = travelPx * 1000f / durationMs
 
-    // Real frame deltas written at the [AnimationBudget] rate: the old InfiniteTransition ran at
-    // display rate, so a long title forced a full overlay repaint every frame.
+    // Real frame deltas written at the [AnimationBudget] rate; read only in the draw phase.
     var scrollX by remember(text, travelPx) { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
-    LaunchedEffect(needsMarquee, animate, travelPx, speedPxPerSecond) {
-        if (!needsMarquee || !animate) {
+    LaunchedEffect(needsMarquee, travelPx, speedPxPerSecond) {
+        if (!needsMarquee) {
             scrollX = 0f
             return@LaunchedEffect
         }
@@ -311,17 +352,20 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
     ) {
         Text(
             text = formatMs(ms),
-            color = Color.White.copy(alpha = 0.5f),
+            color = Color.White.copy(alpha = 0.62f),
             fontSize = 10.sp,
             lineHeight = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
 
 /**
- * Playhead strip: a track, an album-coloured fill and a head when seeking is available; macOS
- * stays display-only, matching MediaRemote. The accent is a plain Color, never a per-frame brush.
+ * Material 3 wavy playhead: a sine track in the accent colour up to the thumb,
+ * faded behind it, with a round thumb when seeking is available; macOS stays
+ * display-only, matching MediaRemote. Dragging scrubs locally and seeks once
+ * on release — seeking per drag event spawned a PowerShell per event and
+ * could swamp the media app.
  */
 @Composable
 internal fun TrackProgress(
@@ -334,73 +378,84 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val barHeight = 4.dp
-    val headSize = 10.dp
-    val laneInset = headSize / 2
-    val clamped = fraction.coerceIn(0f, 1f)
+    val headSize = 11.dp
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    val effective = (scrub ?: fraction).coerceIn(0f, 1f)
+    fun ratio(x: Float, width: Int): Float =
+        (x / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(16.dp)
+            .height(20.dp)
             .then(
                 if (canSeek) {
                     Modifier.pointerInput(durationMs) {
                         detectTapGestures { position ->
-                            val ratio = (position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            onSeek((durationMs.toFloat() * ratio).roundToInt().toLong())
+                            onSeek((durationMs * ratio(position.x, size.width)).roundToLong())
                         }
                     }.pointerInput(durationMs) {
-                        detectDragGestures { change, _ ->
-                            val ratio = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            onSeek((durationMs.toFloat() * ratio).roundToInt().toLong())
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                scrub = ratio(offset.x, size.width)
+                            },
+                            onDragEnd = {
+                                val target = scrub
+                                scrub = null
+                                if (target != null) {
+                                    onSeek((durationMs * target).roundToLong())
+                                }
+                            },
+                            onDragCancel = { scrub = null }
+                        ) { change, _ ->
+                            change.consume()
+                            scrub = ratio(change.position.x, size.width)
                         }
                     }
                 } else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Track + fill share an inset lane so the head can sit flush with the
-        // 0% and 100% marks without spilling off the leading/trailing edges.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = laneInset),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(barHeight)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-            )
-            if (clamped > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clamped)
-                        .height(barHeight)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
-        }
-        // The head tracks the fill tip inside the same inset lane.
-        if (canSeek) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = laneInset),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(Modifier.fillMaxWidth(clamped)) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(headSize)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(2.dp, accent, CircleShape)
-                    )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val inset = (headSize / 2).toPx()
+            val left = inset
+            val right = size.width - inset
+            val laneW = right - left
+            if (laneW <= 0f) return@Canvas
+            val centerY = size.height / 2f
+            val amplitude = 3.dp.toPx()
+            val wavelength = 34.dp.toPx()
+            val stepPx = 3.dp.toPx()
+            fun wavePath(endX: Float): Path {
+                val path = Path()
+                var x = left
+                path.moveTo(x, centerY)
+                while (x < endX) {
+                    val nx = minOf(x + stepPx, endX)
+                    val fx = (nx - left) / laneW
+                    val envelope = minOf(1f, fx / 0.05f, (1f - fx) / 0.05f)
+                    val y = centerY +
+                        sin(2.0 * PI * (nx - left) / wavelength).toFloat() * amplitude * envelope
+                    path.lineTo(nx, y)
+                    x = nx
                 }
+                return path
+            }
+            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawPath(wavePath(right), Color.White.copy(alpha = 0.18f), style = stroke)
+            val tipX = left + effective * laneW
+            if (effective > 0f) {
+                drawPath(wavePath(tipX), accent, style = stroke)
+            }
+            if (canSeek) {
+                val radius = headSize.toPx() / 2f
+                drawCircle(Color.White, radius = radius, center = Offset(tipX, centerY))
+                drawCircle(
+                    accent,
+                    radius = radius,
+                    center = Offset(tipX, centerY),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            } else {
+                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, centerY))
             }
         }
     }
@@ -419,7 +474,8 @@ internal fun TransportControls(
      */
     accent: Color = LiveAccent
 ) {
-    val tint = TextPrimary.copy(alpha = if (enabled) 0.9f else 0.3f)
+    // Transport icons sit on the notch's dark glass, which ignores the app theme.
+    val tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f)
     // Optimistic play/pause: the bridge only reports back on its next poll (up to ~2s), so the
     // flip lands on press and reconciles with the session state, or after 3s if the command was lost.
     var pendingPlay by remember { mutableStateOf<Boolean?>(null) }
@@ -433,30 +489,36 @@ internal fun TransportControls(
     val showPlaying = pendingPlay ?: (state == PlaybackState.PLAYING)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Plain sized-Box clickables instead of IconButton: Material3 inflates every IconButton
-        // to a 48dp target, which on this 4dp-apart row made clicks land on the neighbour.
+        // to a 48dp target, which on this 6dp-apart row made clicks land on the neighbour.
         TransportButton(
             onClick = {
                 media.previous()
             },
             enabled = enabled,
-            size = 30.dp,
-            iconSize = 19.dp,
-            icon = Icons.Default.SkipPrevious,
+            size = 32.dp,
+            iconSize = 20.dp,
+            icon = AppIcons.SkipPrevious,
             contentDescription = stringResource(Res.string.music_previous),
             tint = tint
         )
         var playHovered by remember { mutableStateOf(false) }
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPressed by playInteraction.collectIsPressedAsState()
         val playScale by animateFloatAsState(
-            targetValue = if (playHovered && enabled) 1.12f else 1f,
+            targetValue = when {
+                playPressed && enabled -> 0.9f
+                playHovered && enabled -> 1.08f
+                else -> 1f
+            },
             animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
             label = "playHover"
         )
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(40.dp)
                 .graphicsLayer {
                     scaleX = playScale
                     scaleY = playScale
@@ -474,8 +536,8 @@ internal fun TransportControls(
                             .onPointerEvent(PointerEventType.Enter) { playHovered = true }
                             .onPointerEvent(PointerEventType.Exit) { playHovered = false }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                                interactionSource = playInteraction,
+                                indication = ripple(color = Color.White.copy(alpha = 0.35f)),
                                 role = Role.Button
                             ) {
                                 pendingPlay = !(state == PlaybackState.PLAYING)
@@ -488,12 +550,12 @@ internal fun TransportControls(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (showPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                imageVector = if (showPlaying) AppIcons.Pause else AppIcons.Play,
                 contentDescription = stringResource(
                     if (showPlaying) Res.string.music_pause else Res.string.music_play
                 ),
                 tint = Color.Black.copy(alpha = 0.85f),
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         TransportButton(
@@ -501,9 +563,9 @@ internal fun TransportControls(
                 media.next()
             },
             enabled = enabled,
-            size = 30.dp,
-            iconSize = 19.dp,
-            icon = Icons.Default.SkipNext,
+            size = 32.dp,
+            iconSize = 20.dp,
+            icon = AppIcons.SkipNext,
             contentDescription = stringResource(Res.string.music_next),
             tint = tint
         )
@@ -513,7 +575,7 @@ internal fun TransportControls(
 /**
  * One flat transport button: hit area equals drawn area, no Material touch-target inflation.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TransportButton(
     onClick: () -> Unit,
@@ -525,10 +587,16 @@ private fun TransportButton(
     tint: Color
 ) {
     var hovered by remember { mutableStateOf(false) }
-    // Slight spring scale-up on hover: the affordance that the button is
-    // clickable, matching the play button's hover.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Hover grows the glyph; a press squashes it, and the spring releases it
+    // with a small bounce back to the hover size.
     val scale by animateFloatAsState(
-        targetValue = if (hovered && enabled) 1.16f else 1f,
+        targetValue = when {
+            pressed && enabled -> 0.88f
+            hovered && enabled -> 1.12f
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
         label = "transportHover"
     )
@@ -539,6 +607,7 @@ private fun TransportButton(
                 scaleX = scale
                 scaleY = scale
             }
+            .clip(CircleShape)
             .then(
                 // Pointer modifiers exist only while the page is interactive: clickable(enabled = false)
                 // still hit-tests, so an inactive page would keep intercepting input in its slot.
@@ -547,8 +616,8 @@ private fun TransportButton(
                         .onPointerEvent(PointerEventType.Enter) { hovered = true }
                         .onPointerEvent(PointerEventType.Exit) { hovered = false }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            interactionSource = interaction,
+                            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
                             role = Role.Button,
                             onClick = onClick
                         )
@@ -569,10 +638,9 @@ private fun TransportButton(
 
 
 
-/** Default bar tint: the same brightness the collapsed title uses. */
 internal val WaveformWhite = Color(0xEBFFFFFF)
 
-private const val TAU = 6.2831855f
+internal const val TAU = 6.2831855f
 
 /**
  * Fraction of the band every bar keeps when paused: a flat line across the middle, the resting
@@ -580,7 +648,6 @@ private const val TAU = 6.2831855f
  */
 private const val WaveformFlatFraction = 0.12f
 
-/** Seconds for the bars to fall to (or climb back from) the flat line. */
 private const val WaveformRampSec = 0.25f
 
 /**
@@ -593,21 +660,13 @@ internal fun MusicWaveform(
     animate: Boolean = true,
     modifier: Modifier = Modifier,
     color: Color = WaveformWhite,
-    /** 0 derives the count from the available width, so the lane reads as an
-     *  analyser at any slot size; pass a fixed number for a compact preview. */
-    bars: Int = 0,
-    barPitch: Dp = 6.dp,
     style: VisualiserStyle = VisualiserStyle.WAVEFORM
 ) {
     // Resolve the bar count in composition, not from an onSizeChanged write: the band table and
     // the draw loop must share one value, or the index runs past a stale table.
     BoxWithConstraints(modifier) {
-        val count = if (bars > 0) {
-            bars
-        } else {
-            val pitchPx = with(LocalDensity.current) { barPitch.toPx() }
-            (constraints.maxWidth / pitchPx).roundToInt().coerceIn(8, 40)
-        }
+        val pitchPx = with(LocalDensity.current) { 6.dp.toPx() }
+        val count = (constraints.maxWidth / pitchPx).roundToInt().coerceIn(8, 40)
         val shape = remember(count) { WaveformBands(count) }
         WaveformCanvas(
             count = count,

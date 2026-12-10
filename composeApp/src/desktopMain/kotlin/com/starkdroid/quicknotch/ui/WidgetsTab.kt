@@ -19,20 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -123,13 +110,13 @@ internal fun WidgetsTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 12.dp)
     ) {
         item(key = "pinnedApps") {
             TabEntrance(index = 0) {
                 WidgetAccordion(
-                    icon = Icons.Default.Apps,
+                    icon = AppIcons.Apps,
                     title = stringResource(Res.string.widget_apps_title),
                     enabled = config.widgets.pinnedAppsEnabled,
                     onToggleEnabled = { enabled ->
@@ -150,14 +137,14 @@ internal fun WidgetsTab(
                             fixedHeight = true
                         )
 
-                        HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+                        SettingsDivider()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             BehaviorSwitchRow(
-                                icon = Icons.AutoMirrored.Filled.Label,
+                                icon = AppIcons.Label,
                                 title = stringResource(Res.string.show_labels_title),
                                 checked = config.showTooltips,
                                 onCheckedChange = { checked ->
@@ -172,7 +159,7 @@ internal fun WidgetsTab(
         item(key = "nowPlaying") {
             TabEntrance(index = 1) {
                 WidgetAccordion(
-                    icon = Icons.Default.MusicNote,
+                    icon = AppIcons.MusicNote,
                     title = stringResource(Res.string.widget_music_title),
                     enabled = config.widgets.nowPlayingEnabled,
                     onToggleEnabled = { enabled ->
@@ -182,8 +169,8 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         NowPlayingStatus(config = config, media = media)
@@ -196,14 +183,14 @@ internal fun WidgetsTab(
                             lineHeight = 16.sp
                         )
 
-                        HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+                        SettingsDivider()
 
                         // Visualiser lives inside Now Playing: it is the
                         // collapsed face of this widget, not a widget of its
                         // own — the toggle, shape, colour, preview and title
                         // switch all sit together here.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.BarChart,
+                            icon = AppIcons.BarChart,
                             title = stringResource(Res.string.visualiser_section_title),
                             checked = config.widgets.showCollapsedWaveform,
                             onCheckedChange = { checked ->
@@ -273,7 +260,7 @@ internal fun WidgetsTab(
                         // are on screen, so it lives with them rather than as a
                         // dead switch elsewhere.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.VisibilityOff,
+                            icon = AppIcons.VisibilityOff,
                             title = stringResource(Res.string.waveform_hide_title),
                             checked = config.widgets.waveformHidesTitle,
                             onCheckedChange = { checked ->
@@ -281,12 +268,8 @@ internal fun WidgetsTab(
                             }
                         )
 
-                        // The outline progress ring rides the island's edge
-                        // beside the bars (or without them), so its toggle
-                        // sits with the bars rather than as a dead switch
-                        // elsewhere.
                         BehaviorSwitchRow(
-                            icon = Icons.Default.Timeline,
+                            icon = AppIcons.Timeline,
                             title = stringResource(Res.string.progress_border_title),
                             checked = config.widgets.showProgressBorder,
                             onCheckedChange = { checked ->
@@ -294,7 +277,7 @@ internal fun WidgetsTab(
                             }
                         )
 
-                        HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+                        SettingsDivider()
 
                         if (!isStyleEligibleForLiveActivity(config)) {
                             Text(
@@ -312,7 +295,7 @@ internal fun WidgetsTab(
         item(key = "calendar") {
             TabEntrance(index = 2) {
                 WidgetAccordion(
-                    icon = Icons.Default.CalendarMonth,
+                    icon = AppIcons.CalendarMonth,
                     title = stringResource(Res.string.calendar_section_title),
                     enabled = config.widgets.showCalendar,
                     onToggleEnabled = { enabled ->
@@ -322,10 +305,10 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
                     ) {
-                        CalendarWidget(
+                        CalendarConnectRow(
                             state = calendarState,
                             refreshing = calendarRefreshing,
                             onConnect = onConnectCalendar,
@@ -338,13 +321,11 @@ internal fun WidgetsTab(
             }
         }
         item(key = "weather") {
-            // The tab owns this subscription like every other: config drives
-            // the toggles, the controller's flow drives the status row.
             val weatherState by Weather.state.collectAsState()
             val weatherFetching by Weather.fetching.collectAsState()
             TabEntrance(index = 3) {
                 WidgetAccordion(
-                    icon = Icons.Default.WbSunny,
+                    icon = AppIcons.WbSunny,
                     title = stringResource(Res.string.weather_section_title),
                     enabled = config.widgets.showWeather,
                     onToggleEnabled = { enabled ->
@@ -354,8 +335,8 @@ internal fun WidgetsTab(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 14.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
                     ) {
                         WeatherSettings(
                             state = weatherState,
@@ -381,7 +362,7 @@ internal fun WidgetsTab(
             TabEntrance(index = 4) {
                 Column {
                     WidgetAccordion(
-                        icon = Icons.Default.Memory,
+                        icon = AppIcons.Memory,
                         title = stringResource(Res.string.system_section_title),
                         enabled = config.widgets.showSystem,
                         onToggleEnabled = { enabled ->
@@ -391,8 +372,8 @@ internal fun WidgetsTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp)
-                                .padding(bottom = 14.dp),
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
@@ -420,20 +401,15 @@ internal fun WidgetsTab(
     }
 }
 
-/**
- * The gaming HUD switches, next to the System widget because the HUD
- * reads the same poller. The exclusive-fullscreen caveat sits under the
- * switch.
- */
 @Composable
 private fun GamingWidgetRows(
     config: NotchConfig,
     onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
 ) {
-    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+    SettingsDivider()
 
     BehaviorSwitchRow(
-        icon = Icons.Default.SportsEsports,
+        icon = AppIcons.SportsEsports,
         title = stringResource(Res.string.game_hud_toggle_title),
         subtitle = stringResource(Res.string.game_hud_toggle_hint),
         checked = config.widgets.showGameHud,
@@ -451,19 +427,18 @@ private fun GamingWidgetRows(
         color = TextMuted,
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        // Align with the switch's title (8 dp row inset + 30 dp icon +
-        // 12 dp gap), so the caveat reads as part of the HUD row.
-        modifier = Modifier.padding(start = 50.dp, end = 8.dp)
+        // Aligned with the switch titles above (see SwitchTitleIndent).
+        modifier = Modifier.padding(start = SwitchTitleIndent, end = 8.dp)
     )
 
     if (config.widgets.showGameHud) {
         GameMetricRow(config = config, onUpdate = onUpdate)
     }
 
-    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+    SettingsDivider()
 
     BehaviorSwitchRow(
-        icon = Icons.Default.Visibility,
+        icon = AppIcons.Visibility,
         title = stringResource(Res.string.game_transparent_title),
         subtitle = stringResource(Res.string.game_transparent_hint),
         checked = config.transparentInGame,
@@ -473,10 +448,6 @@ private fun GamingWidgetRows(
     )
 }
 
-/**
- * The per-cell switch row: a caption plus five compact chips. Extracted from
- * [GamingWidgetRows] so each stays one readable screenful.
- */
 @Composable
 private fun GameMetricRow(config: NotchConfig, onUpdate: ((NotchConfig) -> NotchConfig) -> Unit) {
     val metrics = config.widgets.gameMetrics
@@ -491,12 +462,12 @@ private fun GameMetricRow(config: NotchConfig, onUpdate: ((NotchConfig) -> Notch
         style = AppTypography.labelSmall,
         color = TextMuted,
         fontSize = 10.5.sp,
-        modifier = Modifier.padding(start = 50.dp, end = 8.dp)
+        modifier = Modifier.padding(start = SwitchTitleIndent, end = 8.dp)
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 50.dp, end = 8.dp),
+            .padding(start = 41.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         GameMetricChip(stringResource(Res.string.game_hud_fps), metrics.fps) { on ->
@@ -552,10 +523,6 @@ private fun GameMetricChip(label: String, selected: Boolean, onToggle: (Boolean)
     }
 }
 
-/**
- * Green dot while media feeds the notch, otherwise the rendered state.
- * Collects the session itself.
- */
 @Composable
 internal fun NowPlayingStatus(
     config: NotchConfig,
@@ -574,8 +541,7 @@ internal fun NowPlayingStatus(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Pulsing dot when live: solid green with a soft outer ring, flat grey
-        // otherwise. No animation loop — the dot is state, not motion.
+        // Solid green dot with a soft outer ring when live, flat grey otherwise.
         Box(
             modifier = Modifier
                 .size(8.dp)

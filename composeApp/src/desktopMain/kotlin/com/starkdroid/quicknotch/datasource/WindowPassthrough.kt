@@ -168,8 +168,6 @@ internal fun resolveMacWindowPtr(window: Window): Long? {
     return null
 }
 
-// Windows: hold the whole window click-through unless the cursor is on the island.
-
 /**
  * The overlay is one rectangular window, so only the island should take input.
  * `WS_EX_TRANSPARENT` on a layered window makes every click pass to whatever
@@ -317,8 +315,6 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
     }
 }
 
-// macOS: whole-window mouse transparency, cursor-gated.
-
 /**
  * ignoresMouseEvents has no per-region form, so the window stays transparent
  * unless the real cursor is over the island. The cursor check uses the
@@ -443,8 +439,8 @@ private class MacClickThrough(private val window: Window) : WindowPassthroughPla
                 MouseEvent.MOUSE_MOVED,
                 System.currentTimeMillis(),
                 0,
-                cursor.x - origin.x,
-                cursor.y - origin.y,
+                cursor.x - origin.x - window.insets.left,
+                cursor.y - origin.y - window.insets.top,
                 0,
                 false
             )

@@ -42,7 +42,6 @@
     <string name="tab_widgets">Widgets</string>
     <string name="tab_behavior">Behavior</string>
     <string name="settings_appearance_desc">Notch silhouette, surface finish, icon magnification and the idle clock.</string>
-    <string name="settings_widgets_desc">Pinned apps, Now Playing, System, Weather and Calendar — flip the notch open and scroll to move between them.</string>
     <string name="settings_behavior_desc">How QuickNotch starts, layers and gets out of your way.</string>
 
     <!-- Enum labels: notch style -->
@@ -59,6 +58,7 @@
     <string name="reset">Reset</string>
     <string name="notch_style">Notch Style</string>
     <string name="surface_theme">Surface Theme</string>
+    <string name="welcome_greeting">Welcome</string>
     <string name="blur_intensity_title">Blur Intensity</string>
     <string name="blur_tint_title">Black Tint</string>
     <string name="fisheye_title">Icon Fish-eye Magnification</string>
@@ -224,6 +224,8 @@ Add apps from the list on the right.</string>
     <string name="autostart_title_windows">Start on Windows Boot</string>
     <string name="always_on_top_title">Always on Top</string>
     <string name="collapse_on_launch_title">Collapse on Launch</string>
+    <string name="light_mode_title">Light Mode</string>
+    <string name="system_accent_title">Use System Accent</string>
 
     <!-- Changelog dialog -->
     <string name="changelog_header">Changelog</string>

@@ -30,7 +30,10 @@ internal object NotificationCount {
     /** Latest notification count from the OS store; null while unreadable. */
     val count: StateFlow<Int?> = _count.asStateFlow()
 
+    @Volatile
     private var scope: CoroutineScope? = null
+
+    @Volatile
     private var job: Job? = null
 
     fun start() {

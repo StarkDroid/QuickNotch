@@ -66,46 +66,52 @@
 		pointer-events: none;
 	}
 
-	/* The notch itself. Flat against the top edge — square upper corners, only
-	   the two facing the page rounded — and it grows inside the wrapper's fixed
-	   height, so opening never nudges the layout. Width, height and padding are
-	   plain lengths, which is what lets them transition. */
+	/* The notch itself, at the app's exact geometry: square top corners flush
+	   with the edge, only the bottom corners rounded (13px collapsed, 30px
+	   expanded — the app's own radii at 1x scale), solid black body with the
+	   app's hairline rim. Hovering expands it like the app's hover expansion,
+	   with the same springy overshoot easing instead of a scroll morph. */
 	.nav__pill {
 		position: relative;
 		pointer-events: auto;
 		display: flex;
 		align-items: center;
 		gap: 0.7rem;
-		width: min(92%, 22.5rem);
-		height: 3.05rem;
+		width: min(92%, 340px);
+		height: 34px;
 		margin-inline: auto;
 		padding: 0 0.4rem 0 0.8rem;
-		border-radius: 0 0 1.15rem 1.15rem;
-		border: 1px solid var(--on-dark-line-strong);
+		border-radius: 0 0 13px 13px;
+		border: 1px solid rgb(255 255 255 / 0.12);
 		border-top: none;
-		background: rgb(10 10 10 / 0.94);
-		backdrop-filter: blur(16px) saturate(140%);
-		-webkit-backdrop-filter: blur(16px) saturate(140%);
+		background: #000;
 		box-shadow:
 			inset 0 -1px 0 rgb(255 255 255 / 0.05),
-			0 18px 34px -18px rgb(0 0 0 / 0.85);
+			0 12px 28px -18px rgb(0 0 0 / 0.85);
 		color: var(--on-dark);
 		overflow: hidden;
 		transition:
-			width 560ms var(--ease-out),
-			height 560ms var(--ease-out),
-			padding 560ms var(--ease-out),
-			background-color 360ms var(--ease-out),
-			box-shadow 560ms var(--ease-out);
+			width 500ms cubic-bezier(0.34, 1.4, 0.64, 1),
+			height 500ms cubic-bezier(0.34, 1.4, 0.64, 1),
+			border-radius 500ms cubic-bezier(0.34, 1.4, 0.64, 1),
+			padding 500ms cubic-bezier(0.34, 1.4, 0.64, 1),
+			box-shadow 360ms var(--ease-out);
+	}
+
+	/* Hover expansion, mirroring the app: the pill grows taller and wider with
+	   the bottom corners opening to the expanded radius. */
+	@media (hover: hover) {
+		.nav__pill:hover {
+			width: min(94%, 480px);
+			height: 84px;
+			border-radius: 0 0 30px 30px;
+		}
 	}
 
 	.nav.scrolled .nav__pill {
-		width: min(100%, var(--maxw));
-		height: 3.4rem;
-		padding: 0 0.5rem 0 1rem;
 		box-shadow:
 			inset 0 -1px 0 rgb(255 255 255 / 0.05),
-			0 22px 40px -20px rgb(0 0 0 / 0.9);
+			0 16px 32px -18px rgb(0 0 0 / 0.9);
 	}
 
 	.brand {
@@ -204,12 +210,13 @@
 		.nav__pill {
 			/* Leave a visible step between rest and open on a phone: a
 			   content-wide notch that grows to the full width. */
-			width: min(88%, 22.5rem);
+			width: min(88%, 340px);
+			height: 40px;
+			border-radius: 0 0 15px 15px;
 			padding-left: 0.6rem;
 		}
 
 		.nav.scrolled .nav__pill {
-			width: 100%;
 			padding-left: 0.7rem;
 		}
 

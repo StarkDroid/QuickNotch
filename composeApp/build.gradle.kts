@@ -155,8 +155,7 @@ val generateOAuthConfig by tasks.registering {
     }
 }
 
-// Host platform, used to gate platform-only JVM opens and launch flags (the
-// bridge tasks below derive their own copies inside onlyIf for the same check).
+// Host platform, used to gate platform-only JVM opens, launch flags and bridge tasks.
 val hostOsName = System.getProperty("os.name").lowercase()
 val hostIsMac = hostOsName.contains("mac") || hostOsName.contentEquals("darwin")
 val hostIsWindows = hostOsName.contains("windows")
@@ -172,7 +171,6 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
-            implementation(compose.materialIconsExtended)
             implementation(compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
@@ -187,19 +185,13 @@ kotlin {
             // of the reason: the network layer lives in commonMain.
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.cio)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.kotlinx.datetime)
         }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
-            implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.jna)
             implementation(libs.jna.platform)
-            // slf4j-api rides in transitively (every Ktor module) with no
-            // provider, which printed "No SLF4J providers were found" on
-            // every launch. The NOP binding satisfies the lookup with a
-            // no-op logger — no behaviour change, three warning lines gone.
+            // See the slf4j note in gradle/libs.versions.toml.
             runtimeOnly(libs.slf4j.nop)
         }
     }
@@ -283,10 +275,7 @@ tasks.matching { it.name == "packageDistributionForCurrentOS" }.configureEach {
     dependsOn(packageInnoInstaller)
 }
 val compileMacNowPlayingBridge by tasks.registering(Exec::class) {
-    onlyIf {
-        val os = System.getProperty("os.name").lowercase()
-        os.contains("mac") || os.contentEquals("darwin")
-    }
+    onlyIf { hostIsMac }
     doFirst {
         project.file("src/desktopMain/resources/macos").mkdirs()
     }
@@ -304,13 +293,9 @@ val compileMacNowPlayingBridge by tasks.registering(Exec::class) {
 
 // macOS Bluetooth/audio change watcher: CoreAudio default-output listeners +
 // bluetoothd connect notifications that let the audio-battery poller probe the
-// stack the instant a device connects (see `btwatch_bridge.m`). Same build
-// shape as the now-playing bridge above; only built on macOS hosts.
+// stack the instant a device connects (see `btwatch_bridge.m`).
 val compileMacBtWatchBridge by tasks.registering(Exec::class) {
-    onlyIf {
-        val os = System.getProperty("os.name").lowercase()
-        os.contains("mac") || os.contentEquals("darwin")
-    }
+    onlyIf { hostIsMac }
     doFirst {
         project.file("src/desktopMain/resources/macos").mkdirs()
     }
@@ -333,12 +318,9 @@ val compileMacBtWatchBridge by tasks.registering(Exec::class) {
 // Dock/activation policy on AppKit's main queue. Window passthrough and
 // MacAppKit load it with JNA and call the plain C exports, which is far more
 // reliable than firing objc_msgSend straight from JVM land (void-return /
-// BOOL-arg calls SIGTRAP on Apple silicon). Only built on macOS hosts.
+// BOOL-arg calls SIGTRAP on Apple silicon).
 val compileMacPassthroughBridge by tasks.registering(Exec::class) {
-    onlyIf {
-        val os = System.getProperty("os.name").lowercase()
-        os.contains("mac") || os.contentEquals("darwin")
-    }
+    onlyIf { hostIsMac }
     doFirst {
         project.file("src/desktopMain/resources/macos").mkdirs()
     }
@@ -363,13 +345,10 @@ val compileMacPassthroughBridge by tasks.registering(Exec::class) {
 // bytes is an entitled host, so `artwork-driver.pl` loads this dylib into
 // `/usr/bin/perl` via DynaLoader. The driver script is the source of truth in
 // `native/macos` (like the Windows .ps1 files) and is copied into resources;
-// the dylib is compiled here. Only built on macOS hosts; without it the
-// artwork fetcher stays silent and the Music.app AppleScript path remains.
+// the dylib is compiled here; without it the artwork fetcher stays silent and
+// the Music.app AppleScript path remains.
 val compileMacArtworkBridge by tasks.registering(Exec::class) {
-    onlyIf {
-        val os = System.getProperty("os.name").lowercase()
-        os.contains("mac") || os.contentEquals("darwin")
-    }
+    onlyIf { hostIsMac }
     doFirst {
         project.file("src/desktopMain/resources/macos").mkdirs()
     }
@@ -397,12 +376,9 @@ val syncMacArtworkDriver by tasks.registering(Copy::class) {
 // main display right now, and which one?" from CGWindowList — the only signal
 // available without Screen Recording or Accessibility permission. Called
 // in-process through JNA (see `MacGameWatch`), so polling costs a few
-// microseconds and spawns nothing. Only built on macOS hosts.
+// microseconds and spawns nothing.
 val compileMacGameWatchBridge by tasks.registering(Exec::class) {
-    onlyIf {
-        val os = System.getProperty("os.name").lowercase()
-        os.contains("mac") || os.contentEquals("darwin")
-    }
+    onlyIf { hostIsMac }
     doFirst {
         project.file("src/desktopMain/resources/macos").mkdirs()
     }
@@ -421,12 +397,12 @@ val compileMacGameWatchBridge by tasks.registering(Exec::class) {
     )
 }
 
-tasks.named("desktopJar") {
-    dependsOn(syncWindowsBridge, compileMacNowPlayingBridge, compileMacBtWatchBridge, compileMacPassthroughBridge, compileMacArtworkBridge, compileMacGameWatchBridge, syncMacArtworkDriver)
-}
-tasks.named("desktopProcessResources") {
-    dependsOn(syncWindowsBridge, compileMacNowPlayingBridge, compileMacBtWatchBridge, compileMacPassthroughBridge, compileMacArtworkBridge, compileMacGameWatchBridge, syncMacArtworkDriver)
-}
+val bridgeBuildTasks = listOf(
+    syncWindowsBridge, compileMacNowPlayingBridge, compileMacBtWatchBridge,
+    compileMacPassthroughBridge, compileMacArtworkBridge, compileMacGameWatchBridge, syncMacArtworkDriver
+)
+tasks.named("desktopJar") { dependsOn(bridgeBuildTasks) }
+tasks.named("desktopProcessResources") { dependsOn(bridgeBuildTasks) }
 
 // AppKit writes a session saved-state file at launch and prints one
 // "ApplePersistenceIgnoreState: ..." notice to stderr while doing it — JVM
