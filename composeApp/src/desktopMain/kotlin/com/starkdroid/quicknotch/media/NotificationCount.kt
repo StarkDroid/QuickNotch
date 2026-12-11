@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
  */
 internal object NotificationCount {
 
-    private const val WatchTickMs = 250L
-    private const val BackstopTicks = 12L // every 12 ticks = 3s, in case a store change slips the stat watch
+    private const val WatchTickMs = 100L
+    private const val BackstopTicks = 10L // every 10 ticks = 1s, in case a store change slips the stat watch
     private const val ProcTimeoutMs = 3_000L
 
     private val _count = MutableStateFlow<Int?>(null)
@@ -46,8 +46,8 @@ internal object NotificationCount {
         val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = active
         job = active.launch {
-            // Fingerprint db, db-wal and db-shm every 250 ms; query only when one
-            // changes. A 3 s backstop catches anything missed.
+            // Fingerprint db, db-wal and db-shm every 100 ms; query only when one
+            // changes. A 1 s backstop catches anything missed.
             var lastSignature: Long? = null
             var ticks = 0L
             while (isActive) {
@@ -116,14 +116,19 @@ internal object NotificationCount {
     private fun query(): Int? = runCatching {
         val db = System.getProperty("user.home") +
             "/Library/Group Containers/group.com.apple.usernoted/db2/db"
-        // `record` is the ledger behind the Notification Center: one row per
-        // delivered notification the OS still holds. Count(*) is the real-time
-        // add/remove total — a new notification inserts, a dismissal/Open/Clear
-        // deletes. (A per-app `app.badge` sum was evaluated and rejected: badges
-        // don't move on dismissal, so it couldn't reflect removals.)
+        // Count only records still listed in `delivered` — the per-app UUID
+        // lists behind what Notification Center actually shows. A bare
+        // count(*) over `record` also totals leftover rows the OS keeps past
+        // a Clear (silent/widget entries among them), which read as phantom
+        // badges that never drop to zero. New arrivals append to both, and
+        // clearing empties the delivered lists at once, so this tracks the
+        // visible list exactly. (A per-app `app.badge` sum was evaluated and
+        // rejected earlier: badges don't move on dismissal.)
         val process = ProcessBuilder(
-            "/usr/bin/sqlite3", "-noheader", "-batch", db,
-            "select count(*) from record;"
+            "/usr/bin/sqlite3", "-noheader", "-batch", "-readonly", db,
+            ".timeout 300",
+            "select count(*) from record r where exists " +
+                "(select 1 from delivered d where d.app_id = r.app_id and instr(d.list, r.uuid) > 0);"
         ).redirectErrorStream(true).start()
         if (!process.waitFor(ProcTimeoutMs, TimeUnit.MILLISECONDS)) {
             process.destroyForcibly()
