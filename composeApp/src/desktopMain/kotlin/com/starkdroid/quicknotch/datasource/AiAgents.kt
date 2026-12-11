@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.sqlite.SQLiteConfig
 import java.io.File
 import java.io.RandomAccessFile
+import java.sql.Connection
+import java.sql.DriverManager
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -285,7 +288,10 @@ internal object AiAgents {
     // runtimes (node/bun/java...), whose agents hide behind them. Anything looser
     // false-positives on editors and shells that merely mention an agent's name.
     private fun AiAgentDef.matches(proc: Proc): Boolean {
-        val comm = proc.comm.substringAfterLast('/').lowercase()
+        // Windows process names arrive as "node.exe" (no path); strip both the
+        // directory and the .exe so generic-runtime detection sees "node".
+        val comm = proc.comm.substringAfterLast('/').substringAfterLast('\\')
+            .lowercase().removeSuffix(".exe")
         val args = proc.args.lowercase()
         return processMatches.any { match ->
             match.isNotBlank() &&
@@ -313,7 +319,53 @@ internal object AiAgents {
         }.toList()
     }
 
-    private fun scanWindowsProcesses(): List<Proc> =
+    /**
+     * Windows scan via CIM: name, command line, creation time and total CPU
+     * time per process (unit-separator delimited; newlines/separators are
+     * scrubbed from command lines inside the script). This is what lets
+     * node-hosted agents match on their command line and gives elapsed/CPU
+     * like the Unix `ps` scan. Falls back to the name-only Get-Process scan
+     * when CIM returns nothing (locked-down machines, slow WMI).
+     */
+    private fun scanWindowsProcesses(): List<Proc> {
+        val script = "Get-CimInstance Win32_Process | ForEach-Object { " +
+            "\$cmd = if (\$null -eq \$_.CommandLine) { '' } else { " +
+            "\$_.CommandLine -replace \"[`r`n]\$([char]31)\", ' ' }; " +
+            "\$epoch = if (\$null -eq \$_.CreationDate) { 0 } else { " +
+            "([DateTimeOffset]\$_.CreationDate).ToUnixTimeMilliseconds() }; " +
+            "\$cpu = \$_.KernelModeTime + \$_.UserModeTime; " +
+            "\"\$(\$_.ProcessId)\$([char]31)\$(\$_.Name)\$([char]31)\$cmd" +
+            "\$([char]31)\$epoch\$([char]31)\$cpu\" }"
+        val parsed = runCapture(
+            listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-Command", script),
+            8_000
+        )?.lineSequence()?.mapNotNull { parseWindowsProcLine(it) }?.toList().orEmpty()
+        return parsed.ifEmpty { scanWindowsProcessesBasic() }
+    }
+
+    private fun parseWindowsProcLine(line: String): Proc? {
+        val parts = line.split('\u001F')
+        val pid = parts.getOrNull(0)?.trim()?.toLongOrNull()
+        val name = parts.getOrNull(1)?.trim().orEmpty()
+        val epochMs = parts.getOrNull(3)?.trim()?.toLongOrNull()
+        val cpuTicks = parts.getOrNull(4)?.trim()?.toLongOrNull() ?: 0L
+        val elapsedMs = epochMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+        val cpuPercent = if (elapsedMs != null && elapsedMs > 0) {
+            (cpuTicks / 10_000_000f) / (elapsedMs / 1_000f) * 100f
+        } else {
+            null
+        }
+        return if (parts.size < 5 || name.isBlank()) {
+            null
+        } else if (pid == null || pid == ProcessHandle.current().pid()) {
+            null
+        } else {
+            Proc(elapsedMs, cpuPercent, name, parts.getOrNull(2).orEmpty())
+        }
+    }
+
+    private fun scanWindowsProcessesBasic(): List<Proc> =
         runCapture(
             listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-Command", "Get-Process | Select-Object Id, ProcessName | ConvertTo-Csv -NoTypeInformation"),
@@ -352,7 +404,15 @@ internal object AiAgents {
     private data class Credits(val remaining: Double, val total: Double?, val unit: String)
 
     private fun runCreditsCommand(command: String): Credits? {
-        val out = runCapture(listOf("sh", "-c", command), 5_000) ?: return null
+        // User commands run in the platform shell: PowerShell on Windows
+        // (stock machines have no sh), POSIX sh everywhere else.
+        val shell = if (HostPlatform.isWindows) {
+            listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-Command", command)
+        } else {
+            listOf("sh", "-c", command)
+        }
+        val out = runCapture(shell, 5_000) ?: return null
         val unit = creditsUnitOf(out)
         val pair = Regex("""(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)""").find(out)
         val paired = pair?.let {
@@ -555,43 +615,61 @@ internal object AiAgents {
 
 
         override fun poll(nowMillis: Long): AgentTokens {
-            val db = openCodeDb()
-            if (db != null) {
-                val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val todayRow = queryOpenCode(db, dayStart)
-                val totalRow = queryOpenCode(db, null)
+            val db = openCodeDb() ?: return this
+            val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            withOpenCodeDb(db) { conn ->
+                val todayRow = queryOpenCode(conn, dayStart)
+                val totalRow = queryOpenCode(conn, null)
                 if (todayRow != null && totalRow != null) {
                     today = todayRow.first
                     total = totalRow.first
                     spentCost = totalRow.second.takeIf { it > 0.0 }
                 }
-                lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(db) ?: 0L)
+                lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(conn) ?: 0L)
             }
             return this
         }
 
-        private fun queryOpenCode(db: File, sinceMs: Long?): Pair<Long, Double>? {
-            val where = if (sinceMs != null) "WHERE m.time_created >= $sinceMs AND " else "WHERE "
+        // In-process JDBC read (bundled driver) instead of shelling out to a
+        // sqlite3 binary that Windows machines do not have. Read-only +
+        // busy-timeout so a live OpenCode write never blocks or errors the poll.
+        private fun withOpenCodeDb(db: File, block: (Connection) -> Unit) {
+            runCatching {
+                Class.forName("org.sqlite.JDBC")
+                val config = SQLiteConfig()
+                config.setReadOnly(true)
+                config.setBusyTimeout(2_000)
+                DriverManager.getConnection("jdbc:sqlite:${db.absolutePath}", config.toProperties())
+                    .use(block)
+            }
+        }
+
+        private fun queryOpenCode(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
+            val where = if (sinceMs != null) "WHERE m.time_created >= ? AND " else "WHERE "
             val sql = "SELECT coalesce(sum(json_extract(p.data,'\$.tokens.input')+" +
-                "json_extract(p.data,'\$.tokens.output')),0) || '|' || " +
+                "json_extract(p.data,'\$.tokens.output')),0), " +
                 "coalesce(sum(json_extract(p.data,'\$.cost')),0) " +
                 "FROM part p JOIN message m ON m.id = p.message_id " +
                 where + "json_extract(p.data,'\$.type') = 'step-finish';"
             return runCatching {
-                val out = runCapture(listOf("sqlite3", "-readonly", "-noheader", db.absolutePath, sql), 5_000)
-                    ?: return@runCatching null
-                val parts = out.trim().split('|')
-                parts[1].trim().toDouble().let { cost ->
-                    parts[0].trim().toDouble().toLong() to cost
+                conn.prepareStatement(sql).use { stmt ->
+                    if (sinceMs != null) stmt.setLong(1, sinceMs)
+                    stmt.executeQuery().use { rs ->
+                        if (rs.next()) rs.getLong(1) to rs.getDouble(2) else null
+                    }
                 }
             }.getOrNull()
         }
 
-        private fun queryOpenCodeLastActivity(db: File): Long? {
+        private fun queryOpenCodeLastActivity(conn: Connection): Long? {
             val sql = "SELECT coalesce(max(m.time_created),0) FROM message m;"
-            val out = runCapture(listOf("sqlite3", "-readonly", "-noheader", db.absolutePath, sql), 5_000)
-                ?: return null
-            return out.trim().toDoubleOrNull()?.toLong()?.takeIf { it > 0 }
+            return runCatching {
+                conn.prepareStatement(sql).use { stmt ->
+                    stmt.executeQuery().use { rs ->
+                        if (rs.next()) rs.getLong(1).takeIf { it > 0 } else null
+                    }
+                }
+            }.getOrNull()
         }
     }
 
@@ -717,7 +795,17 @@ internal object AiAgentNotifier {
         val soundXml = if (sound) "<audio src=\"ms-winsoundevent:Notification.Default\"/>" else ""
         val xml = "<toast><visual><binding template=\"ToastGeneric\">" +
             "<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text></binding></visual>$soundXml</toast>"
-        val script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, " +
+        // An unpackaged app must register its AppUserModelId (display name +
+        // icon) under HKCU first; CreateToastNotifier('QuickNotch') silently
+        // drops toasts without it. Registration is idempotent and one-time.
+        val iconUri = ProcessHandle.current().info().command().orElse("")
+            .replace('\\', '/').replace("'", "''")
+        val register = "\$key = 'HKCU:\\Software\\Classes\\AppUserModelId\\QuickNotch'; " +
+            "if (!(Test-Path \$key)) { New-Item \$key -Force | Out-Null; " +
+            "Set-ItemProperty \$key DisplayName 'QuickNotch'; " +
+            "Set-ItemProperty \$key IconUri 'file:///$iconUri' }; "
+        val script = register +
+            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, " +
             "ContentType = WindowsRuntime] > \$null; " +
             "\$x = [Windows.Data.Xml.Dom.XmlDocument]::new(); \$x.LoadXml('$xml'); " +
             "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(" +
