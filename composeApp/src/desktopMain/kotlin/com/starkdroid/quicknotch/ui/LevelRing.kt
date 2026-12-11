@@ -248,7 +248,12 @@ internal fun AgentLevelRing(snap: AiAgentSnapshot, softCap: Long, modifier: Modi
         ),
         modifier = modifier,
         tint = tint,
-        ringColor = tint
+        ringColor = tint,
+        // Brand marks are filled silhouettes that occupy their full bounds,
+        // unlike the stroke glyphs the default fraction is tuned for, so
+        // they run smaller to match visual weight inside the ring. Custom
+        // agents keep the stroke bot at the default size.
+        iconFraction = if (snap.kind == AiAgentKind.CUSTOM) 0.56f else 0.42f
     )
 }
 

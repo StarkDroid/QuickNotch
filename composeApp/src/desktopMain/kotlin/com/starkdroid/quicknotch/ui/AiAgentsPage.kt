@@ -162,7 +162,9 @@ private fun AgentTile(snap: AiAgentSnapshot) {
                 imageVector = agentGlyph(snap.kind),
                 contentDescription = null,
                 tint = if (snap.running || snap.tokensToday > 0) accent else Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(18.dp)
+                // Filled brand marks carry more visual weight than stroke
+                // glyphs at the same size, so the logo runs small.
+                modifier = Modifier.size(14.dp)
             )
         }
         AgentTileCenter(metric, timeLine)
