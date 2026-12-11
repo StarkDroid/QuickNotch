@@ -254,9 +254,6 @@ Add apps from the list on the right.</string>
     <!-- AI agents -->
     <string name="ai_agents_title">AI Agents</string>
     <string name="ai_agents_desc">Live status, tokens and credits for your AI agents.</string>
-    <string name="ai_agent_working">Working</string>
-    <string name="ai_agent_idle">Idle</string>
-    <string name="ai_agent_offline">Not running</string>
     <string name="ai_agent_tokens_today">%1$s tokens today</string>
     <string name="ai_agent_tokens_total">%1$s tokens</string>
     <string name="ai_agent_tokens_today_label">tokens today</string>
