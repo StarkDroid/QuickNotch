@@ -153,22 +153,38 @@ void quicknotch_set_activation_policy(int policy) {
 // the app icon); authorization is requested on first use and then cached by the
 // system. Returns 1 when queued, 0 only on a nil-center platform.
 int quicknotch_post_notification(const char *title, const char *body, int sound) {
+    // UNUserNotificationCenter requires a real app bundle: in an unbundled
+    // process (a plain `java` dev run — its main bundle is the JDK's bin/
+    // directory, which does carry an identifier but is no app bundle)
+    // currentNotificationCenter raises NSInternalInconsistencyException
+    // ("bundleProxyForCurrentProcess is nil") and aborts the app, and the
+    // throw crosses libdispatch C frames so @catch cannot stop it. Bail out
+    // synchronously so the caller falls back to osascript instead of
+    // crashing on the first agent-done alert.
+    NSBundle *mainBundle = [NSBundle mainBundle];
+    BOOL isAppBundle = mainBundle.bundleIdentifier.length > 0 &&
+        [[[mainBundle bundlePath] pathExtension] isEqualToString:@"app"];
+    if (!isAppBundle) return 0;
     NSString *t = [NSString stringWithUTF8String:(title ?: "")];
     NSString *b = [NSString stringWithUTF8String:(body ?: "")];
     dispatch_async(dispatch_get_main_queue(), ^{
-        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-        [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                              completionHandler:nil];
-        UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
-        content.title = t;
-        content.body = b;
-        if (sound) content.sound = [UNNotificationSound defaultSound];
-        NSString *identifier = [NSString stringWithFormat:@"agent-done-%lld",
-            (long long)([[NSDate date] timeIntervalSince1970] * 1000)];
-        [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier
-                                                                             content:content
-                                                                             trigger:nil]
-                         withCompletionHandler:nil];
+        @try {
+            UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+            [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+                                  completionHandler:nil];
+            UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+            content.title = t;
+            content.body = b;
+            if (sound) content.sound = [UNNotificationSound defaultSound];
+            NSString *identifier = [NSString stringWithFormat:@"agent-done-%lld",
+                (long long)([[NSDate date] timeIntervalSince1970] * 1000)];
+            [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier
+                                                                                 content:content
+                                                                                 trigger:nil]
+                             withCompletionHandler:nil];
+        } @catch (NSException *exception) {
+            NSLog(@"QuickNotch: notification post failed: %@", exception.reason);
+        }
     });
     return 1;
 }
