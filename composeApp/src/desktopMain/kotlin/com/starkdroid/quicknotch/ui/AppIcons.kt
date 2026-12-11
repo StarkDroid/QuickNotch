@@ -3593,4 +3593,29 @@ internal object AppIcons {
         }.build()
     }
 
+    val Activity: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Activity",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22.0f, 12.0f)
+                lineTo(18.0f, 12.0f)
+                lineTo(15.0f, 21.0f)
+                lineTo(9.0f, 3.0f)
+                lineTo(6.0f, 12.0f)
+                lineTo(2.0f, 12.0f)
+            }
+        }.build()
+    }
+
 }

@@ -149,7 +149,7 @@ internal fun FloatingNotchOverlay(
         (weatherData != null || weatherFetching || weatherState is WeatherState.Loading)
     // The System page joins the wheel only once there is a reading, never as a dead stop.
     val systemState by SystemMetrics.state.collectAsState()
-    val systemReady = config.widgets.showSystem && systemState != null
+    val systemReady = systemPageReady(config, systemState != null, deviceBattery != null)
     val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
     val lastAiAgent = remember(aiSnapshots) {
         com.starkdroid.quicknotch.datasource.lastUsedAgent(aiSnapshots)
@@ -568,14 +568,9 @@ internal fun FloatingNotchOverlay(
             // Only the island resizes; the outer wrapper reserves the progress outline's margin,
             // which the island clip would cut. The pad is zero whenever the outline is off.
             Box(
-                modifier = Modifier
-                    .animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
-                        DpSize(w + outlinePad * 2, h + outlinePad)
-                    }
-                    // Denial shake when a scroll tries to go past the first/last
-                    // page: the whole island nods sideways; the amplitude fits
-                    // inside the window's transparent overshoot margin.
-                    .graphicsLayer { translationX = pager.shake.value },
+                modifier = Modifier.animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
+                    DpSize(w + outlinePad * 2, h + outlinePad)
+                },
                 contentAlignment = Alignment.TopCenter
             ) {
             Box(
@@ -834,21 +829,31 @@ internal fun FloatingNotchOverlay(
                     exit = dockExit
                 ) {
                     val dockScope = this
-                    DockPagesHost(
-                        interactive = showDock,
-                        discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
-                        titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
-                        volumeRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
-                        batteryRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
-                        onRefreshWeather = { Weather.refresh() },
-                        onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
-                        onLaunch = { app ->
-                            scope.launch {
-                                AppLauncher.launch(app)
-                                if (config.hideOnAppLaunch) onExpandedChange(false)
+                    // Edge denial shake moves the content only: the island
+                    // backdrop stays put while the pages nod sideways inside
+                    // the clip on the wrapping dock box above, so nothing
+                    // spills past the silhouette.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationX = pager.shake.value }
+                    ) {
+                        DockPagesHost(
+                            interactive = showDock,
+                            discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
+                            titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
+                            volumeRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
+                            batteryRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
+                            onRefreshWeather = { Weather.refresh() },
+                            onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
+                            onLaunch = { app ->
+                                scope.launch {
+                                    AppLauncher.launch(app)
+                                    if (config.hideOnAppLaunch) onExpandedChange(false)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
 

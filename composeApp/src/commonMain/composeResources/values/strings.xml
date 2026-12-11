@@ -41,7 +41,6 @@
     <string name="tab_dock_sizing">Appearance</string>
     <string name="tab_widgets">Widgets</string>
     <string name="tab_behavior">Behavior</string>
-    <string name="settings_appearance_desc">Notch silhouette, surface finish, icon magnification and the idle clock.</string>
     <string name="settings_behavior_desc">How QuickNotch starts, layers and gets out of your way.</string>
 
     <!-- Enum labels: notch style -->
@@ -65,9 +64,6 @@
     <string name="peak_scale_title">Magnification Peak Scale</string>
     <string name="base_icon_size_title">Base Icon Size</string>
     <string name="show_labels_title">Show App Labels</string>
-    <string name="geometry_title">Notch Geometry</string>
-    <string name="quickview_width_title">QuickView Width</string>
-    <string name="expanded_height_title">Expanded Dock Height</string>
     <string name="value_dp">%1$s dp</string>
     <string name="value_scale">%1$sx</string>
     <string name="quickview_indicators_title">QuickView Indicators</string>
@@ -151,6 +147,10 @@
     <string name="system_metric_storage">Storage</string>
     <string name="system_metric_down">Download</string>
     <string name="system_metric_up">Upload</string>
+    <string name="system_metric_ping">Ping</string>
+    <string name="system_metric_battery">Battery</string>
+    <string name="system_battery_charging">charging</string>
+    <string name="system_elements_title">Visible in the expanded notch</string>
     <string name="system_reading">%1$s: %2$s</string>
     <string name="system_reading_unknown">%1$s: unavailable</string>
     <string name="system_unknown">—</string>
@@ -205,7 +205,6 @@ Add apps from the list on the right.</string>
     <string name="widget_unknown_artist">Unknown artist</string>
     <string name="widget_no_session">No active media session</string>
     <string name="widget_style_warning">Live activity appears only on the Default and Floating Pill styles.</string>
-    <string name="widget_scroll_hint">Scroll the mouse wheel over the open notch to switch between enabled widgets.</string>
     <string name="music_play">Play</string>
     <string name="music_pause">Pause</string>
     <string name="music_volume">System volume</string>

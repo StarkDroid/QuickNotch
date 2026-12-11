@@ -44,11 +44,17 @@ internal object DockLayout {
     const val DragHandleHeightDp: Int = 8
 
     /**
-     * Collapsed-pill width bounds; indicator slots widen from whatever base is
-     * chosen.
+     * Collapsed-pill base width; indicator slots widen from here. No longer
+     * user-tunable: the branches hug their measured content, so this only
+     * floors the formula.
      */
-    const val QuickViewWidthMinDp: Int = 110
-    const val QuickViewWidthMaxDp: Int = 190
+    const val QuickViewWidthDp: Int = 136
+
+    /**
+     * Expanded island height. Fixed for the same reason as the width above:
+     * every page sizes to its own content inside it.
+     */
+    const val ExpandedHeightDp: Int = 78
 
     /**
      * Guard against a zero-size first frame; well under every real branch width.
@@ -177,7 +183,7 @@ internal fun computeNotchMetrics(
     val systemAlong = if (systemActive) DockLayout.SystemPageWidth else 0.dp
     val alongExpanded = maxOf(appsAlong, musicAlong, calendarActiveWidth, weatherAlong, systemAlong)
     val alongCollapsed = maxOf(
-        config.quickViewWidthDp.dp + DockLayout.CollapsedMargin +
+        DockLayout.QuickViewWidthDp.dp + DockLayout.CollapsedMargin +
             DockLayout.QuickViewIndicatorSlot * indicatorSlots.coerceAtLeast(0),
         if (musicActive) DockLayout.LiveCollapsedWidth else 0.dp,
         if (musicActive && aiAgentVisible) {
@@ -188,7 +194,7 @@ internal fun computeNotchMetrics(
         if (gameActive) DockLayout.GameHudWidth else 0.dp
     )
 
-    val islandDepth = config.expandedNotchHeightDp.dp + DockLayout.ExpandedDepthMargin
+    val islandDepth = DockLayout.ExpandedHeightDp.dp + DockLayout.ExpandedDepthMargin
 
     // A drag handle collapses to a slim, unobtrusive bar rather than the taller
     // pill, so it recedes into the edge when idle.
@@ -254,6 +260,20 @@ private fun pageSizes(
         )
     )
 }
+
+/**
+ * Whether the System page joins the wheel: the widget is on, a reading
+ * exists, and at least one tile the user enabled can actually draw (the
+ * battery tile additionally needs battery hardware in the snapshot).
+ */
+internal fun systemPageReady(
+    config: NotchConfig,
+    hasSnapshot: Boolean,
+    hasBattery: Boolean
+): Boolean =
+    config.widgets.showSystem && hasSnapshot &&
+        (config.widgets.anySystemElementVisible ||
+            (config.widgets.showSystemBattery && hasBattery))
 
 /**
  * Number of indicators the idle quickview renders; both the window sizer

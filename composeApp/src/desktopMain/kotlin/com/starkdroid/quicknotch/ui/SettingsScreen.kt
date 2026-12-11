@@ -52,7 +52,6 @@ import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.changelog
 import com.starkdroid.quicknotch.generated.resources.quicknotch_icon
 import com.starkdroid.quicknotch.generated.resources.reset_defaults
-import com.starkdroid.quicknotch.generated.resources.settings_appearance_desc
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
 import com.starkdroid.quicknotch.generated.resources.support_kofi
@@ -107,7 +106,7 @@ fun SettingsScreen(
     )
     val tabIcons = listOf(AppIcons.Tune, AppIcons.Apps, AppIcons.ToggleOn)
     val tabDescriptions = listOf(
-        stringResource(Res.string.settings_appearance_desc),
+        null,
         null,
         stringResource(Res.string.settings_behavior_desc)
     )
@@ -129,9 +128,7 @@ fun SettingsScreen(
                 surface = defaults.surface,
                 dockScaleFactor = defaults.dockScaleFactor,
                 baseIconSizeDp = defaults.baseIconSizeDp,
-                quickViewWidthDp = defaults.quickViewWidthDp,
                 quickViewHeightDp = defaults.quickViewHeightDp,
-                expandedNotchHeightDp = defaults.expandedNotchHeightDp,
                 clockDate = defaults.clockDate,
                 clockTime = defaults.clockTime,
                 clock24Hour = defaults.clock24Hour,

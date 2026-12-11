@@ -197,7 +197,8 @@ internal fun WidgetPages(
                     // The whole page is the click target: hand off to the OS
                     // task inspector (see SystemNotchPage).
                     WidgetPage.System -> SystemNotchPage(
-                        system, interactive && isActive, onOpenSystemMonitor
+                        system, interactive && isActive, onOpenSystemMonitor,
+                        visibility = SystemTileVisibility(config.widgets)
                     )
                     WidgetPage.Agents -> AiAgentsPage(
                         snapshots = aiAgents
@@ -574,7 +575,7 @@ private fun Dock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (config.showTooltips) DockLabel(closestName, config)
+        if (config.showTooltips) DockLabel(closestName)
         Row(
             modifier = pointerModifier,
             horizontalArrangement = Arrangement.Center,
@@ -690,8 +691,8 @@ private fun DockIcon(
 }
 
 @Composable
-private fun DockLabel(nameState: State<String?>, config: NotchConfig) {
-    val labelSize = (config.expandedNotchHeightDp * DockLabelFontSizeFactor).sp
+private fun DockLabel(nameState: State<String?>) {
+    val labelSize = (DockLayout.ExpandedHeightDp * DockLabelFontSizeFactor).sp
     val lineHeight = (labelSize.value * 1.15f).sp
     // The slot is always one line tall so icons never shift when the label appears; the snug
     // line height keeps descenders clear of the border.

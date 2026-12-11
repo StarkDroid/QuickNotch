@@ -17,7 +17,6 @@ import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.BlurRadiusMax
 import com.starkdroid.quicknotch.datasource.BlurRadiusMin
-import com.starkdroid.quicknotch.generated.resources.base_icon_size_title
 import com.starkdroid.quicknotch.generated.resources.blur_intensity_title
 import com.starkdroid.quicknotch.generated.resources.blur_tint_title
 import com.starkdroid.quicknotch.generated.resources.clock_24h
@@ -25,9 +24,6 @@ import com.starkdroid.quicknotch.generated.resources.clock_date_format
 import com.starkdroid.quicknotch.generated.resources.clock_show_date
 import com.starkdroid.quicknotch.generated.resources.clock_show_time
 import com.starkdroid.quicknotch.generated.resources.clock_title
-import com.starkdroid.quicknotch.generated.resources.expanded_height_title
-import com.starkdroid.quicknotch.generated.resources.fisheye_title
-import com.starkdroid.quicknotch.generated.resources.geometry_title
 import com.starkdroid.quicknotch.generated.resources.indicator_bluetooth_battery
 import com.starkdroid.quicknotch.generated.resources.indicator_laptop_battery
 import com.starkdroid.quicknotch.generated.resources.indicator_notifications
@@ -35,12 +31,8 @@ import com.starkdroid.quicknotch.generated.resources.indicator_volume
 import com.starkdroid.quicknotch.generated.resources.notch_style
 import com.starkdroid.quicknotch.generated.resources.notification_grant_button
 import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
-import com.starkdroid.quicknotch.generated.resources.peak_scale_title
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
-import com.starkdroid.quicknotch.generated.resources.quickview_width_title
 import com.starkdroid.quicknotch.generated.resources.surface_theme
-import com.starkdroid.quicknotch.generated.resources.value_dp
-import com.starkdroid.quicknotch.generated.resources.value_scale
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.ClockDateFormat
@@ -48,15 +40,8 @@ import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
-import java.util.Locale
 import org.jetbrains.compose.resources.stringResource
 
-private const val DockScaleMin = 1.10f
-private const val DockScaleMax = 1.45f
-private const val BaseIconMinDp = 32
-private const val BaseIconMaxDp = 44
-private const val ExpandedHeightMinDp = 70
-private const val ExpandedHeightMaxDp = 86
 private const val DeviceBatteryPreviewLevel = 58
 
 @Composable
@@ -139,72 +124,6 @@ internal fun DockSizingTab(
         item {
             TabEntrance(index = 1) {
                 SettingsCard {
-                    SectionHeader(AppIcons.ZoomIn, stringResource(Res.string.fisheye_title))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    val dockScale = config.dockScaleFactor.coerceIn(DockScaleMin, DockScaleMax)
-                    MinimalistSliderRow(
-                        title = stringResource(Res.string.peak_scale_title),
-                        valueLabel = stringResource(
-                            Res.string.value_scale,
-                            String.format(Locale.ROOT, "%.2f", dockScale)
-                        ),
-                        value = dockScale,
-                        valueRange = DockScaleMin..DockScaleMax,
-                        onValueChange = { onUpdate { cfg -> cfg.copy(dockScaleFactor = it) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val baseIconSize = config.baseIconSizeDp.coerceIn(BaseIconMinDp, BaseIconMaxDp)
-                    MinimalistSliderRow(
-                        title = stringResource(Res.string.base_icon_size_title),
-                        valueLabel = stringResource(Res.string.value_dp, baseIconSize.toString()),
-                        value = baseIconSize.toFloat(),
-                        valueRange = BaseIconMinDp.toFloat()..BaseIconMaxDp.toFloat(),
-                        onValueChange = { onUpdate { cfg -> cfg.copy(baseIconSizeDp = it.toInt()) } }
-                    )
-                }
-            }
-        }
-
-        item {
-            TabEntrance(index = 2) {
-                SettingsCard {
-                    SectionHeader(AppIcons.Straighten, stringResource(Res.string.geometry_title))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    val quickViewWidth = config.quickViewWidthDp.coerceIn(
-                        DockLayout.QuickViewWidthMinDp, DockLayout.QuickViewWidthMaxDp
-                    )
-                    MinimalistSliderRow(
-                        title = stringResource(Res.string.quickview_width_title),
-                        valueLabel = stringResource(Res.string.value_dp, quickViewWidth.toString()),
-                        value = quickViewWidth.toFloat(),
-                        valueRange = DockLayout.QuickViewWidthMinDp.toFloat()..DockLayout.QuickViewWidthMaxDp.toFloat(),
-                        onValueChange = { onUpdate { cfg -> cfg.copy(quickViewWidthDp = it.toInt()) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val expandedHeight =
-                        config.expandedNotchHeightDp.coerceIn(ExpandedHeightMinDp, ExpandedHeightMaxDp)
-                    MinimalistSliderRow(
-                        title = stringResource(Res.string.expanded_height_title),
-                        valueLabel = stringResource(Res.string.value_dp, expandedHeight.toString()),
-                        value = expandedHeight.toFloat(),
-                        valueRange = ExpandedHeightMinDp.toFloat()..ExpandedHeightMaxDp.toFloat(),
-                        onValueChange = { onUpdate { cfg -> cfg.copy(expandedNotchHeightDp = it.toInt()) } }
-                    )
-                }
-            }
-        }
-
-        item {
-            TabEntrance(index = 3) {
-                SettingsCard {
                     SectionHeader(AppIcons.Sensors, stringResource(Res.string.quickview_indicators_title))
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -270,7 +189,7 @@ internal fun DockSizingTab(
         }
 
         item {
-            TabEntrance(index = 4) {
+            TabEntrance(index = 2) {
                 SettingsCard {
                     SectionHeader(AppIcons.Schedule, stringResource(Res.string.clock_title))
 

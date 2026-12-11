@@ -93,8 +93,8 @@ internal class OverlayPager(
                 animationSpec = keyframes {
                     durationMillis = ShakeDurationMs
                     0f at 0
-                    shakePx at 50
-                    -shakePx * 0.35f at 100
+                    shakePx at 90
+                    -shakePx * 0.45f at 190
                     0f at ShakeDurationMs
                 }
             )
@@ -125,7 +125,7 @@ internal class OverlayPager(
     }
 
     private companion object {
-        const val ShakeDurationMs = 150
+        const val ShakeDurationMs = 280
         const val ShakeCooldownNs = 1_000_000_000L
     }
 }

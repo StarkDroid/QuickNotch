@@ -112,6 +112,19 @@ data class WidgetsConfig(
      */
     val showSystem: Boolean = true,
     /**
+     * Which probed tiles the expanded System page draws. Defaults keep every
+     * tile on, so existing configs render exactly as they did. The battery
+     * tile additionally needs battery hardware; ping reuses the HUD probe.
+     */
+    val showSystemCpu: Boolean = true,
+    val showSystemGpu: Boolean = true,
+    val showSystemRam: Boolean = true,
+    val showSystemStorage: Boolean = true,
+    val showSystemDown: Boolean = true,
+    val showSystemUp: Boolean = true,
+    val showSystemPing: Boolean = true,
+    val showSystemBattery: Boolean = true,
+    /**
      * Manual place for the weather feed; null means IP location. Old configs
      * load null.
      */
@@ -156,7 +169,14 @@ data class WidgetsConfig(
     val disabledAiAgents: List<String> = emptyList(),
     /** User-defined agents (name, process match, optional transcript dir / credits command). */
     val customAiAgents: List<CustomAiAgent> = emptyList()
-)
+) {
+    /** Whether any probed System tile is on; the battery tile additionally needs hardware. */
+    val anySystemElementVisible: Boolean
+        get() = listOf(
+            showSystemCpu, showSystemGpu, showSystemRam, showSystemStorage,
+            showSystemDown, showSystemUp, showSystemPing
+        ).any { it }
+}
 
 /** A user-configured AI agent: process match always; transcript/credits sources optional. */
 @Immutable
@@ -246,12 +266,9 @@ data class NotchConfig(
     val widgets: WidgetsConfig = WidgetsConfig(),
     val dockScaleFactor: Float = 1.35f,
     val baseIconSizeDp: Int = 38,
-    /** Quickview (collapsed pill) footprint; serialised under the old names so existing files load. */
-    @SerialName("collapsedPillWidthDp")
-    val quickViewWidthDp: Int = 136,
+    /** Quickview (collapsed pill) height; serialised under the old name so existing files load. */
     @SerialName("collapsedPillHeightDp")
     val quickViewHeightDp: Int = 30,
-    val expandedNotchHeightDp: Int = 78,
     val autoStartOnBoot: Boolean = false,
     val alwaysOnTop: Boolean = true,
     val showTooltips: Boolean = true,

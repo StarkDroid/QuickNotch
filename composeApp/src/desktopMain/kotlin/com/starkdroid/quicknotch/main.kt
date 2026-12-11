@@ -75,6 +75,7 @@ import com.starkdroid.quicknotch.ui.OverlayPager
 import com.starkdroid.quicknotch.ui.SettingsScreen
 import com.starkdroid.quicknotch.ui.SystemAccentPollMs
 import com.starkdroid.quicknotch.ui.computeNotchMetrics
+import com.starkdroid.quicknotch.ui.systemPageReady
 import com.starkdroid.quicknotch.ui.isMusicLive
 import com.starkdroid.quicknotch.ui.overlayScreenLocation
 import com.starkdroid.quicknotch.ui.quickViewIndicatorSlots
@@ -494,7 +495,7 @@ private fun NotchOverlayWindow(
     // Same gating rule as the overlay: the System page (and its width) only
     // exists once there is a reading behind it.
     val systemState by SystemMetrics.state.collectAsState()
-    val systemReady = config.widgets.showSystem && systemState != null
+    val systemReady = systemPageReady(config, systemState != null, deviceBattery != null)
     // The window must already be wide enough the instant a game starts; resizing then would flash on macOS.
     val game by GameDetector.game.collectAsState()
     val gameHudActive = HostPlatform.isWindows && game != null && config.gameHudEnabled
@@ -588,7 +589,7 @@ private fun NotchOverlayWindow(
             OverlayPager(
                 stepPx = with(density) { 30.dp.toPx() },
                 scope = pagerScope,
-                shakePx = with(density) { 7.dp.toPx() }
+                shakePx = with(density) { 8.dp.toPx() }
             )
         }
 
