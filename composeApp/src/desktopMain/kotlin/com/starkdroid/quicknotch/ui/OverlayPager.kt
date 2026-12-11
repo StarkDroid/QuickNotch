@@ -40,6 +40,7 @@ internal class OverlayPager(
 
     private var scrollAccum = 0f
     private var shakeJob: Job? = null
+    private var lastShakeNanos = 0L
 
     /**
      * Quiet gap after which the previous burst is over and the next swipe
@@ -76,9 +77,15 @@ internal class OverlayPager(
         }
     }
 
-    /** One prominent sideways shake per gesture; edge scrolls arriving while it runs are swallowed. */
+    /**
+     * One prominent sideways shake per gesture, and at most one per second:
+     * edge scrolls arriving while it runs or within the cooldown (trackpad
+     * momentum tails) are swallowed instead of retriggering it endlessly.
+     */
     private fun denyScroll() {
-        if (shakeJob?.isActive == true) return
+        val now = System.nanoTime()
+        if (shakeJob?.isActive == true || now - lastShakeNanos < ShakeCooldownNs) return
+        lastShakeNanos = now
         shakeJob = scope.launch {
             shakeAnim.snapTo(0f)
             shakeAnim.animateTo(
@@ -119,5 +126,6 @@ internal class OverlayPager(
 
     private companion object {
         const val ShakeDurationMs = 150
+        const val ShakeCooldownNs = 1_000_000_000L
     }
 }
