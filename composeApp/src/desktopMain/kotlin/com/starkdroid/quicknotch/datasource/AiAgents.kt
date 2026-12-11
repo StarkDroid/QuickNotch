@@ -24,6 +24,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlin.math.pow
 
 /** How an agent's token usage is read. Process detection always applies. */
 internal enum class AiAgentKind { CLAUDE_CODE, CODEX, OPENCODE, GEMINI, CURSOR, CUSTOM }
@@ -107,6 +108,7 @@ internal object AiAgents {
     private const val UnknownDoneConfirmMs = 60_000L
     private const val MidTurnDoneConfirmMs = 120_000L
     private const val WorkingHoldMs = 45_000L
+    private const val AwaitingIdleGraceMs = 5_000L
     private const val NotifyCooldownMs = 120_000L
     private const val InitialScanCapBytes = 4L * 1024 * 1024
     private const val AppendReadCapBytes = 8L * 1024 * 1024
@@ -124,7 +126,9 @@ internal object AiAgents {
     private var pollJob: Job? = null
 
     private val parsers = mutableMapOf<String, AgentTokens>()
+    private val lastCpuByPid = mutableMapOf<Long, Pair<Double, Long>>()
     private val episodeStart = mutableMapOf<String, Long>()
+    private val episodeAppendStart = mutableMapOf<String, Long>()
     private val pendingDoneAt = mutableMapOf<String, Long>()
     private val lastNotifyAt = mutableMapOf<String, Long>()
     private val lastWorkingAt = mutableMapOf<String, Long>()
@@ -153,6 +157,7 @@ internal object AiAgents {
         pollJob = null
         scope?.cancel()
         scope = null
+        lastCpuByPid.clear()
         _state.value = emptyList()
     }
 
@@ -163,8 +168,8 @@ internal object AiAgents {
             return@withContext
         }
         val defs = activeDefs(cfg)
-        val procs = scanProcesses()
         val now = System.currentTimeMillis()
+        val procs = applyInstantCpu(scanProcesses(), now)
         val snapshots = defs.map { def -> snapshotFor(def, procs, cfg, now) }
         snapshots.forEach { checkDoneTransition(it, cfg) }
         _state.value = snapshots
@@ -183,13 +188,19 @@ internal object AiAgents {
         val tokens = parser.poll(now)
         val transcriptFresh = parser.lastAppendMillis > 0 &&
             now - parser.lastAppendMillis < TranscriptFreshMs
+        // cpuPercent is instantaneous (delta between polls, see applyInstantCpu),
+        // so a merely-open agent idling in a terminal reads ~0 and never counts.
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
         // Hold "working" through pauses (long tool calls write nothing for a while):
         // fresh activity refreshes the hold; it only lapses after WorkingHoldMs quiet.
         val freshWorking = matched.isNotEmpty() && (transcriptFresh || cpuWorking)
         if (freshWorking) lastWorkingAt[def.id] = now
-        val working = freshWorking ||
-            (matched.isNotEmpty() && now - (lastWorkingAt[def.id] ?: 0L) < WorkingHoldMs)
+        // Turn boundary reached and nothing written since: the job is over even
+        // inside the hold window, so the indicator stops promptly. A fresh
+        // prompt appends immediately, resetting the grace and restarting work.
+        val turnEnded = isTurnEnded(tokens.awaitingUser, parser.lastAppendMillis, now)
+        val working = !turnEnded && (freshWorking ||
+            (matched.isNotEmpty() && now - (lastWorkingAt[def.id] ?: 0L) < WorkingHoldMs))
         val credits = customCredits(def, cfg)
         val startedAt = primary?.let { now - (it.elapsedMs ?: 0L) } ?: 0L
         return AiAgentSnapshot(
@@ -209,6 +220,11 @@ internal object AiAgents {
             awaitingUser = tokens.awaitingUser
         )
     }
+
+    /** Turn boundary reached and nothing written since the grace window. */
+    private fun isTurnEnded(awaitingUser: Boolean?, lastAppendMillis: Long, now: Long): Boolean =
+        awaitingUser == true && lastAppendMillis > 0 &&
+            now - lastAppendMillis > AwaitingIdleGraceMs
 
     // Credits are only fetched for a custom agent that named a command.
     private fun customCredits(def: AiAgentDef, cfg: WidgetsConfig): Credits? =
@@ -246,11 +262,17 @@ internal object AiAgents {
      * says it stopped at a turn boundary awaiting the user, long confirm when it is
      * mid-turn (a long tool call pauses writes much longer than a turn boundary does),
      * medium when nothing can confirm it. Resuming work cancels the pending notification.
+     * An episode only notifies if the transcript actually advanced during it — a
+     * long-lived process merely going quiet (no appends) clears silently — and the
+     * reported duration is the episode's working length, never the process age.
      */
     private fun checkDoneTransition(snap: AiAgentSnapshot, cfg: WidgetsConfig) {
         val now = System.currentTimeMillis()
         if (snap.working) {
-            episodeStart.putIfAbsent(snap.id, now)
+            if (episodeStart[snap.id] == null) {
+                episodeStart[snap.id] = now
+                episodeAppendStart[snap.id] = snap.lastActivityMillis
+            }
             pendingDoneAt.remove(snap.id)
             return
         }
@@ -261,14 +283,19 @@ internal object AiAgents {
             false -> MidTurnDoneConfirmMs
             null -> UnknownDoneConfirmMs
         }
-        val longEnough = now - started >= MinEpisodeForNotifyMs
+        val workMs = pendingSince - started
+        val longEnough = workMs >= MinEpisodeForNotifyMs
+        val hadActivity = snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
         val cooled = now - (lastNotifyAt[snap.id] ?: 0L) >= NotifyCooldownMs
-        if (now - pendingSince >= confirmMs && longEnough && cooled) {
-            lastNotifyAt[snap.id] = now
+        if (now - pendingSince >= confirmMs) {
             episodeStart.remove(snap.id)
+            episodeAppendStart.remove(snap.id)
             pendingDoneAt.remove(snap.id)
-            if (cfg.aiNotifyOnDone) {
-                AiAgentNotifier.notifyDone(snap, cfg.aiNotifySound)
+            if (hadActivity && longEnough && cooled) {
+                lastNotifyAt[snap.id] = now
+                if (cfg.aiNotifyOnDone) {
+                    AiAgentNotifier.notifyDone(snap, cfg.aiNotifySound, workMs)
+                }
             }
         }
     }
@@ -278,8 +305,12 @@ internal object AiAgents {
     private val GenericRuntimes = setOf("node", "nodejs", "bun", "deno", "python", "python3", "java", "electron")
 
     private data class Proc(
+        val pid: Long,
         val elapsedMs: Long?,
-        val cpuPercent: Float?,
+        /** Instantaneous CPU % between polls once [applyInstantCpu] has run; null on first sighting. */
+        var cpuPercent: Float?,
+        /** Cumulative CPU time in seconds this poll (ps `time=` / CIM ticks), the delta source. */
+        val cpuSeconds: Double?,
         val comm: String,
         val args: String
     )
@@ -303,20 +334,52 @@ internal object AiAgents {
         if (HostPlatform.isWindows) scanWindowsProcesses() else scanUnixProcesses()
 
     private fun scanUnixProcesses(): List<Proc> {
-        val out = runCapture(listOf("ps", "-axo", "pid=,etime=,%cpu=,comm=,args="), 4_000)
+        // `time=` is cumulative CPU time; the instantaneous rate between polls
+        // comes from its delta (applyInstantCpu). ps %cpu is deliberately not
+        // used: on long-lived processes it reflects history, not current work.
+        val out = runCapture(listOf("ps", "-axo", "pid=,etime=,time=,comm=,args="), 4_000)
             ?: return emptyList()
-        val selfPid = ProcessHandle.current().pid().toString()
+        val selfPid = ProcessHandle.current().pid()
         return out.lineSequence().mapNotNull { line ->
             val m = ProcLine.matchEntire(line.trim()) ?: return@mapNotNull null
-            val pid = m.groupValues[1]
+            val pid = m.groupValues[1].toLongOrNull() ?: return@mapNotNull null
             if (pid == selfPid) return@mapNotNull null
             Proc(
+                pid = pid,
                 elapsedMs = parseEtimeMs(m.groupValues[2]),
-                cpuPercent = m.groupValues[3].toFloatOrNull(),
+                cpuPercent = null,
+                cpuSeconds = parsePsTimeSeconds(m.groupValues[3]),
                 comm = m.groupValues[4],
                 args = m.groupValues[5]
             )
         }.toList()
+    }
+
+    /**
+     * Fills each process's instantaneous CPU % from the delta of its
+     * cumulative CPU seconds since the previous poll. First sighting reads
+     * null (no baseline yet), so a just-spawned agent is judged by its
+     * transcript until the next tick.
+     */
+    private fun applyInstantCpu(procs: List<Proc>, now: Long): List<Proc> {
+        val current = mutableSetOf<Long>()
+        procs.forEach { proc ->
+            current += proc.pid
+            val ticks = proc.cpuSeconds
+            if (ticks != null) {
+                proc.cpuPercent = instantCpuPercent(lastCpuByPid[proc.pid], ticks, now)
+                lastCpuByPid[proc.pid] = ticks to now
+            }
+        }
+        lastCpuByPid.keys.retainAll(current)
+        return procs
+    }
+
+    private fun instantCpuPercent(previous: Pair<Double, Long>?, ticks: Double, now: Long): Float? {
+        // Two returns at most: no baseline (or a backwards clock) reads as null.
+        val dtSec = previous?.let { (now - it.second) / 1000.0 } ?: 0.0
+        val delta = previous?.let { ticks - it.first } ?: -1.0
+        return if (dtSec > 0 && delta >= 0) (delta / dtSec * 100).toFloat() else null
     }
 
     /**
@@ -351,17 +414,19 @@ internal object AiAgents {
         val epochMs = parts.getOrNull(3)?.trim()?.toLongOrNull()
         val cpuTicks = parts.getOrNull(4)?.trim()?.toLongOrNull() ?: 0L
         val elapsedMs = epochMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
-        val cpuPercent = if (elapsedMs != null && elapsedMs > 0) {
-            (cpuTicks / 10_000_000f) / (elapsedMs / 1_000f) * 100f
-        } else {
-            null
-        }
         return if (parts.size < 5 || name.isBlank()) {
             null
         } else if (pid == null || pid == ProcessHandle.current().pid()) {
             null
         } else {
-            Proc(elapsedMs, cpuPercent, name, parts.getOrNull(2).orEmpty())
+            Proc(
+                pid = pid,
+                elapsedMs = elapsedMs,
+                cpuPercent = null,
+                cpuSeconds = cpuTicks / 10_000_000.0,
+                comm = name,
+                args = parts.getOrNull(2).orEmpty()
+            )
         }
     }
 
@@ -377,9 +442,27 @@ internal object AiAgents {
             if (pid?.toIntOrNull() == null || name.isNullOrBlank() || pid == "Id") {
                 null
             } else {
-                Proc(null, null, name, name)
+                Proc(pid.toLong(), null, null, null, name, name)
             }
         }?.toList().orEmpty()
+
+    /** ps `time=` cumulative CPU time ([[dd-]hh:]mm:ss.cc; minutes may exceed 59 with no hours part). */
+    private fun parsePsTimeSeconds(raw: String): Double? {
+        val text = raw.trim()
+        val daysPart = text.substringBefore('-', "")
+        val rest = if (daysPart.isNotEmpty() && text.contains('-')) text.substringAfter('-') else text
+        val main = rest.substringBefore('.')
+        val fracText = rest.substringAfter('.', "")
+        val frac = fracText.takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.div(10.0.pow(fracText.length)) ?: 0.0
+        val parts = main.split(':').mapNotNull { it.toLongOrNull() }
+        val secs = when (parts.size) {
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> null
+        }
+        val days = daysPart.toLongOrNull() ?: 0L
+        return secs?.let { days * 86_400L + it + frac }
+    }
 
     private fun parseEtimeMs(etime: String): Long? {
         // [[dd-]hh:]mm:ss
@@ -541,6 +624,11 @@ internal object AiAgents {
         override fun roots(): List<File> = dirs
 
         override fun onLine(line: String, file: File) {
+            // A user turn means a job (re)started; clear any stale end-of-turn
+            // left over from the previous reply before stop_reason re-arms it.
+            if (line.contains("\"role\"")) {
+                if (MessageRoleRe.find(line)?.groupValues?.get(1) == "user") awaitingHint = false
+            }
             if (line.contains("stop_reason")) {
                 val stopReason = StopReasonRe.find(line)?.groupValues?.get(1)
                 if (stopReason != null) awaitingHint = stopReason == "end_turn"
@@ -612,6 +700,7 @@ internal object AiAgents {
         override var total: Long = 0
         override var spentCost: Double? = null
         override var lastAppendMillis: Long = 0
+        override var awaitingUser: Boolean? = null
 
 
         override fun poll(nowMillis: Long): AgentTokens {
@@ -626,6 +715,7 @@ internal object AiAgents {
                     spentCost = totalRow.second.takeIf { it > 0.0 }
                 }
                 lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(conn) ?: 0L)
+                awaitingUser = queryOpenCodeAwaiting(conn) ?: awaitingUser
             }
             return this
         }
@@ -656,6 +746,31 @@ internal object AiAgents {
                     if (sinceMs != null) stmt.setLong(1, sinceMs)
                     stmt.executeQuery().use { rs ->
                         if (rs.next()) rs.getLong(1) to rs.getDouble(2) else null
+                    }
+                }
+            }.getOrNull()
+        }
+
+        /**
+         * Turn-boundary read from the newest message overall: a user message
+         * means a job just (re)started; a completed assistant message means
+         * the agent finished its reply and is waiting on the user.
+         */
+        private fun queryOpenCodeAwaiting(conn: Connection): Boolean? {
+            val sql = "SELECT data FROM message ORDER BY time_created DESC LIMIT 1;"
+            return runCatching {
+                conn.prepareStatement(sql).use { stmt ->
+                    stmt.executeQuery().use { rs ->
+                        if (!rs.next()) {
+                            null
+                        } else {
+                            val data = rs.getString(1).orEmpty()
+                            when (MessageRoleRe.find(data)?.groupValues?.get(1)) {
+                                "user" -> false
+                                "assistant" -> MessageCompletedRe.containsMatchIn(data)
+                                else -> null
+                            }
+                        }
                     }
                 }
             }.getOrNull()
@@ -711,7 +826,7 @@ internal object AiAgents {
 
     // ---------- token extraction ----------
 
-    private val ProcLine = Regex("""^(\d+)\s+(\S+)\s+([\d.]+)\s+(\S+)\s+(.*)$""")
+    private val ProcLine = Regex("""^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$""")
     private val TimestampRe = Regex(""""timestamp"\s*:\s*"([^"]+)"""")
     private val InputTokensRe = Regex(""""(?:input_tokens|inputTokens)"\s*:\s*(\d+)""")
     private val OutputTokensRe = Regex(""""(?:output_tokens|outputTokens)"\s*:\s*(\d+)""")
@@ -719,6 +834,8 @@ internal object AiAgents {
     private val CacheCreationRe = Regex(""""cache_creation_input_tokens"\s*:\s*(\d+)""")
     private val TotalTokensKeyRe = Regex(""""total_tokens"\s*:\s*(\d+)""")
     private val StopReasonRe = Regex(""""stop_reason"\s*:\s*"([^"]+)"""")
+    private val MessageRoleRe = Regex(""""role"\s*:\s*"([^"]+)"""")
+    private val MessageCompletedRe = Regex(""""time"\s*:\s*\{[^}]*"completed"\s*:""")
     private val CodexTotalRe = Regex(""""total_token_usage"\s*:\s*\{[^}]*"total_tokens"\s*:\s*(\d+)""")
 
     private fun usageTokens(line: String): Long? {
@@ -761,15 +878,12 @@ internal object AiAgents {
 /** Posts the "agent finished" notification (with sound) outside the poll loop. */
 internal object AiAgentNotifier {
 
-    fun notifyDone(snap: AiAgentSnapshot, sound: Boolean) {
+    fun notifyDone(snap: AiAgentSnapshot, sound: Boolean, episodeMs: Long) {
         val title = "${snap.name} finished work"
         val body = buildString {
             if (snap.tokensToday > 0) append("${formatTokenCount(snap.tokensToday)} tokens today")
-            snap.processElapsedMs?.let { elapsed ->
-                if (isNotEmpty()) append(" · ")
-                append("ran ${formatElapsed(elapsed)}")
-            }
-            if (isEmpty()) append("Done")
+            if (isNotEmpty()) append(" · ")
+            append("ran ${formatElapsed(episodeMs)}")
         }
         runCatching {
             when {
