@@ -1,13 +1,12 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -16,16 +15,17 @@ import kotlin.math.abs
  * the render thread. One gesture flips one page and swallows momentum
  * until gestureGapNs.
  *
- * At the first/last page the wheel is not simply swallowed: it nudges an
- * [overscroll] offset that springs back, so the edge reads as a rubber band
- * rather than a dead stop.
+ * At the first/last page a further scroll is denied with a short sideways
+ * shake of the island ([shake]) — a nod that says there is nowhere further
+ * to go. This replaces the old rubber-band overscroll, which read as the
+ * page stuck half-scrolled while it slowly settled back.
  */
 internal class OverlayPager(
     /** Scroll pixels required to flip one page. */
     val stepPx: Float,
     private val scope: CoroutineScope,
-    /** Largest rubber-band displacement, in pixels. */
-    private val maxOverscrollPx: Float
+    /** Peak sideways displacement of the denial shake, in pixels. */
+    private val shakePx: Float
 ) {
 
     /** Index of the page currently on screen; clamped when the page set shrinks. */
@@ -34,12 +34,12 @@ internal class OverlayPager(
     /** Holds Compose's `showDock` so wheel input can be gated on it outside composition. */
     val dockVisible = mutableStateOf(false)
 
-    /** Rubber-band displacement in pixels; read in the page layer lambda. */
-    private val overscrollAnim = Animatable(0f)
-    val overscroll: State<Float> = overscrollAnim.asState()
+    /** Sideways denial-shake offset in pixels; read by the island layer. */
+    private val shakeAnim = Animatable(0f)
+    val shake: State<Float> = shakeAnim.asState()
 
     private var scrollAccum = 0f
-    private var settleJob: Job? = null
+    private var shakeJob: Job? = null
 
     /**
      * Quiet gap after which the previous burst is over and the next swipe
@@ -54,10 +54,10 @@ internal class OverlayPager(
 
     /**
      * Accumulates wheel deltas; one step flips one page, then locks the burst
-     * and swallows the tail. At an edge the delta becomes a damped rubber band.
+     * and swallows the tail. At an edge the delta triggers the denial shake.
      */
     fun consumeWheel(deltaPx: Float) {
-        if (!dockVisible.value || pageCount <= 1 || deltaPx == 0f) return
+        if (!dockVisible.value || deltaPx == 0f) return
         val now = System.nanoTime()
         if (now - lastEventNanos > gestureGapNs) {
             burstFlipped = false
@@ -68,21 +68,31 @@ internal class OverlayPager(
 
         val atStart = pageIndex.value == 0 && deltaPx < 0f
         val atEnd = pageIndex.value == pageCount - 1 && deltaPx > 0f
-        if (atStart || atEnd) {
-            settleJob?.cancel()
-            settleJob = scope.launch {
-                val target = (overscrollAnim.value + deltaPx * OverscrollDamping)
-                    .coerceIn(-maxOverscrollPx, maxOverscrollPx)
-                overscrollAnim.snapTo(target)
-                delay(OverscrollSettleDelayMs)
-                overscrollAnim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f)
-                )
-            }
+        if (pageCount <= 1 || atStart || atEnd) {
+            denyScroll()
         } else {
             scrollAccum += deltaPx
             if (abs(scrollAccum) >= stepPx) flipOnce()
+        }
+    }
+
+    /** One short sideways shake per gesture; edge scrolls arriving while it runs are swallowed. */
+    private fun denyScroll() {
+        if (shakeJob?.isActive == true) return
+        shakeJob = scope.launch {
+            shakeAnim.snapTo(0f)
+            shakeAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = ShakeDurationMs
+                    0f at 0
+                    shakePx at 70
+                    -shakePx at 150
+                    shakePx * 0.55f at 220
+                    -shakePx * 0.25f at 275
+                    0f at ShakeDurationMs
+                }
+            )
         }
     }
 
@@ -92,7 +102,7 @@ internal class OverlayPager(
         scrollAccum = 0f
         if (next != pageIndex.value) {
             pageIndex.value = next
-            snapOverscrollHome()
+            stopShake()
             burstFlipped = true
         }
     }
@@ -101,16 +111,15 @@ internal class OverlayPager(
     fun resetAccum() {
         scrollAccum = 0f
         burstFlipped = false
-        snapOverscrollHome()
+        stopShake()
     }
 
-    private fun snapOverscrollHome() {
-        settleJob?.cancel()
-        settleJob = scope.launch { overscrollAnim.snapTo(0f) }
+    private fun stopShake() {
+        shakeJob?.cancel()
+        shakeJob = scope.launch { shakeAnim.snapTo(0f) }
     }
 
     private companion object {
-        const val OverscrollDamping = 0.28f
-        const val OverscrollSettleDelayMs = 90L
+        const val ShakeDurationMs = 320
     }
 }

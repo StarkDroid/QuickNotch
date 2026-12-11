@@ -109,8 +109,6 @@ internal enum class WidgetPage { Apps, Music, Agents, Calendar, Weather, System 
 internal fun WidgetPages(
     pages: List<WidgetPage>,
     pagePosition: State<Float>,
-    /** Rubber-band displacement in pixels, read in the page layer lambda. */
-    overscroll: State<Float>,
     favorites: List<AppItem>,
     config: NotchConfig,
     iconBitmaps: Map<String, ImageBitmap>,
@@ -168,7 +166,7 @@ internal fun WidgetPages(
                     .graphicsLayer {
                         val relative = index - pagePosition.value
                         alpha = (1f - abs(relative)).coerceIn(0f, 1f)
-                        translationY = 0.35f * relative * size.height - overscroll.value
+                        translationY = 0.35f * relative * size.height
                     }
             ) {
                 when (page) {

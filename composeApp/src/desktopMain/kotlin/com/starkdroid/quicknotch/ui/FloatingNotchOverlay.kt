@@ -528,7 +528,6 @@ internal fun FloatingNotchOverlay(
         WidgetPages(
             pages = pages,
             pagePosition = pagePosition,
-            overscroll = pager.overscroll,
             favorites = favorites,
             config = config,
             iconBitmaps = iconBitmaps,
@@ -569,9 +568,14 @@ internal fun FloatingNotchOverlay(
             // Only the island resizes; the outer wrapper reserves the progress outline's margin,
             // which the island clip would cut. The pad is zero whenever the outline is off.
             Box(
-                modifier = Modifier.animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
-                    DpSize(w + outlinePad * 2, h + outlinePad)
-                },
+                modifier = Modifier
+                    .animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
+                        DpSize(w + outlinePad * 2, h + outlinePad)
+                    }
+                    // Denial shake when a scroll tries to go past the first/last
+                    // page: the whole island nods sideways; the amplitude fits
+                    // inside the window's transparent overshoot margin.
+                    .graphicsLayer { translationX = pager.shake.value },
                 contentAlignment = Alignment.TopCenter
             ) {
             Box(
