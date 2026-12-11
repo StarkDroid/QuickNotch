@@ -76,7 +76,7 @@ internal class OverlayPager(
         }
     }
 
-    /** One short sideways shake per gesture; edge scrolls arriving while it runs are swallowed. */
+    /** One prominent sideways shake per gesture; edge scrolls arriving while it runs are swallowed. */
     private fun denyScroll() {
         if (shakeJob?.isActive == true) return
         shakeJob = scope.launch {
@@ -86,10 +86,8 @@ internal class OverlayPager(
                 animationSpec = keyframes {
                     durationMillis = ShakeDurationMs
                     0f at 0
-                    shakePx at 70
-                    -shakePx at 150
-                    shakePx * 0.55f at 220
-                    -shakePx * 0.25f at 275
+                    shakePx at 80
+                    -shakePx * 0.4f at 160
                     0f at ShakeDurationMs
                 }
             )
@@ -120,6 +118,6 @@ internal class OverlayPager(
     }
 
     private companion object {
-        const val ShakeDurationMs = 320
+        const val ShakeDurationMs = 230
     }
 }

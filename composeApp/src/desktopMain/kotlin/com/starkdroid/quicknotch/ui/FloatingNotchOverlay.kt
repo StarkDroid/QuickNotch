@@ -590,7 +590,16 @@ internal fun FloatingNotchOverlay(
                         if (frostActive) {
                             Modifier
                         } else {
-                            Modifier.islandSurface(surface)
+                            // The native-blur path (macOS) carries no baked
+                            // grain, so the shared grain tile goes under the
+                            // tint here; the Windows frost bitmap has it baked
+                            // in already. Same texture, same slider curve.
+                            val grain = if (blurActive) {
+                                Modifier.islandGrain(blurIntensity / BlurRadiusMax.toFloat())
+                            } else {
+                                Modifier
+                            }
+                            grain.then(Modifier.islandSurface(surface))
                         }
                     )
                     .notchBorder(surface.borderWidth.dp, surface.border, islandExpanded, config.style),

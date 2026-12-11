@@ -588,7 +588,7 @@ private fun NotchOverlayWindow(
             OverlayPager(
                 stepPx = with(density) { 30.dp.toPx() },
                 scope = pagerScope,
-                shakePx = with(density) { 5.dp.toPx() }
+                shakePx = with(density) { 7.dp.toPx() }
             )
         }
 
