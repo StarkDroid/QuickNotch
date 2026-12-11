@@ -150,7 +150,6 @@
     <string name="system_metric_ping">Ping</string>
     <string name="system_metric_battery">Battery</string>
     <string name="system_battery_charging">charging</string>
-    <string name="system_elements_title">Visible in the expanded notch</string>
     <string name="system_reading">%1$s: %2$s</string>
     <string name="system_reading_unknown">%1$s: unavailable</string>
     <string name="system_unknown">—</string>

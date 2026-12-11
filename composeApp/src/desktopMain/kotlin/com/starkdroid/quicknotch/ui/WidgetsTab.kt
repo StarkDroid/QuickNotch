@@ -63,7 +63,6 @@ import com.starkdroid.quicknotch.generated.resources.waveform_hide_title
 import com.starkdroid.quicknotch.generated.resources.waveform_tint_title
 import com.starkdroid.quicknotch.generated.resources.weather_section_title
 import com.starkdroid.quicknotch.generated.resources.show_labels_title
-import com.starkdroid.quicknotch.generated.resources.system_elements_title
 import com.starkdroid.quicknotch.generated.resources.system_hint
 import com.starkdroid.quicknotch.generated.resources.system_metric_battery
 import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
@@ -438,14 +437,6 @@ internal fun WidgetsTab(
                                 color = TextSecondary,
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp
-                            )
-
-                            Text(
-                                text = stringResource(Res.string.system_elements_title),
-                                style = AppTypography.labelSmall,
-                                color = TextMuted,
-                                fontSize = 10.5.sp,
-                                modifier = Modifier.padding(start = SwitchTitleIndent, end = 8.dp)
                             )
 
                             SystemElementRow(
