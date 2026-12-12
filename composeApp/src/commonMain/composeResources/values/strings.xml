@@ -217,7 +217,6 @@ Add apps from the list on the right.</string>
     <string name="music_next">Next track</string>
 
     <!-- Behavior tab -->
-    <string name="behavior_header">System &amp; Startup Behaviors</string>
     <string name="autostart_title_mac">Start at Login</string>
     <string name="autostart_title_windows">Start on Windows Boot</string>
     <string name="always_on_top_title">Always on Top</string>
