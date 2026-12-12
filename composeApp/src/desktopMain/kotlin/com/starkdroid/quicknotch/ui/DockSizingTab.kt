@@ -37,12 +37,19 @@ import com.starkdroid.quicknotch.generated.resources.indicator_laptop_battery
 import com.starkdroid.quicknotch.generated.resources.indicator_notifications
 import com.starkdroid.quicknotch.generated.resources.indicator_volume
 import com.starkdroid.quicknotch.generated.resources.notch_style
+import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.notification_banners
 import com.starkdroid.quicknotch.generated.resources.notification_grant_button
 import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
+import com.starkdroid.quicknotch.generated.resources.test_notification_body
+import com.starkdroid.quicknotch.generated.resources.test_notification_button
+import com.starkdroid.quicknotch.generated.resources.test_notification_hint
+import com.starkdroid.quicknotch.generated.resources.test_notification_title
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
 import com.starkdroid.quicknotch.generated.resources.surface_theme
 import com.starkdroid.quicknotch.generated.resources.weather_section_title
+import com.starkdroid.quicknotch.media.IslandNotice
+import com.starkdroid.quicknotch.media.IslandNotices
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.ClockDateFormat
@@ -258,6 +265,31 @@ internal fun DockSizingTab(
                             onUpdate { it.copy(widgets = it.widgets.copy(showNotificationBanners = checked)) }
                         }
                     )
+
+                    // Sample banner on demand: publishes straight to the island
+                    // bus, so it shows even before any real notification arrives
+                    // (and without Full Disk Access, which only gates mirroring).
+                    if (config.widgets.showNotificationBanners) {
+                        val testApp = stringResource(Res.string.app_name)
+                        val testTitle = stringResource(Res.string.test_notification_title)
+                        val testBody = stringResource(Res.string.test_notification_body)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NotificationGrantRow(
+                            hint = stringResource(Res.string.test_notification_hint),
+                            button = stringResource(Res.string.test_notification_button),
+                            onGrant = {
+                                IslandNotices.publish(
+                                    IslandNotice(
+                                        id = System.nanoTime(),
+                                        appLabel = testApp,
+                                        title = testTitle,
+                                        body = testBody,
+                                        receivedAtMillis = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        )
+                    }
 
                     // Shown whenever a notification feature is on without the
                     // access it needs (bell or banners) — including right after

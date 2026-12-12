@@ -108,6 +108,10 @@
     <string name="calendar_no_events">No upcoming events</string>
     <string name="calendar_open_day">Open %1$s in Google Calendar</string>
     <string name="notification_banners">Notification banners</string>
+    <string name="test_notification_button">Send test</string>
+    <string name="test_notification_hint">Preview a sample notification banner in the island.</string>
+    <string name="test_notification_title">Test notification</string>
+    <string name="test_notification_body">This is a sample banner. Hover the notch while it shows to expand it.</string>
     <string name="agent_finished_work">%1$s finished work</string>
     <string name="agent_finished_headline">Finished work</string>
     <string name="notification_grant_button">Grant Full Disk Access</string>
