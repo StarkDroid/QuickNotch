@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
@@ -50,12 +51,14 @@ import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.weather.WeatherData
 import com.starkdroid.quicknotch.model.WaveformTint
 import com.starkdroid.quicknotch.model.NotchSurface
+import com.starkdroid.quicknotch.media.IslandNotice
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Collapsed island: live media, idle clock with optional rings, or the idle
- * dots. The drag style shows a grabber.
+ * Collapsed island: live media, idle clock with optional rings. The drag
+ * style shows a grabber.
  */
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun QuickView(
     style: NotchStyle,
@@ -105,6 +108,15 @@ internal fun QuickView(
     titleModifier: Modifier = Modifier,
     volumeRingModifier: Modifier = Modifier,
     batteryRingModifier: Modifier = Modifier,
+    /** Last-used AI agent for the collapsed ring; null when none is known. */
+    aiAgent: AiAgentSnapshot? = null,
+    /**
+     * Transient notification banner (agent finished, mirrored OS notice).
+     * While present it owns the pill, ahead of media, the calendar ticker
+     * and the drag handle; hovering expands into its preview page.
+     */
+    notice: IslandNotice? = null,
+    aiTokenSoftCap: Long = 1_000_000L,
     clock: ClockPrefs,
     /**
      * Reports the width of wrapping branches only; measuring the fill branches
@@ -113,7 +125,9 @@ internal fun QuickView(
     onWrapWidthChange: (Dp?) -> Unit = {},
 ) {
     Box(modifier = Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-        if (style == NotchStyle.DRAG_HANDLE) {
+        if (notice != null) {
+            IslandNoticeBanner(notice = notice, surface = surface)
+        } else if (style == NotchStyle.DRAG_HANDLE) {
             // A single slim grabber line — the whole point of the handle is to
             // stay out of the way until it is pulled open.
             Box(
@@ -214,11 +228,14 @@ internal fun QuickView(
                     if (showBattery && battery != null) {
                         AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
+                    if (aiAgent != null) {
+                        AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(22.dp))
+                    }
                 }
             }
         } else if (calendarEvent != null) {
             // A calendar event takes the middle slot while it is live, so an
-            // idle pill still reads as the clock-or-dots row it always was —
+            // idle pill still reads as the clock row it always was —
             // just with the meeting's name scrolling in the space the clock
             // used. Sits below the media branch deliberately: music playing
             // always wins the pill, and the ticker waits its turn.
@@ -232,10 +249,9 @@ internal fun QuickView(
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
             )
-        } else if (clock.showDate || clock.showTime) {
-            // Idle clock: date / time replace the dots while nothing plays.
-            // Depending on the chosen format and pill width the whole phrase
-            // usually fits; the pill clips rather than stretching.
+        } else {
+            // Idle row: date/time render only when enabled; with both
+            // off the row is indicators only, no dot placeholders.
             WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
                 IdleClockRow(
                     clock = clock,
@@ -246,31 +262,9 @@ internal fun QuickView(
                     calendarEventCount = if (showCalendar) calendarEventCount else 0,
                     weather = if (showWeather) weather else null,
                     fahrenheit = fahrenheit,
+                    aiAgent = aiAgent,
+                    aiTokenSoftCap = aiTokenSoftCap,
                 )
-            }
-        } else {
-            // Idle dots; the notification bell, when readable, caps the row.
-            WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                val dot = islandTint(surface)
-                Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
-                Box(
-                    Modifier
-                        .size(width = 18.dp, height = 5.dp)
-                        .clip(CircleShape)
-                        .background(dot.copy(alpha = 0.16f))
-                )
-                Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
-                if (notificationCount != null) {
-                    NotificationIndicator(count = notificationCount, tint = dot.copy(alpha = 0.8f))
-                }
-                if (showCalendar) {
-                    CalendarDayIndicator(count = calendarEventCount)
-                }
-                }
             }
         }
     }

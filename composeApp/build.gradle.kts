@@ -191,6 +191,10 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.jna)
             implementation(libs.jna.platform)
+            // Bundled SQLite driver for the OpenCode usage parser (see the
+            // note in gradle/libs.versions.toml); ordinary jar, ships in the
+            // packaged app alongside everything else.
+            implementation(libs.sqlite.jdbc)
             // See the slf4j note in gradle/libs.versions.toml.
             runtimeOnly(libs.slf4j.nop)
         }
@@ -334,6 +338,7 @@ val compileMacPassthroughBridge by tasks.registering(Exec::class) {
         "-framework", "Foundation",
         "-framework", "AppKit",
         "-framework", "QuartzCore",
+        "-framework", "UserNotifications",
         "passthrough_bridge.m",
         "-o", project.file("src/desktopMain/resources/macos/passthrough-bridge.dylib")
     )

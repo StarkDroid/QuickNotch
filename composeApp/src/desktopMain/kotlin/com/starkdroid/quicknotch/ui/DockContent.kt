@@ -69,10 +69,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.CalendarState
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -94,7 +96,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 
-internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
+internal enum class WidgetPage { Apps, Music, Agents, Calendar, Weather, System, Notifications }
 
 /**
  * The active page and its near neighbours stay composed so the pager never measures the music
@@ -102,13 +104,11 @@ internal enum class WidgetPage { Apps, Music, Calendar, Weather, System }
  * expanding composes only the page being revealed instead of every page's tree at once. Only the
  * page under the pointer gets input.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun WidgetPages(
     pages: List<WidgetPage>,
     pagePosition: State<Float>,
-    /** Rubber-band displacement in pixels, read in the page layer lambda. */
-    overscroll: State<Float>,
     favorites: List<AppItem>,
     config: NotchConfig,
     iconBitmaps: Map<String, ImageBitmap>,
@@ -130,6 +130,15 @@ internal fun WidgetPages(
     fahrenheit: Boolean,
     /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
+    aiAgents: List<AiAgentSnapshot>,
+    /** Transient notification preview, present only while a banner is held. */
+    notice: com.starkdroid.quicknotch.media.IslandNotice? = null,
+    /**
+     * Per-page expanded island sizes for pages that outgrow the shared size.
+     * A sized page lays out at exactly its island size (top-centred, matching
+     * the island clip); pages without an entry fill the dock box as before.
+     */
+    pageSizes: Map<WidgetPage, DpSize> = emptyMap(),
     onRefreshWeather: () -> Unit,
     /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
@@ -146,13 +155,20 @@ internal fun WidgetPages(
                 derivedStateOf { abs(index - pagePosition.value) < 1f }
             }
             if (!shouldCompose) return@forEachIndexed
+            val pageSize = pageSizes[page]
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .then(
+                        if (pageSize != null) {
+                            Modifier.size(pageSize.width, pageSize.height).align(Alignment.TopCenter)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    )
                     .graphicsLayer {
                         val relative = index - pagePosition.value
                         alpha = (1f - abs(relative)).coerceIn(0f, 1f)
-                        translationY = 0.35f * relative * size.height - overscroll.value
+                        translationY = 0.35f * relative * size.height
                     }
             ) {
                 when (page) {
@@ -183,8 +199,13 @@ internal fun WidgetPages(
                     // The whole page is the click target: hand off to the OS
                     // task inspector (see SystemNotchPage).
                     WidgetPage.System -> SystemNotchPage(
-                        system, interactive && isActive, onOpenSystemMonitor
+                        system, interactive && isActive, onOpenSystemMonitor,
+                        visibility = SystemTileVisibility(config.widgets)
                     )
+                    WidgetPage.Agents -> AiAgentsPage(
+                        snapshots = aiAgents
+                    )
+                    WidgetPage.Notifications -> notice?.let { IslandNoticePreviewPage(it) }
                     WidgetPage.Music -> if (session != null) {
                         MusicContent(
                             session = session,
@@ -557,7 +578,7 @@ private fun Dock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (config.showTooltips) DockLabel(closestName, config)
+        if (config.showTooltips) DockLabel(closestName)
         Row(
             modifier = pointerModifier,
             horizontalArrangement = Arrangement.Center,
@@ -673,8 +694,8 @@ private fun DockIcon(
 }
 
 @Composable
-private fun DockLabel(nameState: State<String?>, config: NotchConfig) {
-    val labelSize = (config.expandedNotchHeightDp * DockLabelFontSizeFactor).sp
+private fun DockLabel(nameState: State<String?>) {
+    val labelSize = (DockLayout.ExpandedHeightDp * DockLabelFontSizeFactor).sp
     val lineHeight = (labelSize.value * 1.15f).sp
     // The slot is always one line tall so icons never shift when the label appears; the snug
     // line height keeps descenders clear of the border.

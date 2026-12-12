@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UserNotifications/UserNotifications.h>
 
 // In-process bridge loaded by `WindowPassthrough` (macOS) plus the overlay's
 // window policy and Dock-presence controllers. All AppKit window/application
@@ -148,6 +149,46 @@ void quicknotch_set_activation_policy(int policy) {
 // Pull the app to the front when the Settings window opens (an accessory app
 // cannot activate on its own; flipping its policy back to Regular while another
 // app is active does not surface the Settings window without this nudge).
+// Post a user notification under the app's own bundle identity (so it carries
+// the app icon); authorization is requested on first use and then cached by the
+// system. Returns 1 when queued, 0 only on a nil-center platform.
+int quicknotch_post_notification(const char *title, const char *body, int sound) {
+    // UNUserNotificationCenter requires a real app bundle: in an unbundled
+    // process (a plain `java` dev run — its main bundle is the JDK's bin/
+    // directory, which does carry an identifier but is no app bundle)
+    // currentNotificationCenter raises NSInternalInconsistencyException
+    // ("bundleProxyForCurrentProcess is nil") and aborts the app, and the
+    // throw crosses libdispatch C frames so @catch cannot stop it. Bail out
+    // synchronously so the caller falls back to osascript instead of
+    // crashing on the first agent-done alert.
+    NSBundle *mainBundle = [NSBundle mainBundle];
+    BOOL isAppBundle = mainBundle.bundleIdentifier.length > 0 &&
+        [[[mainBundle bundlePath] pathExtension] isEqualToString:@"app"];
+    if (!isAppBundle) return 0;
+    NSString *t = [NSString stringWithUTF8String:(title ?: "")];
+    NSString *b = [NSString stringWithUTF8String:(body ?: "")];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
+            UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+            [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+                                  completionHandler:^(BOOL granted, NSError *error) {}];
+            UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+            content.title = t;
+            content.body = b;
+            if (sound) content.sound = [UNNotificationSound defaultSound];
+            NSString *identifier = [NSString stringWithFormat:@"agent-done-%lld",
+                (long long)([[NSDate date] timeIntervalSince1970] * 1000)];
+            [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier
+                                                                                 content:content
+                                                                                 trigger:nil]
+                             withCompletionHandler:nil];
+        } @catch (NSException *exception) {
+            NSLog(@"QuickNotch: notification post failed: %@", exception.reason);
+        }
+    });
+    return 1;
+}
+
 void quicknotch_activate_app(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSApp activateIgnoringOtherApps:YES];
@@ -206,6 +247,7 @@ static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
 static double sIslandW = 0;
 static double sIslandH = 0;
+static double sIslandTop = 0;
 static double sIslandIntensity = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
@@ -310,7 +352,7 @@ static void syncBlurWindow(void) {
     }
     NSRect parent = sBlurParent.frame;
     NSRect island = NSMakeRect(NSMidX(parent) - sIslandW / 2.0,
-                               NSMaxY(parent) - sIslandH, sIslandW, sIslandH);
+                               NSMaxY(parent) - sIslandTop - sIslandH, sIslandW, sIslandH);
     if (!NSEqualRects(sBlurWindow.frame, island)) {
         [sBlurWindow setFrame:island display:NO];
     }
@@ -348,6 +390,7 @@ static void closeBlurWindow(void) {
     sBlurParent = nil;
     sIslandW = 0;
     sIslandH = 0;
+    sIslandTop = 0;
     sBlurAppliedWid = -1;
     sBlurAppliedRadius = -1;
 }
@@ -355,7 +398,7 @@ static void closeBlurWindow(void) {
 void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                  double w, double h,
                                  double cornerRadius, int roundTop,
-                                 double intensity) {
+                                 double intensity, double top) {
     NSWindow *window = (__bridge NSWindow *)nsWindow;
     dispatch_async(dispatch_get_main_queue(), ^{
         resolveBlurSymbols();
@@ -373,6 +416,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         }
         sIslandW = w;
         sIslandH = h;
+        sIslandTop = MAX(0.0, top);
         sIslandIntensity = clamped;
         if (sBlurWindow == nil) {
             // Island rect in screen coordinates: top-centred over the overlay.
@@ -381,7 +425,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             sBlurParent = window;
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
-                                       NSMaxY(parent) - h, w, h);
+                                       NSMaxY(parent) - top - h, w, h);
             sBlurWindow = [[NSPanel alloc]
                 initWithContentRect:island
                           styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
@@ -428,7 +472,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         } else {
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
-                                       NSMaxY(parent) - h, w, h);
+                                       NSMaxY(parent) - top - h, w, h);
             if (!NSEqualRects(sBlurWindow.frame, island)) {
                 [sBlurWindow setFrame:island display:NO];
             }

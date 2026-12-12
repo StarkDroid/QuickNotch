@@ -75,6 +75,7 @@ import com.starkdroid.quicknotch.ui.OverlayPager
 import com.starkdroid.quicknotch.ui.SettingsScreen
 import com.starkdroid.quicknotch.ui.SystemAccentPollMs
 import com.starkdroid.quicknotch.ui.computeNotchMetrics
+import com.starkdroid.quicknotch.ui.systemPageReady
 import com.starkdroid.quicknotch.ui.isMusicLive
 import com.starkdroid.quicknotch.ui.overlayScreenLocation
 import com.starkdroid.quicknotch.ui.quickViewIndicatorSlots
@@ -247,6 +248,7 @@ fun main(args: Array<String>) {
             Weather.start(repository.config.value.widgets.weatherPlace)
             // Update checks and the remote changelog are background work; the app stays usable offline.
             AppUpdates.start()
+            com.starkdroid.quicknotch.datasource.AiAgents.start()
             onDispose {
                 media.stop()
                 SystemVolume.stop()
@@ -257,6 +259,7 @@ fun main(args: Array<String>) {
                 GameDetector.stop()
                 NotificationCount.stop()
                 Weather.stop()
+                com.starkdroid.quicknotch.datasource.AiAgents.stop()
             }
         }
 
@@ -317,6 +320,10 @@ fun main(args: Array<String>) {
         // leaves the PowerShell/PDH poller stopped.
         val systemMetricsNeeded = config.widgets.showSystem ||
             (gamingActive && config.widgets.gameMetrics.needsSystem)
+        LaunchedEffect(config.widgets) {
+            com.starkdroid.quicknotch.datasource.AiAgents.configure(config.widgets)
+        }
+
         LaunchedEffect(systemMetricsNeeded) {
             SystemMetrics.setEnabled(systemMetricsNeeded)
         }
@@ -488,13 +495,18 @@ private fun NotchOverlayWindow(
     // Same gating rule as the overlay: the System page (and its width) only
     // exists once there is a reading behind it.
     val systemState by SystemMetrics.state.collectAsState()
-    val systemReady = config.widgets.showSystem && systemState != null
+    val systemReady = systemPageReady(config, systemState != null, deviceBattery != null)
     // The window must already be wide enough the instant a game starts; resizing then would flash on macOS.
     val game by GameDetector.game.collectAsState()
     val gameHudActive = HostPlatform.isWindows && game != null && config.gameHudEnabled
+    val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
+    val aiAgentVisible = com.starkdroid.quicknotch.datasource.hasVisibleLastAgent(
+        aiSnapshots, config.widgets.showAiAgents && config.widgets.showCollapsedAiAgent
+    )
     val indicatorSlots = quickViewIndicatorSlots(
         config, musicLive, battery, deviceBattery, notificationCount, calendarEventCount,
-        weatherVisible = weatherData != null
+        weatherVisible = weatherData != null,
+        aiAgentVisible = aiAgentVisible
     )
     val metrics = remember(
         config,
@@ -504,7 +516,8 @@ private fun NotchOverlayWindow(
         calendarConnected,
         weatherReady,
         systemReady,
-        gameHudActive
+        gameHudActive,
+        aiAgentVisible
     ) {
         computeNotchMetrics(
             config,
@@ -514,7 +527,9 @@ private fun NotchOverlayWindow(
             calendarConnected,
             weatherReady,
             systemReady,
-            gameHudActive
+            gameHudActive,
+            aiAgentVisible = aiAgentVisible,
+            aiAgentCount = if (config.widgets.showAiAgents) aiSnapshots.size else 0
         )
     }
     // `window` (not `expanded`) reserves the widest thing the island can draw, so the gaming HUD
@@ -574,7 +589,7 @@ private fun NotchOverlayWindow(
             OverlayPager(
                 stepPx = with(density) { 30.dp.toPx() },
                 scope = pagerScope,
-                maxOverscrollPx = with(density) { 28.dp.toPx() }
+                shakePx = with(density) { 8.dp.toPx() }
             )
         }
 

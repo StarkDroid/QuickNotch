@@ -2,11 +2,19 @@ package com.starkdroid.quicknotch.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.starkdroid.quicknotch.model.NotchSurface
+import java.awt.image.BufferedImage
+import kotlin.math.abs
 
 /**
  * Island materials, brushes cached and size-independent because the
@@ -66,6 +74,45 @@ internal object IslandSurface {
 
     /** Fixed scrim depth for the optional tint; never driven by the slider. */
     private const val BlurTintAlpha = 0.12f
+
+    /**
+     * Fine luminance grain, shared with the Windows frost: its capture bakes
+     * the same hash pattern into the blurred bitmap, and the macOS native
+     * blur path draws this tile instead, so both read as the same acrylic.
+     * Strength follows the blur slider down to [GrainFloor] at its minimum,
+     * exactly like the capture-side grain.
+     */
+    private const val GrainFloor = 0.25f
+    private const val MaxGrainAlpha = 0.055f
+    private const val GrainTileSizePx = 256
+
+    internal val grainTile: ImageBitmap by lazy {
+        val size = GrainTileSizePx
+        val argb = IntArray(size * size)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                var h = x * 374761393 + y * 668265263
+                h = h xor (h ushr 13)
+                h *= 1274126177
+                val delta = ((h ushr 24) and 0xFF) - 128
+                val rgb = if (delta >= 0) 0xFFFFFF else 0x000000
+                argb[y * size + x] = (abs(delta) shl 24) or rgb
+            }
+        }
+        BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, size, size, argb, 0, size)
+        }.toComposeImageBitmap()
+    }
+
+    internal val grainBrush: ShaderBrush by lazy {
+        ShaderBrush(ImageShader(grainTile, TileMode.Repeated, TileMode.Repeated))
+    }
+
+    /** Grain overlay alpha for a blur [strength] in 0..1 (slider/max). */
+    fun grainAlpha(strength: Float): Float {
+        val amplitude = GrainFloor + (1f - GrainFloor) * strength.coerceIn(0f, 1f)
+        return (MaxGrainAlpha * amplitude).coerceIn(0f, 1f)
+    }
 
     // The accent style is a function of the OS accent, so it can't live in the
     // static map above; it is rebuilt only when the accent value changes (a
@@ -151,4 +198,15 @@ internal fun Modifier.islandSurface(style: IslandSurface.Style): Modifier {
     var m = this.background(style.fill)
     if (style.sheen != null) m = m.background(style.sheen)
     return m
+}
+
+/**
+ * The acrylic grain layer for the native-blur path (macOS): the same fine
+ * luminance texture the Windows frost capture bakes into its bitmap, drawn
+ * under the tint so both platforms frost identically. [strength] is the
+ * blur slider position as a 0..1 fraction of its maximum.
+ */
+internal fun Modifier.islandGrain(strength: Float): Modifier {
+    val alpha = IslandSurface.grainAlpha(strength)
+    return drawBehind { drawRect(brush = IslandSurface.grainBrush, alpha = alpha) }
 }

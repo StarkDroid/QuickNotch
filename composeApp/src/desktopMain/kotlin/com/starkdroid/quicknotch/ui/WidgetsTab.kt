@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,8 +36,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.HostPlatform
+import com.starkdroid.quicknotch.generated.resources.ai_agents_desc
+import com.starkdroid.quicknotch.generated.resources.ai_agents_title
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.base_icon_size_title
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
+import com.starkdroid.quicknotch.generated.resources.fisheye_title
+import com.starkdroid.quicknotch.generated.resources.peak_scale_title
+import com.starkdroid.quicknotch.generated.resources.value_dp
+import com.starkdroid.quicknotch.generated.resources.value_scale
 import com.starkdroid.quicknotch.generated.resources.game_hud_cpu
 import com.starkdroid.quicknotch.generated.resources.game_hud_fps
 import com.starkdroid.quicknotch.generated.resources.game_hud_gpu
@@ -56,15 +64,23 @@ import com.starkdroid.quicknotch.generated.resources.waveform_tint_title
 import com.starkdroid.quicknotch.generated.resources.weather_section_title
 import com.starkdroid.quicknotch.generated.resources.show_labels_title
 import com.starkdroid.quicknotch.generated.resources.system_hint
+import com.starkdroid.quicknotch.generated.resources.system_metric_battery
+import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
+import com.starkdroid.quicknotch.generated.resources.system_metric_down
+import com.starkdroid.quicknotch.generated.resources.system_metric_gpu
+import com.starkdroid.quicknotch.generated.resources.system_metric_ping
+import com.starkdroid.quicknotch.generated.resources.system_metric_ram
+import com.starkdroid.quicknotch.generated.resources.system_metric_storage
+import com.starkdroid.quicknotch.generated.resources.system_metric_up
 import com.starkdroid.quicknotch.generated.resources.system_section_title
 import com.starkdroid.quicknotch.generated.resources.widget_apps_title
 import com.starkdroid.quicknotch.generated.resources.widget_music_title
 import com.starkdroid.quicknotch.generated.resources.widget_no_session
 import com.starkdroid.quicknotch.generated.resources.widget_now_playing
-import com.starkdroid.quicknotch.generated.resources.widget_scroll_hint
 import com.starkdroid.quicknotch.generated.resources.widget_style_warning
 import com.starkdroid.quicknotch.generated.resources.widget_unknown_artist
 import com.starkdroid.quicknotch.media.MediaController
+import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.GameMetrics
@@ -82,7 +98,15 @@ import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.TextSecondary
 import com.starkdroid.quicknotch.weather.Weather
+import java.util.Locale
 import org.jetbrains.compose.resources.stringResource
+
+// Fisheye magnification range (moved here from Appearance: it only ever
+// applied to the pinned-apps dock, so it lives with that widget now).
+private const val DockScaleMin = 1.10f
+private const val DockScaleMax = 1.45f
+private const val BaseIconMinDp = 32
+private const val BaseIconMaxDp = 44
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +129,7 @@ internal fun WidgetsTab(
     // screen nor the other tabs recompose for these.
     val config by repository.config.collectAsState()
     val favorites by repository.favorites.collectAsState()
+    val hasBattery by SystemBattery.hasBattery.collectAsState()
     val onUpdate: ((NotchConfig) -> NotchConfig) -> Unit = { transform ->
         repository.updateConfig(transform)
     }
@@ -152,6 +177,44 @@ internal fun WidgetsTab(
                                 }
                             )
                         }
+
+                        SettingsDivider()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column {
+                                SectionHeader(AppIcons.ZoomIn, stringResource(Res.string.fisheye_title))
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                val dockScale = config.dockScaleFactor.coerceIn(DockScaleMin, DockScaleMax)
+                                MinimalistSliderRow(
+                                    title = stringResource(Res.string.peak_scale_title),
+                                    valueLabel = stringResource(
+                                        Res.string.value_scale,
+                                        String.format(Locale.ROOT, "%.2f", dockScale)
+                                    ),
+                                    value = dockScale,
+                                    valueRange = DockScaleMin..DockScaleMax,
+                                    onValueChange = { onUpdate { cfg -> cfg.copy(dockScaleFactor = it) } }
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                val baseIconSize = config.baseIconSizeDp.coerceIn(BaseIconMinDp, BaseIconMaxDp)
+                                MinimalistSliderRow(
+                                    title = stringResource(Res.string.base_icon_size_title),
+                                    valueLabel = stringResource(
+                                        Res.string.value_dp, baseIconSize.toString()
+                                    ),
+                                    value = baseIconSize.toFloat(),
+                                    valueRange = BaseIconMinDp.toFloat()..BaseIconMaxDp.toFloat(),
+                                    onValueChange = { onUpdate { cfg -> cfg.copy(baseIconSizeDp = it.toInt()) } }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -175,14 +238,6 @@ internal fun WidgetsTab(
                     ) {
                         NowPlayingStatus(config = config, media = media)
 
-                        Text(
-                            text = stringResource(Res.string.widget_scroll_hint),
-                            style = AppTypography.bodySmall,
-                            color = TextSecondary,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp
-                        )
-
                         SettingsDivider()
 
                         // Visualiser lives inside Now Playing: it is the
@@ -198,75 +253,76 @@ internal fun WidgetsTab(
                             }
                         )
 
-                        // Mini-pill preview of the real bars at a frozen phase, parked left so the
-                        // picker matches the pill.
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .width(220.dp)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(17.dp))
-                                    .background(NotchDeepBlack)
-                                    .border(1.dp, NotchBorder, RoundedCornerShape(17.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        if (config.widgets.showCollapsedWaveform) {
+                            // Mini-pill preview of the real bars at a frozen phase, parked left so the
+                            // picker matches the pill.
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                VinylDisc(
-                                    art = null,
-                                    playing = true,
-                                    animate = false,
-                                    size = 20.dp
-                                )
-                                MusicWaveform(
-                                    playing = true,
-                                    animate = false,
-                                    color = if (config.widgets.showCollapsedWaveform) WaveformWhite
-                                    else WaveformWhite.copy(alpha = 0.42f),
-                                    style = config.widgets.visualiserStyle,
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(18.dp)
-                                )
+                                        .width(220.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(17.dp))
+                                        .background(NotchDeepBlack)
+                                        .border(1.dp, NotchBorder, RoundedCornerShape(17.dp))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    VinylDisc(
+                                        art = null,
+                                        playing = true,
+                                        animate = false,
+                                        size = 20.dp
+                                    )
+                                    MusicWaveform(
+                                        playing = true,
+                                        animate = false,
+                                        color = WaveformWhite,
+                                        style = config.widgets.visualiserStyle,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(18.dp)
+                                    )
+                                }
                             }
+
+                            AppearanceDropdown(
+                                label = stringResource(Res.string.visualiser_style_title),
+                                options = VisualiserStyle.entries.toList(),
+                                selected = config.widgets.visualiserStyle,
+                                optionLabel = { it.label() },
+                                onSelect = { style ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(visualiserStyle = style)) }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            AppearanceDropdown(
+                                label = stringResource(Res.string.waveform_tint_title),
+                                options = WaveformTint.entries.toList(),
+                                selected = config.widgets.waveformTint,
+                                optionLabel = { it.label() },
+                                onSelect = { tint ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(waveformTint = tint)) }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Hiding the title only means something while the bars
+                            // are on screen, so it lives with them rather than as a
+                            // dead switch elsewhere.
+                            BehaviorSwitchRow(
+                                icon = AppIcons.VisibilityOff,
+                                title = stringResource(Res.string.waveform_hide_title),
+                                checked = config.widgets.waveformHidesTitle,
+                                onCheckedChange = { checked ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(waveformHidesTitle = checked)) }
+                                }
+                            )
                         }
-
-                        AppearanceDropdown(
-                            label = stringResource(Res.string.visualiser_style_title),
-                            options = VisualiserStyle.entries.toList(),
-                            selected = config.widgets.visualiserStyle,
-                            optionLabel = { it.label() },
-                            onSelect = { style ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(visualiserStyle = style)) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        AppearanceDropdown(
-                            label = stringResource(Res.string.waveform_tint_title),
-                            options = WaveformTint.entries.toList(),
-                            selected = config.widgets.waveformTint,
-                            optionLabel = { it.label() },
-                            onSelect = { tint ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(waveformTint = tint)) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        // Hiding the title only means something while the bars
-                        // are on screen, so it lives with them rather than as a
-                        // dead switch elsewhere.
-                        BehaviorSwitchRow(
-                            icon = AppIcons.VisibilityOff,
-                            title = stringResource(Res.string.waveform_hide_title),
-                            checked = config.widgets.waveformHidesTitle,
-                            onCheckedChange = { checked ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(waveformHidesTitle = checked)) }
-                            }
-                        )
 
                         BehaviorSwitchRow(
                             icon = AppIcons.Timeline,
@@ -384,6 +440,73 @@ internal fun WidgetsTab(
                                 lineHeight = 16.sp
                             )
 
+                            SystemElementRow(
+                                icon = AppIcons.Cpu,
+                                title = stringResource(Res.string.system_metric_cpu),
+                                checked = config.widgets.showSystemCpu,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemCpu = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.Gpu,
+                                title = stringResource(Res.string.system_metric_gpu),
+                                checked = config.widgets.showSystemGpu,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemGpu = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.MemoryStick,
+                                title = stringResource(Res.string.system_metric_ram),
+                                checked = config.widgets.showSystemRam,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemRam = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.HardDrive,
+                                title = stringResource(Res.string.system_metric_storage),
+                                checked = config.widgets.showSystemStorage,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemStorage = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.Download,
+                                title = stringResource(Res.string.system_metric_down),
+                                checked = config.widgets.showSystemDown,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemDown = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.Upload,
+                                title = stringResource(Res.string.system_metric_up),
+                                checked = config.widgets.showSystemUp,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemUp = enabled)) }
+                                }
+                            )
+                            SystemElementRow(
+                                icon = AppIcons.Activity,
+                                title = stringResource(Res.string.system_metric_ping),
+                                checked = config.widgets.showSystemPing,
+                                onCheckedChange = { enabled ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(showSystemPing = enabled)) }
+                                }
+                            )
+                            if (hasBattery) {
+                                SystemElementRow(
+                                    icon = systemBatteryIcon(level = 58, charging = false),
+                                    title = stringResource(Res.string.system_metric_battery),
+                                    checked = config.widgets.showSystemBattery,
+                                    onCheckedChange = { enabled ->
+                                        onUpdate { it.copy(widgets = it.widgets.copy(showSystemBattery = enabled)) }
+                                    }
+                                )
+                            }
+
                             // The gaming HUD is fed by the same poller (a game
                             // force-enables it even when the System page is
                             // off), so its switches live in this widget rather
@@ -397,8 +520,52 @@ internal fun WidgetsTab(
                 }
             }
         }
+        item(key = "agents") {
+            TabEntrance(index = 5) {
+                WidgetAccordion(
+                    icon = AppIcons.Bot,
+                    title = stringResource(Res.string.ai_agents_title),
+                    enabled = config.widgets.showAiAgents,
+                    onToggleEnabled = { enabled ->
+                        onUpdate { it.copy(widgets = it.widgets.copy(showAiAgents = enabled)) }
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.ai_agents_desc),
+                            style = AppTypography.bodySmall,
+                            color = TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                        AiAgentSettingsContent(config = config, onUpdate = onUpdate)
+                    }
+                }
+            }
+        }
 
     }
+}
+
+/** One System-page element switch in the System accordion. */
+@Composable
+private fun SystemElementRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    BehaviorSwitchRow(
+        icon = icon,
+        title = title,
+        checked = checked,
+        onCheckedChange = onCheckedChange
+    )
 }
 
 @Composable

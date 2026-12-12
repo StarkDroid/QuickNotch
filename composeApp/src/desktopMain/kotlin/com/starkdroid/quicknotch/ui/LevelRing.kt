@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,8 +34,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.ai_agent_ring_desc
 import com.starkdroid.quicknotch.generated.resources.music_audio_device
 import com.starkdroid.quicknotch.generated.resources.music_battery
+import com.starkdroid.quicknotch.datasource.AiAgentKind
+import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
+import com.starkdroid.quicknotch.datasource.formatTokenCount
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.theme.AccentRed
 import org.jetbrains.compose.resources.stringResource
@@ -186,6 +195,70 @@ internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
         lowTint = BatteryLowTint
     )
 }
+
+/** Ring/tile glyph per agent kind: the agent's real brand mark; customs share the bot. */
+internal fun agentGlyph(kind: AiAgentKind): ImageVector = when (kind) {
+    AiAgentKind.CLAUDE_CODE -> AgentBrandIcons.BrandAnthropic
+    AiAgentKind.CODEX -> AgentBrandIcons.BrandOpenAi
+    AiAgentKind.OPENCODE -> AgentBrandIcons.BrandOpenCode
+    AiAgentKind.GEMINI -> AgentBrandIcons.BrandGoogleGemini
+    AiAgentKind.CURSOR -> AgentBrandIcons.BrandCursor
+    AiAgentKind.CUSTOM -> AppIcons.Bot
+}
+
+/** Brand-ish accent per agent kind; tints the working ring/tile. */
+internal fun agentAccent(kind: AiAgentKind): Color = when (kind) {
+    AiAgentKind.CLAUDE_CODE -> Color(0xFFD97757)
+    AiAgentKind.CODEX -> Color(0xFF10A37F)
+    AiAgentKind.OPENCODE -> Color(0xFFE5E5E5)
+    AiAgentKind.GEMINI -> Color(0xFF8AB4F8)
+    AiAgentKind.CURSOR -> Color(0xFFC7C7CC)
+    AiAgentKind.CUSTOM -> Color(0xFF22D3EE)
+}
+
+/** Bright green used only while an agent is actively working. */
+internal val AgentWorkingColor = Color(0xFF4ADE80)
+
+/**
+ * Collapsed-pill ring for the last-used agent; the expanded page uses tiles instead.
+ * While the agent works the ring breathes in green so it reads as live at a glance.
+ */
+@Composable
+internal fun AgentLevelRing(snap: AiAgentSnapshot, softCap: Long, modifier: Modifier) {
+    var bright by remember(snap.id, snap.working) { mutableStateOf(true) }
+    LaunchedEffect(snap.id, snap.working) {
+        if (snap.working) {
+            while (true) {
+                bright = !bright
+                delay(AgentPulseMs)
+            }
+        }
+    }
+    val pulse by animateFloatAsState(
+        targetValue = if (snap.working && !bright) AgentPulseDimAlpha else 1f,
+        animationSpec = tween(AgentPulseMs.toInt()),
+        label = "agentRingPulse"
+    )
+    val tint = if (snap.working) AgentWorkingColor.copy(alpha = pulse) else LevelRingGlyph
+    LevelRing(
+        level = snap.ringPercent(softCap),
+        icon = agentGlyph(snap.kind),
+        contentDescription = stringResource(
+            Res.string.ai_agent_ring_desc, snap.name, formatTokenCount(snap.tokensToday)
+        ),
+        modifier = modifier,
+        tint = tint,
+        ringColor = tint,
+        // Brand marks are filled silhouettes that occupy their full bounds,
+        // unlike the stroke glyphs the default fraction is tuned for, so
+        // they run smaller to match visual weight inside the ring. Custom
+        // agents keep the stroke bot at the default size.
+        iconFraction = if (snap.kind == AiAgentKind.CUSTOM) 0.56f else 0.42f
+    )
+}
+
+private const val AgentPulseMs = 650L
+private const val AgentPulseDimAlpha = 0.4f
 
 internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
     when {

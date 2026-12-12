@@ -2,9 +2,7 @@ package com.starkdroid.quicknotch.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,7 +15,6 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.always_on_top_title
 import com.starkdroid.quicknotch.generated.resources.autostart_title_mac
 import com.starkdroid.quicknotch.generated.resources.autostart_title_windows
-import com.starkdroid.quicknotch.generated.resources.behavior_header
 import com.starkdroid.quicknotch.generated.resources.collapse_on_launch_title
 import com.starkdroid.quicknotch.generated.resources.light_mode_title
 import com.starkdroid.quicknotch.generated.resources.system_accent_title
@@ -54,11 +51,6 @@ private fun BehaviorSettingsCard(
     onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
 ) {
     SettingsCard {
-        SectionHeader(
-            AppIcons.PowerSettingsNew,
-            stringResource(Res.string.behavior_header)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
         BehaviorSwitchRow(
             icon = AppIcons.PowerSettingsNew,
             title = stringResource(

@@ -1,6 +1,9 @@
+@file:Suppress("TooManyFunctions")
+
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -44,11 +47,17 @@ internal object DockLayout {
     const val DragHandleHeightDp: Int = 8
 
     /**
-     * Collapsed-pill width bounds; indicator slots widen from whatever base is
-     * chosen.
+     * Collapsed-pill base width; indicator slots widen from here. No longer
+     * user-tunable: the branches hug their measured content, so this only
+     * floors the formula.
      */
-    const val QuickViewWidthMinDp: Int = 110
-    const val QuickViewWidthMaxDp: Int = 190
+    const val QuickViewWidthDp: Int = 136
+
+    /**
+     * Expanded island height. Fixed for the same reason as the width above:
+     * every page sizes to its own content inside it.
+     */
+    const val ExpandedHeightDp: Int = 78
 
     /**
      * Guard against a zero-size first frame; well under every real branch width.
@@ -78,6 +87,21 @@ internal object DockLayout {
      * adding the System page never widens the window beyond its usual maximum.
      */
     val SystemPageWidth: Dp = 356.dp
+
+    /** Floor for the notification preview page, at the shared expanded depth. */
+    val NotificationsPageWidth: Dp = 340.dp
+
+    /**
+     * Collapsed banner width: one fixed size every notice opens to, so a
+     * message always gets room for a readable gist and its text truncates
+     * past it instead of squeezing the pill (a hover opens the full preview).
+     */
+    val NoticeWidth: Dp = 300.dp
+
+    /** Agents page: fixed logo tiles in a row; the island grows to fit however many are configured. */
+    val AgentsTileWidth: Dp = 92.dp
+    val AgentsTileGap: Dp = 10.dp
+    val AgentsPageHeight: Dp = 112.dp
 
     /**
      * Collapsed pill length once a live session is showing, wide enough for
@@ -109,7 +133,7 @@ internal object DockLayout {
  * dock.
  */
 @Immutable
-data class NotchMetrics(
+internal data class NotchMetrics(
     /** Visible island when expanded. */
     val island: DpSize,
     /** Visible island when collapsed. */
@@ -127,9 +151,17 @@ data class NotchMetrics(
      * gap is applied to the window *position*, not the footprint, so the island
      * hugs the window edge and the gap stays ordinary click-through desktop.
      */
-    val edgeGapDp: Int = 0
+    val edgeGapDp: Int = 0,
+    /**
+     * Expanded island sizes for pages that outgrow the shared expanded size.
+     * Only the agents page needs its own; every other page keeps [island],
+     * the size their layouts were built against.
+     */
+    val pageIsland: Map<WidgetPage, DpSize> = emptyMap()
 ) {
     fun islandFor(isExpanded: Boolean): DpSize = if (isExpanded) island else islandCollapsed
+
+    fun islandForPage(page: WidgetPage): DpSize = pageIsland[page] ?: island
 }
 
 /**
@@ -137,7 +169,7 @@ data class NotchMetrics(
  * is live. The expanded length hugs content, and indicatorSlots widens
  * the collapsed pill per rendered indicator.
  */
-fun computeNotchMetrics(
+internal fun computeNotchMetrics(
     config: NotchConfig,
     favoriteCount: Int,
     musicActive: Boolean = false,
@@ -145,7 +177,9 @@ fun computeNotchMetrics(
     calendarActive: Boolean = false,
     weatherActive: Boolean = false,
     systemActive: Boolean = false,
-    gameActive: Boolean = false
+    gameActive: Boolean = false,
+    aiAgentVisible: Boolean = false,
+    aiAgentCount: Int = 0
 ): NotchMetrics {
     val calendarActiveWidth = if (calendarActive) DockLayout.CalendarPageWidth else 0.dp
     val base = config.baseIconSizeDp.dp
@@ -162,13 +196,18 @@ fun computeNotchMetrics(
     val systemAlong = if (systemActive) DockLayout.SystemPageWidth else 0.dp
     val alongExpanded = maxOf(appsAlong, musicAlong, calendarActiveWidth, weatherAlong, systemAlong)
     val alongCollapsed = maxOf(
-        config.quickViewWidthDp.dp + DockLayout.CollapsedMargin +
+        DockLayout.QuickViewWidthDp.dp + DockLayout.CollapsedMargin +
             DockLayout.QuickViewIndicatorSlot * indicatorSlots.coerceAtLeast(0),
         if (musicActive) DockLayout.LiveCollapsedWidth else 0.dp,
+        if (musicActive && aiAgentVisible) {
+            DockLayout.LiveCollapsedWidth + DockLayout.QuickViewIndicatorSlot
+        } else {
+            0.dp
+        },
         if (gameActive) DockLayout.GameHudWidth else 0.dp
     )
 
-    val islandDepth = config.expandedNotchHeightDp.dp + DockLayout.ExpandedDepthMargin
+    val islandDepth = DockLayout.ExpandedHeightDp.dp + DockLayout.ExpandedDepthMargin
 
     // A drag handle collapses to a slim, unobtrusive bar rather than the taller
     // pill, so it recedes into the edge when idle.
@@ -181,24 +220,83 @@ fun computeNotchMetrics(
 
     val islandExpanded = DpSize(alongExpanded, islandDepth)
     val islandCollapsed = DpSize(alongCollapsed, collapsedDepth)
-    val dockArea = DpSize(alongExpanded, islandDepth)
-    // The window reserves the widest footprint the island can take, so a game
-    // starting (HUD) or a track starting (live pill) is drawn growth only. The
-    // extra margin is transparent: it lets the size spring overshoot without
-    // the island being clipped by its own window.
-    val window = DpSize(
-        maxOf(alongExpanded, DockLayout.GameHudWidth) + DockLayout.SpringOvershootWidth,
-        islandDepth + DockLayout.SpringOvershootHeight
-    )
+    val sizes = pageSizes(alongExpanded, islandDepth, aiAgentCount)
 
     return NotchMetrics(
         island = islandExpanded,
         islandCollapsed = islandCollapsed,
-        dockArea = dockArea,
-        window = window,
-        edgeGapDp = config.style.edgeGapDp
+        dockArea = sizes.dockArea,
+        window = sizes.window,
+        edgeGapDp = config.style.edgeGapDp,
+        pageIsland = sizes.pageIsland
     )
 }
+
+private data class PageSizes(
+    val pageIsland: Map<WidgetPage, DpSize>,
+    val dockArea: DpSize,
+    val window: DpSize
+)
+
+/**
+ * Expanded-page sizes. Only the agents page outgrows the shared expanded
+ * island, so it is the only entry here; all other pages fall back to it and
+ * keep the exact size they always had. The dock layer and window still
+ * reserve the agents size so its island is never clipped by its own window.
+ */
+private fun pageSizes(
+    alongExpanded: Dp,
+    islandDepth: Dp,
+    aiAgentCount: Int
+): PageSizes {
+    val agentsWidth = if (aiAgentCount > 0) {
+        DockLayout.AgentsTileWidth * aiAgentCount +
+            DockLayout.AgentsTileGap * (aiAgentCount - 1) +
+            DockLayout.ContentPadding * 2
+    } else {
+        0.dp
+    }
+    val agentsHeight = if (aiAgentCount > 0) DockLayout.AgentsPageHeight else 0.dp
+    // The notification preview rides at the default expanded size: the shared
+    // island width whenever pages claim one, floored at the usual page width
+    // so a widget-less config still previews readably. Reserved in the window
+    // always (like the game HUD), so a banner never resizes the window.
+    val notificationsWidth = maxOf(alongExpanded, DockLayout.NotificationsPageWidth)
+    val pageIsland = mutableMapOf(
+        WidgetPage.Notifications to DpSize(notificationsWidth, islandDepth)
+    )
+    if (aiAgentCount > 0) {
+        pageIsland[WidgetPage.Agents] = DpSize(agentsWidth, DockLayout.AgentsPageHeight)
+    }
+    return PageSizes(
+        pageIsland = pageIsland,
+        dockArea = DpSize(
+            maxOf(alongExpanded, agentsWidth, notificationsWidth),
+            maxOf(islandDepth, agentsHeight)
+        ),
+        // The extra margin is transparent: it lets the size spring overshoot without
+        // the island being clipped by its own window.
+        window = DpSize(
+            maxOf(alongExpanded, agentsWidth, notificationsWidth, DockLayout.GameHudWidth) +
+                DockLayout.SpringOvershootWidth,
+            maxOf(islandDepth, agentsHeight) + DockLayout.SpringOvershootHeight
+        )
+    )
+}
+
+/**
+ * Whether the System page joins the wheel: the widget is on, a reading
+ * exists, and at least one tile the user enabled can actually draw (the
+ * battery tile additionally needs battery hardware in the snapshot).
+ */
+internal fun systemPageReady(
+    config: NotchConfig,
+    hasSnapshot: Boolean,
+    hasBattery: Boolean
+): Boolean =
+    config.widgets.showSystem && hasSnapshot &&
+        (config.widgets.anySystemElementVisible ||
+            (config.widgets.showSystemBattery && hasBattery))
 
 /**
  * Number of indicators the idle quickview renders; both the window sizer
@@ -211,25 +309,38 @@ fun quickViewIndicatorSlots(
     deviceBattery: SystemBattery?,
     notificationCount: Int?,
     calendarEventCount: Int,
-    weatherVisible: Boolean = false
+    weatherVisible: Boolean = false,
+    aiAgentVisible: Boolean = false
 ): Int {
-    if (musicLive || config.style == NotchStyle.DRAG_HANDLE) return 0
+    val agentSlots = if (aiAgentVisible && config.style != NotchStyle.DRAG_HANDLE) 1 else 0
     val notificationSlots =
         if (notificationCount != null && config.widgets.showCollapsedNotifications) 1 else 0
     // The mail badge claims a slot only when it actually draws: a connected
     // calendar with an empty day shows nothing, so it must not widen the pill.
-    val calendarSlots = if (config.widgets.showCalendar && calendarEventCount > 0) 1 else 0
+    val calendarSlots = calendarSlotsFor(config, calendarEventCount)
     // The weather chip (glyph + temperature) is ~48dp wide, so it claims two
     // slots — but only while a forecast is loaded; an unlocated feed draws
     // nothing and must not widen the pill (pitfall 15, again).
-    val weatherSlots = if (config.widgets.showWeather && weatherVisible) 2 else 0
-    // Dots branch (no clock): only the bell and the mail badge sit beside the dots.
-    if (!(config.clockDate || config.clockTime)) return notificationSlots + calendarSlots
-    return notificationSlots + calendarSlots + weatherSlots + listOfNotNull(
+    val weatherSlots = weatherSlotsFor(config, weatherVisible)
+    val batterySlots = listOfNotNull(
         battery.takeIf { config.widgets.showCollapsedBattery },
         deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
     ).size
+    // Idle branch: indicators draw whether or not the clock pieces do.
+    return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
+        agentSlots
+    } else {
+        notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
+    }
 }
+
+private fun calendarSlotsFor(config: NotchConfig, calendarEventCount: Int): Int =
+    if (config.widgets.showCalendar && config.widgets.showCollapsedCalendar &&
+        calendarEventCount > 0) 1 else 0
+
+private fun weatherSlotsFor(config: NotchConfig, weatherVisible: Boolean): Int =
+    if (config.widgets.showWeather && config.widgets.showCollapsedWeather &&
+        weatherVisible) 2 else 0
 
 /**
  * Top-centre position in AWT points. On macOS the notch hugs the true
@@ -271,6 +382,46 @@ internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
 }
 
 /**
+ * Shape for the flush style while a notification banner morphs it into a
+ * pill: at [morph] 0 this is exactly [flushNotchPath]; at 1 the top corners
+ * have opened to the stadium end radius and the bottom corners match, so
+ * the island reads as a floating pill without the style changing. The end
+ * radius tracks the height, so the morph stays a pill at any pill depth.
+ */
+internal fun pillMorphShape(morph: State<Float>): Shape = GenericShape { size, _ ->
+    addPath(pillMorphPath(0f, 0f, size.width, size.height, morph.value))
+}
+
+/** The pill-morph silhouette inside [left]..[right] x [top]..[bottom]. */
+internal fun pillMorphPath(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    morph: Float
+): Path {
+    val w = right - left
+    val h = bottom - top
+    val path = Path()
+    if (w <= 0f || h <= 0f) return path
+    val f = morph.coerceIn(0f, 1f)
+    val endR = minOf(h, w) * 0.5f
+    val topR = endR * f
+    val bottomR = flushBottomRadius(w, h) + (endR - flushBottomRadius(w, h)) * f
+    path.moveTo(left + topR, top)
+    path.lineTo(right - topR, top)
+    path.quadraticTo(right, top, right, top + topR)
+    path.lineTo(right, bottom - bottomR)
+    path.quadraticTo(right, bottom, right - bottomR, bottom)
+    path.lineTo(left + bottomR, bottom)
+    path.quadraticTo(left, bottom, left, bottom - bottomR)
+    path.lineTo(left, top + topR)
+    path.quadraticTo(left, top, left + topR, top)
+    path.close()
+    return path
+}
+
+/**
  * Bottom-corner radius of the flush silhouette for a [w]x[h] island, in the
  * same units as the inputs. Shared with the macOS blur mask, which must match
  * the island curve exactly or frost spills past the bottom corners.
@@ -306,7 +457,8 @@ internal fun Modifier.notchBorder(
     width: Dp,
     color: Color,
     expanded: Boolean,
-    style: NotchStyle
+    style: NotchStyle,
+    pillMorph: State<Float>? = null
 ): Modifier = when {
     width.value <= 0f -> this
     style.capsule -> border(width, color, RoundedCornerShape(if (expanded) 18.dp else 14.dp))
@@ -314,7 +466,9 @@ internal fun Modifier.notchBorder(
         val stroke = width.toPx()
         val half = stroke / 2f
         if (size.width > stroke && size.height > stroke) {
-            val path = flushNotchPath(half, half, size.width - half, size.height - half)
+            val path = pillMorphPath(
+                half, half, size.width - half, size.height - half, pillMorph?.value ?: 0f
+            )
             drawPath(path, color, style = Stroke(width = stroke))
         }
     }
