@@ -348,8 +348,37 @@ internal fun WidgetsTab(
                 }
             }
         }
-        item(key = "calendar") {
+        item(key = "agents") {
             TabEntrance(index = 2) {
+                WidgetAccordion(
+                    icon = AppIcons.Bot,
+                    title = stringResource(Res.string.ai_agents_title),
+                    enabled = config.widgets.showAiAgents,
+                    onToggleEnabled = { enabled ->
+                        onUpdate { it.copy(widgets = it.widgets.copy(showAiAgents = enabled)) }
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.ai_agents_desc),
+                            style = AppTypography.bodySmall,
+                            color = TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                        AiAgentSettingsContent(config = config, onUpdate = onUpdate)
+                    }
+                }
+            }
+        }
+
+        item(key = "calendar") {
+            TabEntrance(index = 3) {
                 WidgetAccordion(
                     icon = AppIcons.CalendarMonth,
                     title = stringResource(Res.string.calendar_section_title),
@@ -379,7 +408,7 @@ internal fun WidgetsTab(
         item(key = "weather") {
             val weatherState by Weather.state.collectAsState()
             val weatherFetching by Weather.fetching.collectAsState()
-            TabEntrance(index = 3) {
+            TabEntrance(index = 4) {
                 WidgetAccordion(
                     icon = AppIcons.WbSunny,
                     title = stringResource(Res.string.weather_section_title),
@@ -415,7 +444,7 @@ internal fun WidgetsTab(
             // No live readout here on purpose: the readings belong to the notch
             // page, not to the settings card. A settings tab that ticked with
             // every sample also re-wrote itself for data it cannot act on.
-            TabEntrance(index = 4) {
+            TabEntrance(index = 5) {
                 Column {
                     WidgetAccordion(
                         icon = AppIcons.Memory,
@@ -516,34 +545,6 @@ internal fun WidgetsTab(
                                 GamingWidgetRows(config = config, onUpdate = onUpdate)
                             }
                         }
-                    }
-                }
-            }
-        }
-        item(key = "agents") {
-            TabEntrance(index = 5) {
-                WidgetAccordion(
-                    icon = AppIcons.Bot,
-                    title = stringResource(Res.string.ai_agents_title),
-                    enabled = config.widgets.showAiAgents,
-                    onToggleEnabled = { enabled ->
-                        onUpdate { it.copy(widgets = it.widgets.copy(showAiAgents = enabled)) }
-                    }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .padding(bottom = 10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.ai_agents_desc),
-                            style = AppTypography.bodySmall,
-                            color = TextSecondary,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp
-                        )
-                        AiAgentSettingsContent(config = config, onUpdate = onUpdate)
                     }
                 }
             }
