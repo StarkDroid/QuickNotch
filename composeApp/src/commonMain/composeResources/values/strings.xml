@@ -27,6 +27,10 @@
     <string name="onboarding_calendar_title">Connect Google Calendar</string>
     <string name="onboarding_calendar_subtitle">See your day on the notch: a badge with today&#39;s remaining events, and the title on a ticker while one runs.</string>
     <string name="onboarding_calendar_note">This is just the connection; appearance, theme and every size can be adjusted later in Settings.</string>
+    <string name="onboarding_permissions_title">Allow notifications access</string>
+    <string name="onboarding_permissions_subtitle">Full Disk Access lets QuickNotch read macOS notifications locally, so the bell badge stays current and new messages banner in the island. Nothing leaves your Mac.</string>
+    <string name="onboarding_permissions_granted">Full Disk Access granted — notifications are readable.</string>
+    <string name="onboarding_permissions_note">Skipping is fine: the grant banner appears in Settings whenever you turn the bell or notification banners on.</string>
     <string name="onboarding_apps_title">Pin your apps</string>
     <string name="onboarding_apps_subtitle">Pick the apps to live in the dock, and they appear inside the notch above as you choose them.</string>
     <string name="settings_window_title">QuickNotch Settings</string>
@@ -107,7 +111,7 @@
     <string name="agent_finished_work">%1$s finished work</string>
     <string name="agent_finished_headline">Finished work</string>
     <string name="notification_grant_button">Grant Full Disk Access</string>
-    <string name="notification_grant_hint">QuickNotch needs Full Disk Access to read macOS notification counts.</string>
+    <string name="notification_grant_hint">QuickNotch needs Full Disk Access to read macOS notifications for the bell badge and island banners.</string>
 
     <!-- Weather widget -->
     <string name="weather_section_title">Weather</string>

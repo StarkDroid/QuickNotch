@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -79,6 +80,11 @@ internal fun DockSizingTab(
     // store is readable there is nothing left to configure, so the row hides.
     val notificationCount by NotificationCount.count.collectAsState()
     val notificationNeedsPermission = HostPlatform.isMac && notificationCount == null
+    // Re-check when this surfaces without access, so returning from the
+    // grant pane clears the banner as soon as the store becomes readable.
+    LaunchedEffect(notificationNeedsPermission) {
+        if (notificationNeedsPermission) NotificationCount.poke()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -253,7 +259,11 @@ internal fun DockSizingTab(
                         }
                     )
 
-                    if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
+                    // Shown whenever a notification feature is on without the
+                    // access it needs (bell or banners) — including right after
+                    // toggling one on, or after skipping it in onboarding.
+                    if ((config.widgets.showCollapsedNotifications ||
+                        config.widgets.showNotificationBanners) && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))
                         SettingsDivider()
                         Spacer(modifier = Modifier.height(12.dp))

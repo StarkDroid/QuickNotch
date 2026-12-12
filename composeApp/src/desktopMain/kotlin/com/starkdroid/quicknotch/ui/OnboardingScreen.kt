@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.AnimatedContent
@@ -47,7 +49,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
+import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.InstalledAppsScanner
+import com.starkdroid.quicknotch.media.IslandNotice
+import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchStyle
@@ -81,7 +86,13 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_feature_gaming
 import com.starkdroid.quicknotch.generated.resources.onboarding_feature_quiet
 import com.starkdroid.quicknotch.generated.resources.onboarding_welcome_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_welcome_title
+import com.starkdroid.quicknotch.generated.resources.notification_grant_button
+import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
 import com.starkdroid.quicknotch.generated.resources.onboarding_finish
+import com.starkdroid.quicknotch.generated.resources.onboarding_permissions_granted
+import com.starkdroid.quicknotch.generated.resources.onboarding_permissions_note
+import com.starkdroid.quicknotch.generated.resources.onboarding_permissions_subtitle
+import com.starkdroid.quicknotch.generated.resources.onboarding_permissions_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_skip
 import com.starkdroid.quicknotch.generated.resources.onboarding_step_of
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_subtitle
@@ -92,15 +103,28 @@ private enum class OnboardingStep(val index: Int) {
     Welcome(0),
     Style(1),
     Calendar(2),
-    Apps(3);
+    Permissions(3),
+    Apps(4);
 
     val islandOffsetY: Dp
         get() = when (this) {
             Welcome, Style -> 4.dp
-            Calendar -> 40.dp
+            Calendar, Permissions -> 40.dp
             Apps -> 52.dp
         }
 }
+
+/**
+ * The flow's steps on this platform: the Full Disk Access step only exists
+ * where the permission does (macOS), so other platforms never see a
+ * permission page for access they cannot grant or need.
+ */
+private fun onboardingSteps(): List<OnboardingStep> =
+    if (HostPlatform.isMac) {
+        OnboardingStep.entries.toList()
+    } else {
+        OnboardingStep.entries.filter { it != OnboardingStep.Permissions }
+    }
 
 private const val SAMPLE_TICKER = "Standup with the platform team"
 private const val SAMPLE_COUNT = 2
@@ -114,6 +138,10 @@ internal fun OnboardingScreen(
     val favorites by repository.favorites.collectAsState()
     val calendarState by GoogleCalendar.state.collectAsState()
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
+    // Null count on macOS = Full Disk Access missing (the store is unreadable).
+    val notificationCount by NotificationCount.count.collectAsState()
+    val needsNotificationPermission = HostPlatform.isMac && notificationCount == null
+    val steps = remember { onboardingSteps() }
 
     var step by remember { mutableStateOf(OnboardingStep.Welcome) }
 
@@ -128,6 +156,9 @@ internal fun OnboardingScreen(
             scannedApps = InstalledAppsScanner.scanAllInstalledApps()
             isScanning = false
         }
+        // Coming back from the grant pane: re-read the store at once so a
+        // just-granted Full Disk Access flips this step to its granted state.
+        if (step == OnboardingStep.Permissions) NotificationCount.poke()
     }
 
     fun finish() {
@@ -135,12 +166,8 @@ internal fun OnboardingScreen(
     }
 
     fun advance() {
-        step = when (step) {
-            OnboardingStep.Welcome -> OnboardingStep.Style
-            OnboardingStep.Style -> OnboardingStep.Calendar
-            OnboardingStep.Calendar -> OnboardingStep.Apps
-            OnboardingStep.Apps -> step // finished via [finish]
-        }
+        val next = steps.getOrNull(steps.indexOf(step) + 1)
+        if (next != null) step = next // Apps is finished via [finish]
     }
 
     Column(
@@ -150,7 +177,7 @@ internal fun OnboardingScreen(
             .padding(horizontal = 48.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        OnboardingProgress(current = step)
+        OnboardingProgress(current = step, steps = steps)
         Spacer(modifier = Modifier.height(16.dp))
 
         // The notch lives OUTSIDE the step transition inside a solid stage
@@ -338,6 +365,54 @@ internal fun OnboardingScreen(
                             textAlign = TextAlign.Center
                         )
                     }
+                    OnboardingStep.Permissions -> {
+                        OnboardingHeading(
+                            title = stringResource(Res.string.onboarding_permissions_title),
+                            subtitle = stringResource(Res.string.onboarding_permissions_subtitle)
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(520.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(SettingsCard)
+                                .border(1.dp, SettingsBorder, RoundedCornerShape(16.dp))
+                                .padding(18.dp)
+                        ) {
+                            if (needsNotificationPermission) {
+                                NotificationGrantRow(
+                                    hint = stringResource(Res.string.notification_grant_hint),
+                                    button = stringResource(Res.string.notification_grant_button),
+                                    onGrant = { NotificationCount.openPermissionSettings() }
+                                )
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Check,
+                                        contentDescription = null,
+                                        tint = AccentSolid,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.onboarding_permissions_granted),
+                                        style = AppTypography.bodySmall,
+                                        fontSize = 12.5.sp,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(Res.string.onboarding_permissions_note),
+                            style = AppTypography.bodySmall,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     OnboardingStep.Apps -> {
                         OnboardingHeading(
                             title = stringResource(Res.string.onboarding_apps_title),
@@ -370,14 +445,10 @@ internal fun OnboardingScreen(
         Spacer(modifier = Modifier.height(10.dp))
         OnboardingButtons(
             step = step,
+            steps = steps,
             onBack = {
-                if (step != OnboardingStep.Welcome) {
-                    step = when (step) {
-                        OnboardingStep.Style -> OnboardingStep.Welcome
-                        OnboardingStep.Calendar -> OnboardingStep.Style
-                        else -> OnboardingStep.Calendar
-                    }
-                }
+                val prev = steps.getOrNull(steps.indexOf(step) - 1)
+                if (prev != null) step = prev
             },
             onSkip = { finish() },
             onContinue = {
@@ -389,13 +460,13 @@ internal fun OnboardingScreen(
 
 /** Segmented progress: flat solid fills, current + done in accent. */
 @Composable
-private fun OnboardingProgress(current: OnboardingStep) {
+private fun OnboardingProgress(current: OnboardingStep, steps: List<OnboardingStep>) {
     Row(
         modifier = Modifier.width(460.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OnboardingStep.entries.forEach { step ->
+        steps.forEach { step ->
             val filled = step.index <= current.index
             Box(
                 modifier = Modifier
@@ -410,7 +481,7 @@ private fun OnboardingProgress(current: OnboardingStep) {
 
 private fun islandWidthFor(step: OnboardingStep, pinnedCount: Int): Dp = when (step) {
     OnboardingStep.Welcome, OnboardingStep.Style -> 150.dp
-    OnboardingStep.Calendar -> 236.dp
+    OnboardingStep.Calendar, OnboardingStep.Permissions -> 236.dp
     OnboardingStep.Apps -> (DockLayout.ContentPadding * 2 +
         DockLayout.iconSlot(30.dp) * pinnedCount.coerceAtLeast(1)).coerceAtLeast(160.dp)
 }
@@ -476,6 +547,17 @@ private fun NotchPreviewContent(
                 )
                 CalendarDayIndicator(count = SAMPLE_COUNT)
             }
+            OnboardingStep.Permissions -> IslandNoticeBanner(
+                notice = remember {
+                    IslandNotice(
+                        id = -1L,
+                        appLabel = "Messages",
+                        title = "Maya",
+                        body = "See you at 7 tonight"
+                    )
+                },
+                surface = surface
+            )
             OnboardingStep.Apps -> OnboardingDockRow(favorites = favorites)
         }
     }
@@ -703,6 +785,7 @@ private fun OnboardingHeading(title: String, subtitle: String) {
 @Composable
 private fun OnboardingButtons(
     step: OnboardingStep,
+    steps: List<OnboardingStep>,
     onBack: () -> Unit,
     onSkip: () -> Unit,
     onContinue: () -> Unit
@@ -743,8 +826,8 @@ private fun OnboardingButtons(
         Text(
             text = stringResource(
                 Res.string.onboarding_step_of,
-                (step.index + 1).toString(),
-                OnboardingStep.entries.size.toString()
+                (steps.indexOf(step) + 1).toString(),
+                steps.size.toString()
             ),
             style = AppTypography.labelSmall,
             color = TextMuted
