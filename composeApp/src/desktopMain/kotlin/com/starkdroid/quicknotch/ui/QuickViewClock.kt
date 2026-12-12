@@ -46,8 +46,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.jetbrains.compose.resources.stringResource
@@ -133,21 +133,21 @@ internal fun IdleClockRow(
                 )
             }
         }
-        if (clock.showDate) {
+        BurstIndicator(visible = clock.showDate) {
             ClockTextFrame(
                 text = formatClockDate(clock.dateFormat, now),
                 color = tint.copy(alpha = 0.92f),
                 weight = FontWeight.Medium
             )
         }
-        if (clock.showDate && clock.showTime) {
+        BurstIndicator(visible = clock.showDate && clock.showTime) {
             ClockTextFrame(
                 text = stringResource(Res.string.clock_date_separator),
                 color = tint.copy(alpha = 0.45f),
                 weight = FontWeight.Medium
             )
         }
-        if (clock.showTime) {
+        BurstIndicator(visible = clock.showTime) {
             ClockTextFrame(
                 text = formatClockTime(clock.clock24Hour, now),
                 color = tint,
@@ -332,36 +332,47 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     val count = if (visible) SparkEnterCount else SparkExitCount
     val centerX = size.width / 2f
     val centerY = size.height / 2f
+    val halfW = size.width / 2f
+    val halfH = size.height / 2f
     val unit = size.minDimension
     for (i in 0 until count) {
-        val originX = (hash01(i, 1) - 0.5f) * size.width * 0.9f
-        val originY = (hash01(i, 2) - 0.5f) * size.height * 0.9f
-        // Ripple delay: normalised distance from the centre plus a little
-        // jitter, so the wave front is soft instead of a clean ring.
-        val normX = originX / (size.width / 2f)
-        val normY = originY / (size.height / 2f)
-        val radial = sqrt(normX * normX + normY * normY).coerceIn(0f, 1f)
+        // Origins fill the element's own inscribed ellipse. Sampling a
+        // rectangle here left the cloud with a hard rectangular envelope,
+        // which read as a box around the animation.
+        val angle = hash01(i, 1) * TwoPi
+        val radial = sqrt(hash01(i, 2))
+        val originX = cos(angle) * radial * halfW * 0.95f
+        val originY = sin(angle) * radial * halfH * 0.95f
+        // Ripple delay: sparks near the middle leave first and the rim
+        // follows, with jitter so the wave front is soft, not a clean ring.
         val delay = (radial * 0.5f + hash01(i, 3) * 0.14f).coerceAtMost(0.64f)
         val local = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
         // Smoothstep: the cloud gathers speed gently and lands softly.
         val eased = local * local * (3f - 2f * local)
-        val angle = atan2(originY, originX) + (hash01(i, 4) - 0.5f) * 0.9f
+        val dir = angle + (hash01(i, 4) - 0.5f) * 0.8f
         // Lobed reach makes the cloud boundary itself undulate.
-        val reach = unit * (0.7f + hash01(i, 5) * 1.6f) * (0.85f + 0.3f * sin(angle * 3f + 1.7f))
+        val reach = unit * (0.55f + hash01(i, 5) * 1.5f) * (0.8f + 0.4f * sin(angle * 3f + 1.7f))
         val distance = if (visible) reach * (1f - eased) else reach * eased
         // Two offsets across the direction of travel: a slow arc plus a
         // sinusoidal sway, so paths curve and snake rather than run straight.
-        val arc = (hash01(i, 6) - 0.5f) * unit * 0.9f * sin(local * Math.PI.toFloat())
-        val sway = sin(local * 6.2832f + hash01(i, 7) * 6.2832f) * unit * 0.12f * local
+        val arc = (hash01(i, 6) - 0.5f) * unit * 0.8f * sin(local * Math.PI.toFloat())
+        val sway = sin(local * TwoPi + hash01(i, 7) * TwoPi) * unit * 0.1f * local
         val lateral = arc + sway
-        val alpha = (if (visible) sin(eased * Math.PI.toFloat()) else 1f - eased) * 0.85f
-        val radius = unit * (0.014f + hash01(i, 8) * 0.024f) * (1f - eased * 0.55f)
+        // Rim sparks start fainter and each has its own fade speed, so the
+        // cloud thins out toward its edge instead of ending on a line.
+        val fadeSpeed = 0.7f + hash01(i, 8) * 0.8f
+        val alpha = (if (visible) {
+            sin(eased * Math.PI.toFloat())
+        } else {
+            (1f - eased).pow(fadeSpeed)
+        }) * (1f - radial * 0.5f) * 0.8f
+        val radius = unit * (0.010f + hash01(i, 9) * 0.020f) * (1f - eased * 0.5f)
         drawCircle(
             color = tint.copy(alpha = alpha),
             radius = radius,
             center = Offset(
-                centerX + originX + cos(angle) * distance - sin(angle) * lateral,
-                centerY + originY + sin(angle) * distance + cos(angle) * lateral
+                centerX + originX + cos(dir) * distance - sin(dir) * lateral,
+                centerY + originY + sin(dir) * distance + cos(dir) * lateral
             )
         )
     }
@@ -377,9 +388,10 @@ private fun hash01(i: Int, salt: Int): Float {
 
 private const val BurstEnterMs = 540
 private const val BurstExitMs = 720
-private const val SparkEnterCount = 90
-private const val SparkExitCount = 140
+private const val SparkEnterCount = 100
+private const val SparkExitCount = 160
 private const val MountBurstGraceMs = 1_200L
+private const val TwoPi = 6.2831855f
 
 /**
  * Bell with an unread badge capped at 99+; hidden while the store is
