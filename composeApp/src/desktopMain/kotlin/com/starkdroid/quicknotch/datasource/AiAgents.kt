@@ -109,6 +109,7 @@ internal object AiAgents {
     private const val MidTurnDoneConfirmMs = 120_000L
     private const val WorkingHoldMs = 45_000L
     private const val AwaitingIdleGraceMs = 5_000L
+    private const val AwaitingTrustWindowMs = 180_000L
     private const val NotifyCooldownMs = 120_000L
     private const val InitialScanCapBytes = 4L * 1024 * 1024
     private const val AppendReadCapBytes = 8L * 1024 * 1024
@@ -221,10 +222,17 @@ internal object AiAgents {
         )
     }
 
-    /** Turn boundary reached and nothing written since the grace window. */
-    private fun isTurnEnded(awaitingUser: Boolean?, lastAppendMillis: Long, now: Long): Boolean =
-        awaitingUser == true && lastAppendMillis > 0 &&
-            now - lastAppendMillis > AwaitingIdleGraceMs
+    /**
+     * Turn boundary reached and nothing written since the grace window. The
+     * append must also be recent: a stale boundary from an old transcript
+     * (or a different instance's store) says nothing about current activity,
+     * and must not veto a genuinely busy process.
+     */
+    private fun isTurnEnded(awaitingUser: Boolean?, lastAppendMillis: Long, now: Long): Boolean {
+        val quietMs = now - lastAppendMillis
+        return awaitingUser == true && lastAppendMillis > 0 &&
+            quietMs > AwaitingIdleGraceMs && quietMs <= AwaitingTrustWindowMs
+    }
 
     // Credits are only fetched for a custom agent that named a command.
     private fun customCredits(def: AiAgentDef, cfg: WidgetsConfig): Credits? =
