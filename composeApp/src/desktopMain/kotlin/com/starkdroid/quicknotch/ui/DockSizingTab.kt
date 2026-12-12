@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,23 +92,29 @@ internal fun DockSizingTab(
                         stringResource(Res.string.notch_style)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    AppearanceDropdown(
-                        label = stringResource(Res.string.notch_style),
-                        options = NotchStyle.entries.toList(),
-                        selected = config.style,
-                        optionLabel = { it.label() },
-                        onSelect = { style -> onUpdate { it.copy(style = style) } },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    AppearanceDropdown(
-                        label = stringResource(Res.string.surface_theme),
-                        options = NotchSurface.entries.toList(),
-                        selected = config.surface,
-                        optionLabel = { it.label() },
-                        onSelect = { surface -> onUpdate { it.copy(surface = surface) } },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // Both dropdowns carry short values, so they share one row
+                    // instead of stacking; the blur controls below stay full width.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AppearanceDropdown(
+                            label = stringResource(Res.string.notch_style),
+                            options = NotchStyle.entries.toList(),
+                            selected = config.style,
+                            optionLabel = { it.label() },
+                            onSelect = { style -> onUpdate { it.copy(style = style) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AppearanceDropdown(
+                            label = stringResource(Res.string.surface_theme),
+                            options = NotchSurface.entries.toList(),
+                            selected = config.surface,
+                            optionLabel = { it.label() },
+                            onSelect = { surface -> onUpdate { it.copy(surface = surface) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     if (config.surface == NotchSurface.TRANSLUCENT) {
                         Spacer(modifier = Modifier.height(10.dp))
                         val blur = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
