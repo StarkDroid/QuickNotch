@@ -166,6 +166,12 @@ data class WidgetsConfig(
     val gameMetrics: GameMetrics = GameMetrics(),
     /** AI agents page + collapsed ring; detection runs only while on. */
     val showAiAgents: Boolean = true,
+    /**
+     * Mirror macOS notifications into the island banner (app icon + title +
+     * message for a few seconds, expandable on hover). Agent-finish notices
+     * follow [aiNotifyOnDone] instead. Default on; old configs load it on.
+     */
+    val showNotificationBanners: Boolean = true,
     /** Post a notification when an agent finishes a work episode. */
     val aiNotifyOnDone: Boolean = true,
     /** Play a sound with the agent-done notification. */

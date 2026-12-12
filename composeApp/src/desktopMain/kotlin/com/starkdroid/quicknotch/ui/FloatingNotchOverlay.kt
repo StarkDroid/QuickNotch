@@ -7,6 +7,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +69,8 @@ import com.starkdroid.quicknotch.datasource.SystemMonitor
 import com.starkdroid.quicknotch.datasource.WindowsBackdropBlur
 import com.starkdroid.quicknotch.media.AudioBattery
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
+import com.starkdroid.quicknotch.media.IslandNotice
+import com.starkdroid.quicknotch.media.IslandNotices
 import com.starkdroid.quicknotch.media.MediaController
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
@@ -203,6 +206,15 @@ internal fun FloatingNotchOverlay(
     // Unread notification count; null (store unreadable, e.g. no Full Disk Access) hides the bell.
     val notificationCount by NotificationCount.count.collectAsState()
 
+    // Transient island notice (agent finished / mirrored OS notification):
+    // banners the collapsed pill, and a hover during the banner lands on its
+    // preview page. Turning banners off clears any showing notice.
+    val notice by IslandNotices.current.collectAsState()
+    val noticeItem: IslandNotice? = notice?.takeIf { config.widgets.showNotificationBanners }
+    LaunchedEffect(config.widgets.showNotificationBanners) {
+        if (!config.widgets.showNotificationBanners) IslandNotices.dismissCurrent()
+    }
+
     // Re-read the OS accent while the System Accent surface is chosen; the flow dedupes,
     // so only a real colour change rebuilds.
     val accent by SystemAccent.accent.collectAsState()
@@ -240,7 +252,8 @@ internal fun FloatingNotchOverlay(
         calendarReady,
         weatherReady,
         systemReady,
-        agentsReady
+        agentsReady,
+        noticeItem != null
     ) {
         buildList {
             if (musicLive) add(WidgetPage.Music)
@@ -251,13 +264,22 @@ internal fun FloatingNotchOverlay(
             if (weatherReady) add(WidgetPage.Weather)
             // Only with a connection behind it: an empty page would be a dead stop.
             if (calendarReady) add(WidgetPage.Calendar)
+            // Last, so a banner arriving mid-hover never shifts the page under
+            // the cursor; the hover handler below lands on it explicitly.
+            if (noticeItem != null) add(WidgetPage.Notifications)
         }
     }
 
     fun setHovered(hovered: Boolean) {
         if (!hovered) return
-        // Expanding over a ticker consumes the notification and lands on the calendar page.
-        if (calendarTicker != null) {
+        // Hovering during a banner holds it open on its preview page (the
+        // expiry timer below pauses while expanded).
+        if (noticeItem != null) {
+            pages.indexOf(WidgetPage.Notifications).takeIf { it >= 0 }?.let { index ->
+                pager.pageIndex.value = index
+            }
+        } else if (calendarTicker != null) {
+            // Expanding over a ticker consumes the notification and lands on the calendar page.
             GoogleCalendar.dismissTicker()
             pages.indexOf(WidgetPage.Calendar).takeIf { it >= 0 }?.let { index ->
                 pager.pageIndex.value = index
@@ -332,6 +354,18 @@ internal fun FloatingNotchOverlay(
     val islandExpanded = isExpanded || dockState.currentState || dockState.targetState
     FrameDiagnosticsSampler(active = islandExpanded)
 
+    // The banner owns the collapsed pill (the welcome greeting and the game
+    // HUD still outrank it, outside the QuickView). While the island is
+    // expanded — the hover preview — or the greeting is up, the notice is
+    // held; collapsing restarts its display window from full.
+    val bannerShowing = noticeItem != null && !islandExpanded && !gameHudVisible && !welcomeVisible
+    LaunchedEffect(noticeItem?.id, islandExpanded, welcomeVisible) {
+        val item = noticeItem ?: return@LaunchedEffect
+        if (islandExpanded || welcomeVisible) return@LaunchedEffect
+        delay(NoticeDisplayMs)
+        IslandNotices.dismiss(item.id)
+    }
+
     // Collapse watchdog driven by the real pointer, not Enter/Exit: once the cursor leaves the
     // island the window flips to click-through and stops delivering mouse events, so an Exit can
     // be lost and the notch would stay expanded forever (seen over other apps). Keyed on the
@@ -403,8 +437,10 @@ internal fun FloatingNotchOverlay(
     // Wrapping branches report their measured width and the island shrinks to exactly that;
     // fill branches keep the configured width. Hugging is drawn growth, the window never moves.
     var hugWidth by remember { mutableStateOf<Dp?>(null) }
-    val hugVisible = !musicLive && calendarTicker?.summary == null && !gameHudVisible &&
-        config.style != NotchStyle.DRAG_HANDLE
+    // The banner hugs too (its row reports its width), even on the media and
+    // drag-handle branches it temporarily replaces.
+    val hugVisible = (!musicLive && calendarTicker?.summary == null && !gameHudVisible &&
+        config.style != NotchStyle.DRAG_HANDLE) || bannerShowing
     val formulaCollapsed = metrics.islandFor(false)
     val collapsedWidth = hugCollapsedWidth(
         hugVisible = hugVisible,
@@ -420,7 +456,15 @@ internal fun FloatingNotchOverlay(
                 .coerceAtMost(metrics.window.width),
             height = maxOf(formulaCollapsed.height, 50.dp)
         )
-        else -> formulaCollapsed.copy(width = collapsedWidth)
+        // The drag handle's slim bar opens to normal pill depth for a banner.
+        else -> formulaCollapsed.copy(
+            width = collapsedWidth,
+            height = if (bannerShowing && config.style == NotchStyle.DRAG_HANDLE) {
+                config.quickViewHeightDp.dp + DockLayout.CollapsedMargin
+            } else {
+                formulaCollapsed.height
+            }
+        )
     }
     // Kept as State (not `by`): a composition-phase read recomposes this whole overlay on every
     // spring frame, the dominant jank source. These are read only in layout/snapshot phases.
@@ -445,7 +489,23 @@ internal fun FloatingNotchOverlay(
             else animatedWidth.value
         }
     }
-    val shape = notchShape(islandExpanded, config.style)
+    // Banner pill morph: the flush style rounds into a floating pill while
+    // a banner shows and eases back when it leaves. The pill style is
+    // already a pill, so it never morphs; the handle only gains depth
+    // (above). Surface and blur follow the morphed silhouette.
+    val pillMorphTarget = bannerShowing && config.style == NotchStyle.NOTCH
+    val pillMorph = animateFloatAsState(
+        targetValue = if (pillMorphTarget) 1f else 0f,
+        // Matches the collapsed flush notch's size spring character.
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f, visibilityThreshold = 0.001f),
+        label = "pillMorph"
+    )
+    val effectiveStyle = if (pillMorphTarget) NotchStyle.FLOATING_PILL else config.style
+    val shape = if (config.style.capsule) {
+        notchShape(islandExpanded, config.style)
+    } else {
+        pillMorphShape(pillMorph)
+    }
 
     // Publishes the island rect in window-client pixels for click-through; null means the whole
     // window stays interactive. localToWindow is already physical px: scaling again double-scaled it.
@@ -470,20 +530,20 @@ internal fun FloatingNotchOverlay(
         !gameHudVisible
     val outlinePad = if (showOutline) OutlinePad else 0.dp
     // Mirrors notchShape(): capsule rounds every corner, the flush style only the two facing the screen.
-    val outlineRadius = notchCornerRadius(islandExpanded, config.style)
+    val outlineRadius = notchCornerRadius(islandExpanded, effectiveStyle)
 
     // Native blur follows the surface, not a toggle; both carriers fail soft to the painted surfaces.
-    LaunchedEffect(blurActive, blurIntensity, islandExpanded, config.style, config.alwaysOnTop) {
+    LaunchedEffect(blurActive, blurIntensity, islandExpanded, effectiveStyle, config.alwaysOnTop) {
         windowsBlur?.setBlur(blurActive, blurIntensity)
         if (blurActive) {
             // Per-frame geometry without per-frame composition: a snapshotFlow relays each spring tick.
             // Keying the effect on the animated sizes restarted it and recomposed the overlay at 60 Hz.
             snapshotFlow { DpSize(effectiveWidth.value, animatedHeight.value) }
                 .collect { size ->
-                    macBlur.apply(true, size, islandExpanded, config.style, blurIntensity)
+                    macBlur.apply(true, size, islandExpanded, effectiveStyle, blurIntensity)
                 }
         } else {
-            macBlur.apply(false, DpSize.Zero, islandExpanded, config.style, blurIntensity)
+            macBlur.apply(false, DpSize.Zero, islandExpanded, effectiveStyle, blurIntensity)
         }
     }
 
@@ -562,6 +622,7 @@ internal fun FloatingNotchOverlay(
             fahrenheit = config.widgets.weatherFahrenheit,
             system = systemState,
             aiAgents = aiSnapshots,
+            notice = noticeItem,
             // Every page lays out at its own island size: agents gets its larger
             // size, all others resolve to the shared expanded island they had before.
             pageSizes = pages.associateWith { metrics.islandForPage(it) },
@@ -610,7 +671,10 @@ internal fun FloatingNotchOverlay(
                             grain.then(Modifier.islandSurface(surface))
                         }
                     )
-                    .notchBorder(surface.borderWidth.dp, surface.border, islandExpanded, config.style),
+                    .notchBorder(
+                        surface.borderWidth.dp, surface.border, islandExpanded, config.style,
+                        pillMorph = pillMorph
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 // The captured strip, already inpainted and blurred on the daemon thread, drawn 1:1
@@ -739,6 +803,7 @@ internal fun FloatingNotchOverlay(
                                 sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
                             aiAgent = if (config.widgets.showAiAgents &&
                                 config.widgets.showCollapsedAiAgent) lastAiAgent else null,
+                            notice = noticeItem,
                             aiTokenSoftCap = config.widgets.aiTokenSoftCap,
                             clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
                                 ClockPrefs(
@@ -764,7 +829,7 @@ internal fun FloatingNotchOverlay(
                         // two facing the screen.
                         spec = NotchOutlineSpec(
                             radius = outlineRadius,
-                            roundTop = config.style.capsule,
+                            roundTop = effectiveStyle.capsule,
                             outerPad = outlinePad
                         ),
                         modifier = Modifier.matchParentSize()
@@ -972,6 +1037,9 @@ private fun Modifier.animatedIslandSize(
  * the greeting is a hello, not a splash screen.
  */
 private const val WelcomeHoldMs = 2_600L
+
+/** How long a notification banner owns the pill before it hands back. */
+private const val NoticeDisplayMs = 5_000L
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width

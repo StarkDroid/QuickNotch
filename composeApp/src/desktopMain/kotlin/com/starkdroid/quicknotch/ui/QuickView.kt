@@ -51,12 +51,14 @@ import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.weather.WeatherData
 import com.starkdroid.quicknotch.model.WaveformTint
 import com.starkdroid.quicknotch.model.NotchSurface
+import com.starkdroid.quicknotch.media.IslandNotice
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Collapsed island: live media, idle clock with optional rings. The drag
  * style shows a grabber.
  */
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun QuickView(
     style: NotchStyle,
@@ -108,6 +110,12 @@ internal fun QuickView(
     batteryRingModifier: Modifier = Modifier,
     /** Last-used AI agent for the collapsed ring; null when none is known. */
     aiAgent: AiAgentSnapshot? = null,
+    /**
+     * Transient notification banner (agent finished, mirrored OS notice).
+     * While present it owns the pill, ahead of media, the calendar ticker
+     * and the drag handle; hovering expands into its preview page.
+     */
+    notice: IslandNotice? = null,
     aiTokenSoftCap: Long = 1_000_000L,
     clock: ClockPrefs,
     /**
@@ -117,7 +125,11 @@ internal fun QuickView(
     onWrapWidthChange: (Dp?) -> Unit = {},
 ) {
     Box(modifier = Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-        if (style == NotchStyle.DRAG_HANDLE) {
+        if (notice != null) {
+            WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
+                IslandNoticeBanner(notice = notice, surface = surface)
+            }
+        } else if (style == NotchStyle.DRAG_HANDLE) {
             // A single slim grabber line — the whole point of the handle is to
             // stay out of the way until it is pulled open.
             Box(

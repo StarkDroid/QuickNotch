@@ -103,6 +103,9 @@
     <string name="calendar_today">Today</string>
     <string name="calendar_no_events">No upcoming events</string>
     <string name="calendar_open_day">Open %1$s in Google Calendar</string>
+    <string name="notification_banners">Notification banners</string>
+    <string name="agent_finished_work">%1$s finished work</string>
+    <string name="agent_finished_headline">Finished work</string>
     <string name="notification_grant_button">Grant Full Disk Access</string>
     <string name="notification_grant_hint">QuickNotch needs Full Disk Access to read macOS notification counts.</string>
 

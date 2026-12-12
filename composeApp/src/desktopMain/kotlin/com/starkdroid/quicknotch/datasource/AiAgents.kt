@@ -1016,70 +1016,46 @@ internal object AiAgents {
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 }
 
-/** Posts the "agent finished" notification (with sound) outside the poll loop. */
+/**
+ * Raises the "agent finished" island notice (outside the poll loop): the
+ * pill itself banners the finish with the agent's mark, so no OS toast is
+ * posted — a toast would only mirror back through usernoted as a second,
+ * generic banner. The sound preference still plays its cue.
+ */
 internal object AiAgentNotifier {
 
     fun notifyDone(snap: AiAgentSnapshot, sound: Boolean, episodeMs: Long) {
-        val title = "${snap.name} finished work"
-        val body = buildString {
-            if (snap.tokensToday > 0) append("${formatTokenCount(snap.tokensToday)} tokens today")
-            if (isNotEmpty()) append(" · ")
+        val detail = buildString {
             append("ran ${formatElapsed(episodeMs)}")
+            if (snap.tokensToday > 0) append(" · ${formatTokenCount(snap.tokensToday)} tokens today")
         }
+        com.starkdroid.quicknotch.media.IslandNotices.publish(
+            com.starkdroid.quicknotch.media.IslandNotice(
+                id = System.nanoTime(),
+                appLabel = snap.name,
+                body = detail,
+                agentKind = snap.kind,
+                receivedAtMillis = System.currentTimeMillis()
+            )
+        )
+        if (sound) playCue()
+    }
+
+    private fun playCue() {
         runCatching {
             when {
-                HostPlatform.isMac -> {
-                    if (!MacAppKit.postNotification(title, body, sound)) {
-                        runOsascript(title, body, sound)
-                    }
-                }
-                HostPlatform.isWindows -> runWindowsToast(title, body, sound)
-                else -> runCaptureQuiet(listOf("notify-send", title, body))
+                HostPlatform.isMac -> ProcessBuilder(
+                    "afplay", "/System/Library/Sounds/Glass.aiff"
+                ).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
+                HostPlatform.isWindows -> ProcessBuilder(
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-Command",
+                    "[System.Media.SystemSounds]::Exclamation.Play()"
+                ).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
+                else -> Unit
             }
         }
     }
-
-    private fun runOsascript(title: String, body: String, sound: Boolean) {
-        val soundArg = if (sound) " sound name \"Glass\"" else ""
-        val script = "display notification \"${escapeApple(body)}\" with title \"${escapeApple(title)}\"$soundArg"
-        ProcessBuilder("osascript", "-e", script).redirectErrorStream(true).start()
-            .waitFor(5, TimeUnit.SECONDS)
-    }
-
-    private fun runWindowsToast(title: String, body: String, sound: Boolean) {
-        val soundXml = if (sound) "<audio src=\"ms-winsoundevent:Notification.Default\"/>" else ""
-        val xml = "<toast><visual><binding template=\"ToastGeneric\">" +
-            "<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text></binding></visual>$soundXml</toast>"
-        // An unpackaged app must register its AppUserModelId (display name +
-        // icon) under HKCU first; CreateToastNotifier('QuickNotch') silently
-        // drops toasts without it. Registration is idempotent and one-time.
-        val iconUri = ProcessHandle.current().info().command().orElse("")
-            .replace('\\', '/').replace("'", "''")
-        val register = "\$key = 'HKCU:\\Software\\Classes\\AppUserModelId\\QuickNotch'; " +
-            "if (!(Test-Path \$key)) { New-Item \$key -Force | Out-Null; " +
-            "Set-ItemProperty \$key DisplayName 'QuickNotch'; " +
-            "Set-ItemProperty \$key IconUri 'file:///$iconUri' }; "
-        val script = register +
-            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, " +
-            "ContentType = WindowsRuntime] > \$null; " +
-            "\$x = [Windows.Data.Xml.Dom.XmlDocument]::new(); \$x.LoadXml('$xml'); " +
-            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(" +
-            "'QuickNotch').Show([Windows.UI.Notifications.ToastNotification]::new(\$x))"
-        ProcessBuilder(
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-Command", script
-        ).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
-    }
-
-    private fun runCaptureQuiet(command: List<String>) {
-        ProcessBuilder(command).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
-    }
-
-    private fun escapeApple(s: String): String =
-        s.replace("\\", "\\\\").replace("\"", "\\\"")
-
-    private fun escapeXml(s: String): String =
-        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
 
 /** Compact token counts: 950, 12K, 1.2M. */

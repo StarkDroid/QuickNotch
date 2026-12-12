@@ -36,6 +36,7 @@ import com.starkdroid.quicknotch.generated.resources.indicator_laptop_battery
 import com.starkdroid.quicknotch.generated.resources.indicator_notifications
 import com.starkdroid.quicknotch.generated.resources.indicator_volume
 import com.starkdroid.quicknotch.generated.resources.notch_style
+import com.starkdroid.quicknotch.generated.resources.notification_banners
 import com.starkdroid.quicknotch.generated.resources.notification_grant_button
 import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
@@ -242,6 +243,15 @@ internal fun DockSizingTab(
                             onClick = { checked -> onUpdate { it.copy(clockTime = checked) } }
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BehaviorSwitchRow(
+                        title = stringResource(Res.string.notification_banners),
+                        checked = config.widgets.showNotificationBanners,
+                        onCheckedChange = { checked ->
+                            onUpdate { it.copy(widgets = it.widgets.copy(showNotificationBanners = checked)) }
+                        }
+                    )
 
                     if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))

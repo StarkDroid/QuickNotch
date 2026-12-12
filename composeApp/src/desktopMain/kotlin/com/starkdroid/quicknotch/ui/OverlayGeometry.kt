@@ -3,6 +3,7 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -86,6 +87,9 @@ internal object DockLayout {
      * adding the System page never widens the window beyond its usual maximum.
      */
     val SystemPageWidth: Dp = 356.dp
+
+    /** Floor for the notification preview page, at the shared expanded depth. */
+    val NotificationsPageWidth: Dp = 340.dp
 
     /** Agents page: fixed logo tiles in a row; the island grows to fit however many are configured. */
     val AgentsTileWidth: Dp = 92.dp
@@ -246,18 +250,28 @@ private fun pageSizes(
         0.dp
     }
     val agentsHeight = if (aiAgentCount > 0) DockLayout.AgentsPageHeight else 0.dp
-    val pageIsland = if (aiAgentCount > 0) {
-        mapOf(WidgetPage.Agents to DpSize(agentsWidth, DockLayout.AgentsPageHeight))
-    } else {
-        emptyMap()
+    // The notification preview rides at the default expanded size: the shared
+    // island width whenever pages claim one, floored at the usual page width
+    // so a widget-less config still previews readably. Reserved in the window
+    // always (like the game HUD), so a banner never resizes the window.
+    val notificationsWidth = maxOf(alongExpanded, DockLayout.NotificationsPageWidth)
+    val pageIsland = mutableMapOf(
+        WidgetPage.Notifications to DpSize(notificationsWidth, islandDepth)
+    )
+    if (aiAgentCount > 0) {
+        pageIsland[WidgetPage.Agents] = DpSize(agentsWidth, DockLayout.AgentsPageHeight)
     }
     return PageSizes(
         pageIsland = pageIsland,
-        dockArea = DpSize(maxOf(alongExpanded, agentsWidth), maxOf(islandDepth, agentsHeight)),
+        dockArea = DpSize(
+            maxOf(alongExpanded, agentsWidth, notificationsWidth),
+            maxOf(islandDepth, agentsHeight)
+        ),
         // The extra margin is transparent: it lets the size spring overshoot without
         // the island being clipped by its own window.
         window = DpSize(
-            maxOf(alongExpanded, agentsWidth, DockLayout.GameHudWidth) + DockLayout.SpringOvershootWidth,
+            maxOf(alongExpanded, agentsWidth, notificationsWidth, DockLayout.GameHudWidth) +
+                DockLayout.SpringOvershootWidth,
             maxOf(islandDepth, agentsHeight) + DockLayout.SpringOvershootHeight
         )
     )
@@ -361,6 +375,46 @@ internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
 }
 
 /**
+ * Shape for the flush style while a notification banner morphs it into a
+ * pill: at [morph] 0 this is exactly [flushNotchPath]; at 1 the top corners
+ * have opened to the stadium end radius and the bottom corners match, so
+ * the island reads as a floating pill without the style changing. The end
+ * radius tracks the height, so the morph stays a pill at any pill depth.
+ */
+internal fun pillMorphShape(morph: State<Float>): Shape = GenericShape { size, _ ->
+    addPath(pillMorphPath(0f, 0f, size.width, size.height, morph.value))
+}
+
+/** The pill-morph silhouette inside [left]..[right] x [top]..[bottom]. */
+internal fun pillMorphPath(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    morph: Float
+): Path {
+    val w = right - left
+    val h = bottom - top
+    val path = Path()
+    if (w <= 0f || h <= 0f) return path
+    val f = morph.coerceIn(0f, 1f)
+    val endR = minOf(h, w) * 0.5f
+    val topR = endR * f
+    val bottomR = flushBottomRadius(w, h) + (endR - flushBottomRadius(w, h)) * f
+    path.moveTo(left + topR, top)
+    path.lineTo(right - topR, top)
+    path.quadraticTo(right, top, right, top + topR)
+    path.lineTo(right, bottom - bottomR)
+    path.quadraticTo(right, bottom, right - bottomR, bottom)
+    path.lineTo(left + bottomR, bottom)
+    path.quadraticTo(left, bottom, left, bottom - bottomR)
+    path.lineTo(left, top + topR)
+    path.quadraticTo(left, top, left + topR, top)
+    path.close()
+    return path
+}
+
+/**
  * Bottom-corner radius of the flush silhouette for a [w]x[h] island, in the
  * same units as the inputs. Shared with the macOS blur mask, which must match
  * the island curve exactly or frost spills past the bottom corners.
@@ -396,7 +450,8 @@ internal fun Modifier.notchBorder(
     width: Dp,
     color: Color,
     expanded: Boolean,
-    style: NotchStyle
+    style: NotchStyle,
+    pillMorph: State<Float>? = null
 ): Modifier = when {
     width.value <= 0f -> this
     style.capsule -> border(width, color, RoundedCornerShape(if (expanded) 18.dp else 14.dp))
@@ -404,7 +459,9 @@ internal fun Modifier.notchBorder(
         val stroke = width.toPx()
         val half = stroke / 2f
         if (size.width > stroke && size.height > stroke) {
-            val path = flushNotchPath(half, half, size.width - half, size.height - half)
+            val path = pillMorphPath(
+                half, half, size.width - half, size.height - half, pillMorph?.value ?: 0f
+            )
             drawPath(path, color, style = Stroke(width = stroke))
         }
     }
