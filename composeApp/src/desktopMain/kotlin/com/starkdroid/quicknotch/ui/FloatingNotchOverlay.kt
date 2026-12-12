@@ -260,11 +260,13 @@ internal fun FloatingNotchOverlay(
     ) {
         buildList {
             if (musicLive) add(WidgetPage.Music)
-            if (agentsReady) add(WidgetPage.Agents)
             if (config.widgets.pinnedAppsEnabled) add(WidgetPage.Apps)
             // System sits between the dock and the outlook: a glance at the machine, not part of the day pair.
             if (systemReady) add(WidgetPage.System)
             if (weatherReady) add(WidgetPage.Weather)
+            // Agents sits right before the calendar: the day pair (agent
+            // activity, then the schedule) stays together at the end of the wheel.
+            if (agentsReady) add(WidgetPage.Agents)
             // Only with a connection behind it: an empty page would be a dead stop.
             if (calendarReady) add(WidgetPage.Calendar)
             // Last, so a banner arriving mid-hover never shifts the page under
