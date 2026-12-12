@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -317,9 +318,10 @@ private fun DissolvingContent(
 
 /**
  * Sparks for one dissolve frame, seeded from points across the element's own
- * area: they scatter outward as it disappears and converge back into it as
- * it reappears, each with its own delay so the break-up reads uneven rather
- * than as one synchronized pop.
+ * area. The dispersal rides a radial wave: sparks near the middle leave first
+ * and the edge follows a beat later, each arcing out along a curved, softly
+ * eased path, so the element melts into a drifting cloud rather than popping
+ * as one synchronized burst. Reappearing runs the same motion in reverse.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     progress: Float,
@@ -332,22 +334,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     val centerY = size.height / 2f
     val unit = size.minDimension
     for (i in 0 until count) {
-        val originX = (hash01(i, 1) - 0.5f) * size.width * 0.85f
-        val originY = (hash01(i, 2) - 0.5f) * size.height * 0.85f
-        val angle = atan2(originY, originX) + (hash01(i, 3) - 0.5f) * 1.4f
-        val travel = unit * (0.8f + hash01(i, 4) * 1.6f)
-        val delay = hash01(i, 5) * 0.4f
+        val originX = (hash01(i, 1) - 0.5f) * size.width * 0.9f
+        val originY = (hash01(i, 2) - 0.5f) * size.height * 0.9f
+        // Ripple delay: normalised distance from the centre plus a little
+        // jitter, so the wave front is soft instead of a clean ring.
+        val normX = originX / (size.width / 2f)
+        val normY = originY / (size.height / 2f)
+        val radial = sqrt(normX * normX + normY * normY).coerceIn(0f, 1f)
+        val delay = (radial * 0.5f + hash01(i, 3) * 0.14f).coerceAtMost(0.64f)
         val local = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
-        val eased = 1f - (1f - local) * (1f - local)
-        val distance = if (visible) travel * (1f - eased) else travel * eased
-        val alpha = (if (visible) sin(local * Math.PI.toFloat()) else 1f - local) * 0.9f
-        val radius = unit * (0.028f + hash01(i, 6) * 0.045f) * (1f - local * 0.5f)
+        // Smoothstep: the cloud gathers speed gently and lands softly.
+        val eased = local * local * (3f - 2f * local)
+        val angle = atan2(originY, originX) + (hash01(i, 4) - 0.5f) * 0.9f
+        // Lobed reach makes the cloud boundary itself undulate.
+        val reach = unit * (0.7f + hash01(i, 5) * 1.6f) * (0.85f + 0.3f * sin(angle * 3f + 1.7f))
+        val distance = if (visible) reach * (1f - eased) else reach * eased
+        // Two offsets across the direction of travel: a slow arc plus a
+        // sinusoidal sway, so paths curve and snake rather than run straight.
+        val arc = (hash01(i, 6) - 0.5f) * unit * 0.9f * sin(local * Math.PI.toFloat())
+        val sway = sin(local * 6.2832f + hash01(i, 7) * 6.2832f) * unit * 0.12f * local
+        val lateral = arc + sway
+        val alpha = (if (visible) sin(eased * Math.PI.toFloat()) else 1f - eased) * 0.85f
+        val radius = unit * (0.014f + hash01(i, 8) * 0.024f) * (1f - eased * 0.55f)
         drawCircle(
             color = tint.copy(alpha = alpha),
             radius = radius,
             center = Offset(
-                centerX + originX + cos(angle) * distance,
-                centerY + originY + sin(angle) * distance
+                centerX + originX + cos(angle) * distance - sin(angle) * lateral,
+                centerY + originY + sin(angle) * distance + cos(angle) * lateral
             )
         )
     }
@@ -361,10 +375,10 @@ private fun hash01(i: Int, salt: Int): Float {
     return (x and 0xFFFF) / 65535f
 }
 
-private const val BurstEnterMs = 500
-private const val BurstExitMs = 650
-private const val SparkEnterCount = 44
-private const val SparkExitCount = 72
+private const val BurstEnterMs = 540
+private const val BurstExitMs = 720
+private const val SparkEnterCount = 90
+private const val SparkExitCount = 140
 private const val MountBurstGraceMs = 1_200L
 
 /**
