@@ -260,7 +260,10 @@ internal fun BurstIndicator(
         } else {
             expandHorizontally(
                 animationSpec = tween(300, easing = FastOutSlowInEasing),
-                expandFrom = Alignment.CenterHorizontally
+                expandFrom = Alignment.CenterHorizontally,
+                // The sparks scatter past the slot; clipping them to it read
+                // as a hard rectangle around the dissolve.
+                clip = false
             )
         },
         exit = if (settling) {
@@ -270,7 +273,8 @@ internal fun BurstIndicator(
             // closes; the island spring follows it down without clipping.
             shrinkHorizontally(
                 animationSpec = tween(240, delayMillis = BurstExitMs),
-                shrinkTowards = Alignment.CenterHorizontally
+                shrinkTowards = Alignment.CenterHorizontally,
+                clip = false
             )
         }
     ) {
@@ -392,6 +396,7 @@ private const val SparkEnterCount = 100
 private const val SparkExitCount = 160
 private const val MountBurstGraceMs = 1_200L
 private const val TwoPi = 6.2831855f
+private const val ClockTickMs = 420
 
 /**
  * Bell with an unread badge capped at 99+; hidden while the store is
@@ -431,17 +436,44 @@ private fun ClockTextFrame(
     color: Color,
     weight: FontWeight
 ) {
+    val dissolve = remember { Animatable(1f) }
+    var shown by remember { mutableStateOf(text) }
+    var leaving by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(text) {
+        // The minute tick turns the clock over: the outgoing string scatters
+        // into particles while the incoming one assembles from them.
+        if (text != shown) {
+            leaving = shown
+            shown = text
+            dissolve.snapTo(0f)
+            dissolve.animateTo(1f, tween(ClockTickMs, easing = FastOutSlowInEasing))
+            leaving = null
+        }
+    }
     Box(
         modifier = Modifier.height(IndicatorFrame),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = color,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            fontWeight = weight,
-            maxLines = 1
-        )
+        val line: @Composable (String, Float) -> Unit = { value, alpha ->
+            Text(
+                text = value,
+                color = color.copy(alpha = color.alpha * alpha),
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = weight,
+                maxLines = 1
+            )
+        }
+        val progress = dissolve.value
+        leaving?.let { old -> line(old, 1f - (progress / 0.5f).coerceIn(0f, 1f)) }
+        line(shown, ((progress - 0.3f) / 0.7f).coerceIn(0f, 1f))
+        Canvas(Modifier.matchParentSize()) {
+            if (progress <= 0f || progress >= 1f) return@Canvas
+            if (progress < 0.5f) {
+                drawDissolveSparks(progress * 2f, visible = false, tint = color)
+            } else {
+                drawDissolveSparks((progress - 0.5f) * 2f, visible = true, tint = color)
+            }
+        }
     }
 }
