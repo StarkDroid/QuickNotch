@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -433,6 +434,17 @@ internal fun FloatingNotchOverlay(
         notchSizeSpring(islandExpanded, config.style),
         label = "notchHeight"
     )
+    // While collapsed on a hugging branch the island must never be narrower
+    // than the measured content: hugWidth follows the row's animated width
+    // frame by frame, and the size spring chasing it would lag and clip
+    // trailing indicators mid-toggle. Flooring at the measured width keeps
+    // the island glued to the content; the spring still owns the morphs.
+    val effectiveWidth = remember(animatedWidth, collapsedWidth, islandExpanded, hugVisible) {
+        derivedStateOf {
+            if (!islandExpanded && hugVisible) maxOf(animatedWidth.value, collapsedWidth)
+            else animatedWidth.value
+        }
+    }
     val shape = notchShape(islandExpanded, config.style)
 
     // Publishes the island rect in window-client pixels for click-through; null means the whole
@@ -466,7 +478,7 @@ internal fun FloatingNotchOverlay(
         if (blurActive) {
             // Per-frame geometry without per-frame composition: a snapshotFlow relays each spring tick.
             // Keying the effect on the animated sizes restarted it and recomposed the overlay at 60 Hz.
-            snapshotFlow { DpSize(animatedWidth.value, animatedHeight.value) }
+            snapshotFlow { DpSize(effectiveWidth.value, animatedHeight.value) }
                 .collect { size ->
                     macBlur.apply(true, size, islandExpanded, config.style, blurIntensity)
                 }
@@ -569,14 +581,14 @@ internal fun FloatingNotchOverlay(
             // Only the island resizes; the outer wrapper reserves the progress outline's margin,
             // which the island clip would cut. The pad is zero whenever the outline is off.
             Box(
-                modifier = Modifier.animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
+                modifier = Modifier.animatedIslandSize(effectiveWidth, animatedHeight) { w, h ->
                     DpSize(w + outlinePad * 2, h + outlinePad)
                 },
                 contentAlignment = Alignment.TopCenter
             ) {
             Box(
                 modifier = Modifier
-                    .animatedIslandSize(animatedWidth, animatedHeight)
+                    .animatedIslandSize(effectiveWidth, animatedHeight)
                     .onGloballyPositioned { coords ->
                         publishTouchTarget(coords)
                     }
@@ -808,7 +820,7 @@ internal fun FloatingNotchOverlay(
                     // unveiled by the island edge — instead of waiting for the spring to settle
                     // before showing, which read as expansion lag.
                     .drawWithContent {
-                        val islandW = animatedWidth.value.toPx()
+                        val islandW = effectiveWidth.value.toPx()
                         val islandH = animatedHeight.value.toPx()
                         val left = ((size.width - islandW) / 2f).coerceAtLeast(0f)
                         val islandClip = if (config.style.capsule) {
@@ -894,7 +906,7 @@ internal fun FloatingNotchOverlay(
             val glow = HoverGlow
             Box(
                 modifier = Modifier
-                    .animatedIslandSize(animatedWidth, animatedHeight) { w, h ->
+                    .animatedIslandSize(effectiveWidth, animatedHeight) { w, h ->
                         DpSize(w + glow * 2, h + glow)
                     }
                     .onGloballyPositioned { coords ->

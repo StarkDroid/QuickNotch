@@ -225,16 +225,26 @@ internal fun BurstIndicator(
     tint: Color = Color.White,
     content: @Composable () -> Unit
 ) {
-    val burst = remember { Animatable(0f) }
+    val burst = remember { Animatable(1f) }
+    var previousVisible by remember { mutableStateOf(visible) }
+    var hasAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { hasAppeared = true }
     LaunchedEffect(visible) {
-        burst.snapTo(0f)
-        burst.animateTo(
-            1f,
-            tween(
-                if (visible) BurstEnterMs else BurstExitMs,
-                easing = if (visible) FastOutSlowInEasing else LinearOutSlowInEasing
+        // Only genuine flips animate. Remounts (expanding then collapsing
+        // back to the quickview) recompose at the current visibility and
+        // must not replay bursts/pops for elements that never changed.
+        val wasVisible = previousVisible
+        previousVisible = visible
+        if (wasVisible != visible) {
+            burst.snapTo(0f)
+            burst.animateTo(
+                1f,
+                tween(
+                    if (visible) BurstEnterMs else BurstExitMs,
+                    easing = if (visible) FastOutSlowInEasing else LinearOutSlowInEasing
+                )
             )
-        )
+        }
     }
     // No expand/shrink here: the row's animateContentSize (IdleClockRow) is
     // the single driver for layout width/spacing, so enter/exit glide through
@@ -242,8 +252,12 @@ internal fun BurstIndicator(
     // spacing readjustment when the exiting item was finally removed).
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(320)) +
-            scaleIn(initialScale = 0.75f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
+        enter = if (hasAppeared) {
+            fadeIn(tween(320)) +
+                scaleIn(initialScale = 0.75f, animationSpec = tween(500, easing = FastOutSlowInEasing))
+        } else {
+            androidx.compose.animation.EnterTransition.None
+        },
         exit = fadeOut(tween(300, delayMillis = 160)) +
             scaleOut(
                 targetScale = 0.85f,
