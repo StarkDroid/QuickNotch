@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
@@ -437,6 +439,9 @@ internal fun FloatingNotchOverlay(
     // Wrapping branches report their measured width and the island shrinks to exactly that;
     // fill branches keep the configured width. Hugging is drawn growth, the window never moves.
     var hugWidth by remember { mutableStateOf<Dp?>(null) }
+    // Each notice transition starts from a clean measurement: a banner's last
+    // reported width must never floor the island after it leaves.
+    LaunchedEffect(noticeItem?.id) { hugWidth = null }
     // The banner hugs too (its row reports its width), even on the media and
     // drag-handle branches it temporarily replaces.
     val hugVisible = (!musicLive && calendarTicker?.summary == null && !gameHudVisible &&
@@ -468,14 +473,17 @@ internal fun FloatingNotchOverlay(
     }
     // Kept as State (not `by`): a composition-phase read recomposes this whole overlay on every
     // spring frame, the dominant jank source. These are read only in layout/snapshot phases.
+    // A banner rides the expansion spring on arrival and the collapse spring on
+    // exit, so a notice grows and retracts exactly like the notch itself.
+    val sizeSpringExpanded = islandExpanded || bannerShowing
     val animatedWidth = animateDpAsState(
         targetSize.width,
-        notchSizeSpring(islandExpanded, config.style),
+        notchSizeSpring(sizeSpringExpanded, config.style),
         label = "notchWidth"
     )
     val animatedHeight = animateDpAsState(
         targetSize.height,
-        notchSizeSpring(islandExpanded, config.style),
+        notchSizeSpring(sizeSpringExpanded, config.style),
         label = "notchHeight"
     )
     // While collapsed on a hugging branch the island must never be narrower
@@ -496,11 +504,26 @@ internal fun FloatingNotchOverlay(
     val pillMorphTarget = bannerShowing && config.style == NotchStyle.NOTCH
     val pillMorph = animateFloatAsState(
         targetValue = if (pillMorphTarget) 1f else 0f,
-        // Matches the collapsed flush notch's size spring character.
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f, visibilityThreshold = 0.001f),
+        // The notch's own springs: expansion on arrival, collapse on the way
+        // back, so the shape change reads as part of the size change.
+        animationSpec = spring(
+            dampingRatio = if (pillMorphTarget) 0.62f else 0.72f,
+            stiffness = 360f,
+            visibilityThreshold = 0.001f
+        ),
         label = "pillMorph"
     )
-    val effectiveStyle = if (pillMorphTarget) NotchStyle.FLOATING_PILL else config.style
+    // Floating gap for the banner: capsule styles already sit off the edge by
+    // their window gap, so only the flush notch animates one in. It lifts on
+    // arrival and settles back flush as the notice leaves (or a hover opens
+    // the preview), landing on whatever style the user picked.
+    val noticeFloatTarget = bannerShowing && !config.style.capsule
+    val noticeFloat = animateDpAsState(
+        targetValue = if (noticeFloatTarget) NoticeFloatGap else 0.dp,
+        animationSpec = notchSizeSpring(noticeFloatTarget, NotchStyle.NOTCH),
+        label = "noticeFloat"
+    )
+    val effectiveStyle = if (bannerShowing && !config.style.capsule) NotchStyle.FLOATING_PILL else config.style
     val shape = if (config.style.capsule) {
         notchShape(islandExpanded, config.style)
     } else {
@@ -538,9 +561,9 @@ internal fun FloatingNotchOverlay(
         if (blurActive) {
             // Per-frame geometry without per-frame composition: a snapshotFlow relays each spring tick.
             // Keying the effect on the animated sizes restarted it and recomposed the overlay at 60 Hz.
-            snapshotFlow { DpSize(effectiveWidth.value, animatedHeight.value) }
-                .collect { size ->
-                    macBlur.apply(true, size, islandExpanded, effectiveStyle, blurIntensity)
+            snapshotFlow { Triple(effectiveWidth.value, animatedHeight.value, noticeFloat.value) }
+                .collect { (width, height, top) ->
+                    macBlur.apply(true, DpSize(width, height), islandExpanded, effectiveStyle, blurIntensity, top)
                 }
         } else {
             macBlur.apply(false, DpSize.Zero, islandExpanded, effectiveStyle, blurIntensity)
@@ -649,6 +672,9 @@ internal fun FloatingNotchOverlay(
             ) {
             Box(
                 modifier = Modifier
+                    // The banner lifts off the edge and settles back; a layout-phase
+                    // read so the spring never recomposes the overlay per frame.
+                    .offset { IntOffset(0, noticeFloat.value.roundToPx()) }
                     .animatedIslandSize(effectiveWidth, animatedHeight)
                     .onGloballyPositioned { coords ->
                         publishTouchTarget(coords)
@@ -1040,6 +1066,9 @@ private const val WelcomeHoldMs = 2_600L
 
 /** How long a notification banner owns the pill before it hands back. */
 private const val NoticeDisplayMs = 5_000L
+
+/** Gap above the banner on the flush style, matching the floating pill's edge gap. */
+private val NoticeFloatGap = 14.dp
 
 /**
  * Transparent margin the wrapper reserves while the progress outline shows, one stroke width

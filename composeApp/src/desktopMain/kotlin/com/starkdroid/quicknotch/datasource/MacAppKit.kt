@@ -135,7 +135,8 @@ internal object MacAppKit {
             frame.h,
             frame.cornerRadius,
             if (frame.roundTop) 1 else 0,
-            frame.intensity
+            frame.intensity,
+            frame.top
         )
     }
 

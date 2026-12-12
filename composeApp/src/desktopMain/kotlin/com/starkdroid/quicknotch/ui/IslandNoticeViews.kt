@@ -29,8 +29,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,36 +149,33 @@ internal fun IslandNoticeBanner(
     modifier: Modifier = Modifier
 ) {
     val tint = islandTint(surface)
+    val headline = noticeHeadline(notice)
+    val detail = notice.compactDetail
+    // Wraps its content (no weights): the hug reporter must read the banner's
+    // real width, not the island it is laid out in, or each report would grow
+    // the island by another padding step until it hit the window.
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NoticeAppIcon(notice, iconSize = 20.dp)
         Text(
-            text = noticeHeadline(notice),
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(headline) }
+                if (detail.isNotEmpty()) {
+                    append("  ")
+                    withStyle(SpanStyle(color = tint.copy(alpha = tint.alpha * 0.72f))) {
+                        append(detail)
+                    }
+                }
+            },
             color = tint,
             fontSize = 11.5.sp,
             lineHeight = 14.sp,
-            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            overflow = TextOverflow.Ellipsis
         )
-        val detail = notice.compactDetail
-        if (detail.isNotEmpty()) {
-            Text(
-                text = detail,
-                color = tint.copy(alpha = tint.alpha * 0.72f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
     }
 }
 

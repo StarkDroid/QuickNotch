@@ -247,6 +247,7 @@ static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
 static double sIslandW = 0;
 static double sIslandH = 0;
+static double sIslandTop = 0;
 static double sIslandIntensity = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
@@ -351,7 +352,7 @@ static void syncBlurWindow(void) {
     }
     NSRect parent = sBlurParent.frame;
     NSRect island = NSMakeRect(NSMidX(parent) - sIslandW / 2.0,
-                               NSMaxY(parent) - sIslandH, sIslandW, sIslandH);
+                               NSMaxY(parent) - sIslandTop - sIslandH, sIslandW, sIslandH);
     if (!NSEqualRects(sBlurWindow.frame, island)) {
         [sBlurWindow setFrame:island display:NO];
     }
@@ -389,6 +390,7 @@ static void closeBlurWindow(void) {
     sBlurParent = nil;
     sIslandW = 0;
     sIslandH = 0;
+    sIslandTop = 0;
     sBlurAppliedWid = -1;
     sBlurAppliedRadius = -1;
 }
@@ -396,7 +398,7 @@ static void closeBlurWindow(void) {
 void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                  double w, double h,
                                  double cornerRadius, int roundTop,
-                                 double intensity) {
+                                 double intensity, double top) {
     NSWindow *window = (__bridge NSWindow *)nsWindow;
     dispatch_async(dispatch_get_main_queue(), ^{
         resolveBlurSymbols();
@@ -414,6 +416,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         }
         sIslandW = w;
         sIslandH = h;
+        sIslandTop = MAX(0.0, top);
         sIslandIntensity = clamped;
         if (sBlurWindow == nil) {
             // Island rect in screen coordinates: top-centred over the overlay.
@@ -422,7 +425,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             sBlurParent = window;
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
-                                       NSMaxY(parent) - h, w, h);
+                                       NSMaxY(parent) - top - h, w, h);
             sBlurWindow = [[NSPanel alloc]
                 initWithContentRect:island
                           styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
@@ -469,7 +472,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         } else {
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
-                                       NSMaxY(parent) - h, w, h);
+                                       NSMaxY(parent) - top - h, w, h);
             if (!NSEqualRects(sBlurWindow.frame, island)) {
                 [sBlurWindow setFrame:island display:NO];
             }

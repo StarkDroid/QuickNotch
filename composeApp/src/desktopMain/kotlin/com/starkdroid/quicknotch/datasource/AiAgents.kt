@@ -118,7 +118,6 @@ internal object AiAgents {
     private const val AwaitingIdleGraceMs = 5_000L
     private const val AwaitingTrustWindowMs = 180_000L
     private const val MidTurnHoldMs = 180_000L
-    private const val TranscriptTrustWindowMs = 14L * 24 * 60 * 60 * 1000
     private const val UsageDeltaCapMs = 10_000L
     private const val UsageSaveIntervalMs = 30_000L
     private const val NotifyCooldownMs = 120_000L
@@ -215,12 +214,11 @@ internal object AiAgents {
         // cpuPercent is instantaneous (delta between polls, see applyInstantCpu),
         // so a merely-open agent idling in a terminal reads ~0 and never counts.
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
-        // CPU is only a fallback signal: when the transcript store is live it
-        // is authoritative (an idle-open agent's background CPU must not read
-        // as work), but a store with no appends inside the trust window —
-        // wrong-instance DB, custom config dir — falls back to CPU delta.
-        val cpuAllowed = !parser.hasTranscript || parser.lastAppendMillis == 0L ||
-            now - parser.lastAppendMillis > TranscriptTrustWindowMs
+        // CPU is only a fallback when no transcript store exists at all. A
+        // store that exists but has gone quiet is authoritative: an idle-open
+        // agent (even one whose last write is weeks old) must not read as
+        // working just because its process keeps burning CPU.
+        val cpuAllowed = !parser.hasTranscript || parser.lastAppendMillis == 0L
         val working = resolveWorking(
             agentId = def.id,
             hasMatch = matched.isNotEmpty(),
@@ -829,7 +827,13 @@ internal object AiAgents {
         }
     }
 
-    /** OpenCode's local SQLite store: step-finish parts carry tokens and cost. */
+    /**
+     * OpenCode's local SQLite store: step-finish parts carry tokens and cost.
+     * OpenCode 2 moved messages to `session_message` (keyed by `session_v2`)
+     * and embeds usage in each assistant message, so the layout is detected
+     * per poll; reading the old `message` table on a v2 install would leave
+     * the transcript looking weeks stale and let process CPU fake activity.
+     */
     private class OpenCodeTokenParser : AgentTokens {
         override var today: Long = 0
         override var total: Long = 0
@@ -845,15 +849,16 @@ internal object AiAgents {
             val db = openCodeDb() ?: return this
             val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             withOpenCodeDb(db) { conn ->
-                val todayRow = queryOpenCode(conn, dayStart)
-                val totalRow = queryOpenCode(conn, null)
+                val version2 = hasTable(conn, "session_v2")
+                val todayRow = queryOpenCode(conn, dayStart, version2)
+                val totalRow = queryOpenCode(conn, null, version2)
                 if (todayRow != null && totalRow != null) {
                     today = todayRow.first
                     total = totalRow.first
                     spentCost = totalRow.second.takeIf { it > 0.0 }
                 }
-                lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(conn) ?: 0L)
-                awaitingUser = queryOpenCodeAwaiting(conn) ?: awaitingUser
+                lastAppendMillis = maxOf(lastAppendMillis, queryOpenCodeLastActivity(conn, version2) ?: 0L)
+                awaitingUser = queryOpenCodeAwaiting(conn, version2) ?: awaitingUser
             }
             return this
         }
@@ -872,7 +877,19 @@ internal object AiAgents {
             }
         }
 
-        private fun queryOpenCode(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
+        /** OpenCode 2 keeps its own session table; v1 installs do not have it. */
+        private fun hasTable(conn: Connection, name: String): Boolean = runCatching {
+            conn.prepareStatement("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;").use { stmt ->
+                stmt.setString(1, name)
+                stmt.executeQuery().use { rs -> rs.next() }
+            }
+        }.getOrDefault(false)
+
+        private fun queryOpenCode(conn: Connection, sinceMs: Long?, version2: Boolean): Pair<Long, Double>? =
+            if (version2) queryOpenCodeV2(conn, sinceMs) else queryOpenCodeV1(conn, sinceMs)
+
+        /** v1: step-finish parts carry the usage, joined back to their message. */
+        private fun queryOpenCodeV1(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
             val where = if (sinceMs != null) "WHERE m.time_created >= ? AND " else "WHERE "
             val sql = "SELECT coalesce(sum(json_extract(p.data,'\$.tokens.input')+" +
                 "json_extract(p.data,'\$.tokens.output')),0), " +
@@ -889,12 +906,42 @@ internal object AiAgents {
             }.getOrNull()
         }
 
+        /** v2: each assistant message embeds its own tokens and cost. */
+        private fun queryOpenCodeV2(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
+            val where = if (sinceMs != null) {
+                "WHERE type='assistant' AND time_created >= ?"
+            } else {
+                "WHERE type='assistant'"
+            }
+            val sql = "SELECT coalesce(sum(" +
+                "coalesce(json_extract(data,'\$.tokens.input'),0)+" +
+                "coalesce(json_extract(data,'\$.tokens.output'),0)+" +
+                "coalesce(json_extract(data,'\$.tokens.reasoning'),0)+" +
+                "coalesce(json_extract(data,'\$.tokens.cache.read'),0)+" +
+                "coalesce(json_extract(data,'\$.tokens.cache.write'),0)),0), " +
+                "coalesce(sum(json_extract(data,'\$.cost')),0) " +
+                "FROM session_message $where;"
+            return runCatching {
+                conn.prepareStatement(sql).use { stmt ->
+                    if (sinceMs != null) stmt.setLong(1, sinceMs)
+                    stmt.executeQuery().use { rs ->
+                        if (rs.next()) rs.getLong(1) to rs.getDouble(2) else null
+                    }
+                }
+            }.getOrNull()
+        }
+
         /**
-         * Turn-boundary read from the newest message overall: a user message
-         * means a job just (re)started; a completed assistant message means
-         * the agent finished its reply and is waiting on the user.
+         * Turn-boundary read from the newest message that says something
+         * about a turn: a user message means a job just (re)started, an
+         * idle marker (OpenCode 2 writes one where each turn ended) or a
+         * completed assistant reply means the agent is waiting on the user.
+         * TUI bookkeeping rows (model switches, system notes) are ignored.
          */
-        private fun queryOpenCodeAwaiting(conn: Connection): Boolean? {
+        private fun queryOpenCodeAwaiting(conn: Connection, version2: Boolean): Boolean? =
+            if (version2) queryOpenCodeAwaitingV2(conn) else queryOpenCodeAwaitingV1(conn)
+
+        private fun queryOpenCodeAwaitingV1(conn: Connection): Boolean? {
             val sql = "SELECT data FROM message ORDER BY time_created DESC LIMIT 1;"
             return runCatching {
                 conn.prepareStatement(sql).use { stmt ->
@@ -914,8 +961,42 @@ internal object AiAgents {
             }.getOrNull()
         }
 
-        private fun queryOpenCodeLastActivity(conn: Connection): Long? {
-            val sql = "SELECT coalesce(max(m.time_created),0) FROM message m;"
+        private fun queryOpenCodeAwaitingV2(conn: Connection): Boolean? {
+            val sql = "SELECT type, data FROM session_message " +
+                "WHERE type IN ('user','assistant','idle') ORDER BY time_created DESC LIMIT 1;"
+            return runCatching {
+                conn.prepareStatement(sql).use { stmt ->
+                    stmt.executeQuery().use { rs ->
+                        if (!rs.next()) {
+                            null
+                        } else {
+                            val type = rs.getString(1).orEmpty()
+                            val data = rs.getString(2).orEmpty()
+                            when (type) {
+                                "user" -> false
+                                "idle" -> true
+                                "assistant" -> {
+                                    val finish = FinishRe.find(data)?.groupValues?.get(1)
+                                    MessageCompletedRe.containsMatchIn(data) &&
+                                        finish != "tool-calls" && finish != "unknown"
+                                }
+                                else -> null
+                            }
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+
+        private fun queryOpenCodeLastActivity(conn: Connection, version2: Boolean): Long? {
+            // v2 touches time_updated while a reply streams, so it is the
+            // freshest append signal; turn rows only, to ignore TUI noise.
+            val sql = if (version2) {
+                "SELECT coalesce(max(time_updated),0) FROM session_message " +
+                    "WHERE type IN ('user','assistant','compaction','idle');"
+            } else {
+                "SELECT coalesce(max(m.time_created),0) FROM message m;"
+            }
             return runCatching {
                 conn.prepareStatement(sql).use { stmt ->
                     stmt.executeQuery().use { rs ->
@@ -977,6 +1058,7 @@ internal object AiAgents {
     private val StopReasonRe = Regex(""""stop_reason"\s*:\s*"([^"]+)"""")
     private val MessageRoleRe = Regex(""""role"\s*:\s*"([^"]+)"""")
     private val MessageCompletedRe = Regex(""""time"\s*:\s*\{[^}]*"completed"\s*:""")
+    private val FinishRe = Regex(""""finish"\s*:\s*"([^"]+)"""")
     private val CodexTotalRe = Regex(""""total_token_usage"\s*:\s*\{[^}]*"total_tokens"\s*:\s*(\d+)""")
 
     private fun usageTokens(line: String): Long? {
