@@ -126,9 +126,7 @@ internal fun QuickView(
 ) {
     Box(modifier = Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         if (notice != null) {
-            WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
-                IslandNoticeBanner(notice = notice, surface = surface)
-            }
+            IslandNoticeBanner(notice = notice, surface = surface)
         } else if (style == NotchStyle.DRAG_HANDLE) {
             // A single slim grabber line — the whole point of the handle is to
             // stay out of the way until it is pulled open.

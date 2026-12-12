@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -442,10 +443,10 @@ internal fun FloatingNotchOverlay(
     // Each notice transition starts from a clean measurement: a banner's last
     // reported width must never floor the island after it leaves.
     LaunchedEffect(noticeItem?.id) { hugWidth = null }
-    // The banner hugs too (its row reports its width), even on the media and
-    // drag-handle branches it temporarily replaces.
-    val hugVisible = (!musicLive && calendarTicker?.summary == null && !gameHudVisible &&
-        config.style != NotchStyle.DRAG_HANDLE) || bannerShowing
+    // A banner does not hug: it always opens to one fixed width (below), so
+    // the text can truncate instead of squeezing the pill to its gist.
+    val hugVisible = !bannerShowing && !musicLive && calendarTicker?.summary == null &&
+        !gameHudVisible && config.style != NotchStyle.DRAG_HANDLE
     val formulaCollapsed = metrics.islandFor(false)
     val collapsedWidth = hugCollapsedWidth(
         hugVisible = hugVisible,
@@ -461,15 +462,20 @@ internal fun FloatingNotchOverlay(
                 .coerceAtMost(metrics.window.width),
             height = maxOf(formulaCollapsed.height, 50.dp)
         )
-        // The drag handle's slim bar opens to normal pill depth for a banner.
-        else -> formulaCollapsed.copy(
-            width = collapsedWidth,
-            height = if (bannerShowing && config.style == NotchStyle.DRAG_HANDLE) {
+        // A banner always opens to the same width: enough for a readable
+        // gist, with the text truncating past it (hover opens the rest).
+        // Hugging made short notices a cramped pill and let a lagging
+        // measurement skip the expansion entirely.
+        bannerShowing -> formulaCollapsed.copy(
+            width = maxOf(DockLayout.NoticeWidth, formulaCollapsed.width)
+                .coerceAtMost(metrics.window.width),
+            height = if (config.style == NotchStyle.DRAG_HANDLE) {
                 config.quickViewHeightDp.dp + DockLayout.CollapsedMargin
             } else {
                 formulaCollapsed.height
             }
         )
+        else -> formulaCollapsed.copy(width = collapsedWidth)
     }
     // Kept as State (not `by`): a composition-phase read recomposes this whole overlay on every
     // spring frame, the dominant jank source. These are read only in layout/snapshot phases.
@@ -491,10 +497,20 @@ internal fun FloatingNotchOverlay(
     // enter/exit transitions animate that width), so flooring at it keeps the
     // island glued to the content on the way up and lets the spring own the
     // glide down; trailing indicators are never clipped mid-toggle.
-    val effectiveWidth = remember(animatedWidth, collapsedWidth, islandExpanded, hugVisible) {
+    // The inputs are read through updated states rather than captured in the
+    // remember keys: snapshotFlow consumers (the native blur) hold this State
+    // instance for the life of their effect, and a recreated derived state
+    // would leave them watching a stale width forever.
+    val collapsedWidthState = rememberUpdatedState(collapsedWidth)
+    val hugVisibleState = rememberUpdatedState(hugVisible)
+    val expandedState = rememberUpdatedState(islandExpanded)
+    val effectiveWidth = remember {
         derivedStateOf {
-            if (!islandExpanded && hugVisible) maxOf(animatedWidth.value, collapsedWidth)
-            else animatedWidth.value
+            if (!expandedState.value && hugVisibleState.value) {
+                maxOf(animatedWidth.value, collapsedWidthState.value)
+            } else {
+                animatedWidth.value
+            }
         }
     }
     // Banner pill morph: the flush style rounds into a floating pill while

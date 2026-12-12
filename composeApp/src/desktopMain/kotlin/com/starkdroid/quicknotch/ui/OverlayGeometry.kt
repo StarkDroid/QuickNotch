@@ -91,6 +91,13 @@ internal object DockLayout {
     /** Floor for the notification preview page, at the shared expanded depth. */
     val NotificationsPageWidth: Dp = 340.dp
 
+    /**
+     * Collapsed banner width: one fixed size every notice opens to, so a
+     * message always gets room for a readable gist and its text truncates
+     * past it instead of squeezing the pill (a hover opens the full preview).
+     */
+    val NoticeWidth: Dp = 300.dp
+
     /** Agents page: fixed logo tiles in a row; the island grows to fit however many are configured. */
     val AgentsTileWidth: Dp = 92.dp
     val AgentsTileGap: Dp = 10.dp

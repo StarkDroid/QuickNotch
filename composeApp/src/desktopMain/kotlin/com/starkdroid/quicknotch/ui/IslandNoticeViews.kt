@@ -139,8 +139,10 @@ private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
 
 /**
  * Collapsed banner: the sender's mark and headline lead, the message trails
- * truncated to one line (the pill hugs up to the window width, never past).
- * Text follows the surface tint like the idle clock row.
+ * truncated to one line. The island always opens to a fixed banner width, so
+ * the row fills it and long text truncates rather than squeezing the pill;
+ * hovering opens the full preview. Text follows the surface tint like the
+ * idle clock row.
  */
 @Composable
 internal fun IslandNoticeBanner(
@@ -151,11 +153,10 @@ internal fun IslandNoticeBanner(
     val tint = islandTint(surface)
     val headline = noticeHeadline(notice)
     val detail = notice.compactDetail
-    // Wraps its content (no weights): the hug reporter must read the banner's
-    // real width, not the island it is laid out in, or each report would grow
-    // the island by another padding step until it hit the window.
     Row(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
