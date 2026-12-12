@@ -769,6 +769,51 @@ internal fun NotificationGrantRow(
 }
 
 /**
+ * The notification sample's inline action: a small muted note with a plain
+ * text button under it, both starting flush with the card's content edge (no
+ * button fill or horizontal padding to indent them).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun NotificationTestRow(
+    hint: String,
+    button: String,
+    onClick: () -> Unit
+) {
+    val hoverPress = rememberHoverPressState()
+    val buttonColor by animateColorAsState(
+        targetValue = if (hoverPress.hovered) Color(0xFF939BFF) else AccentSolid,
+        animationSpec = tween(120),
+        label = "testButtonColor"
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = hint,
+            style = AppTypography.bodySmall,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(vertical = 3.dp)
+        ) {
+            Text(
+                text = button,
+                style = AppTypography.labelSmall,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = buttonColor
+            )
+        }
+    }
+}
+
+/**
  * Start inset aligning full-width text with [BehaviorSwitchRow] titles
  * (row padding 6 + icon 26 + gap 9).
  */

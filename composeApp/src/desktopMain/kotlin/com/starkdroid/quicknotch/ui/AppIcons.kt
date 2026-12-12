@@ -711,6 +711,82 @@ internal object AppIcons {
         }.build()
     }
 
+    /**
+     * A calendar with today's cell filled: the date indicator's mark, kept
+     * distinct from [CalendarMonth]'s dotted grid (upcoming events) while
+     * still reading as a calendar at 13dp.
+     */
+    val Today: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "Today",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24.0f,
+            viewportHeight = 24.0f
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.0f, 2.0f)
+                verticalLineToRelative(3.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.0f, 2.0f)
+                verticalLineToRelative(3.0f)
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.0f, 3.0f)
+                horizontalLineTo(19.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 5.0f)
+                verticalLineTo(19.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 21.0f)
+                horizontalLineTo(5.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 19.0f)
+                verticalLineTo(5.0f)
+                arcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 3.0f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3.0f, 9.0f)
+                horizontalLineToRelative(18.0f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(10.5f, 12.5f)
+                horizontalLineTo(13.5f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 14.5f, 13.5f)
+                verticalLineTo(15.5f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 13.5f, 16.5f)
+                horizontalLineTo(10.5f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 9.5f, 15.5f)
+                verticalLineTo(13.5f)
+                arcTo(1.0f, 1.0f, 0.0f, false, true, 10.5f, 12.5f)
+                close()
+            }
+        }.build()
+    }
+
     val Check: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "Check",

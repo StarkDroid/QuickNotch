@@ -89,7 +89,6 @@ internal fun IdleClockRow(
     weather: WeatherData? = null,
     fahrenheit: Boolean = false,
     aiAgent: AiAgentSnapshot? = null,
-    aiTokenSoftCap: Long = 1_000_000L,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -177,7 +176,7 @@ internal fun IdleClockRow(
             }
         }
         BurstIndicator(visible = aiAgent != null) {
-            shownAgent?.let { AgentLevelRing(it, aiTokenSoftCap, Modifier.size(IndicatorFrame)) }
+            shownAgent?.let { AgentLevelRing(it, Modifier.size(IndicatorFrame)) }
         }
         // Unread notifications cap the row, farthest right, past the rings —
         // the bell + badge mirror the macOS Dock's badge count and only render

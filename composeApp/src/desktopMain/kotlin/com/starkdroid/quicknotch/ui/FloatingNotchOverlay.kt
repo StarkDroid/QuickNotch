@@ -863,7 +863,6 @@ internal fun FloatingNotchOverlay(
                             aiAgent = if (config.widgets.showAiAgents &&
                                 config.widgets.showCollapsedAiAgent) lastAiAgent else null,
                             notice = noticeItem,
-                            aiTokenSoftCap = config.widgets.aiTokenSoftCap,
                             clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
                                 ClockPrefs(
                                     showDate = config.clockDate,

@@ -49,18 +49,19 @@ internal data class AiAgentSnapshot(
     val lastActivityMillis: Long = 0,
     /** True when the agent's own transcript says it stopped at a turn boundary awaiting the user. */
     val awaitingUser: Boolean? = null,
+    /**
+     * Highest used percent across the agent's own limit windows, when the
+     * service exposes them locally (Claude's plan history, Codex's session
+     * rate limits). Null when the service reports nothing.
+     */
+    val limitUsedPercent: Int? = null,
     /** Whether this agent has a live transcript source the poller actually reads. */
     val hasTranscript: Boolean = true,
     /** Cumulative time this agent's process ran today, persisted across restarts. */
     val usedTodayMs: Long = 0
 ) {
-    /** Ring fill: quota-used percent when known, else today's tokens against the soft cap. */
-    fun ringPercent(softCap: Long): Int = creditsUsedPercent()
-        ?: if (softCap <= 0L) {
-            if (working) 100 else 0
-        } else {
-            ((tokensToday * 100L) / softCap).toInt().coerceIn(0, 100)
-        }
+    /** Ring fill: the service's own limit window when exposed, else a credits quota. */
+    fun ringPercent(): Int = limitUsedPercent ?: creditsUsedPercent() ?: 0
 
     fun creditsUsedPercent(): Int? {
         val remaining = creditsRemaining
@@ -247,6 +248,7 @@ internal object AiAgents {
             lastActivityMillis = maxOf(parser.lastAppendMillis, startedAt),
             awaitingUser = tokens.awaitingUser,
             hasTranscript = parser.hasTranscript,
+            limitUsedPercent = AgentPlanLimits.percent(def.kind),
             usedTodayMs = usageByDay[dateStamp(now)]?.get(def.id) ?: 0L
         )
     }

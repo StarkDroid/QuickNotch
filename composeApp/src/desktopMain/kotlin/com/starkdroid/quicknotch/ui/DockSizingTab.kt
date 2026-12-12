@@ -241,7 +241,7 @@ internal fun DockSizingTab(
                         )
                         IndicatorToggleBox(
                             title = stringResource(Res.string.clock_show_date),
-                            icon = AppIcons.CalendarMonth,
+                            icon = AppIcons.Today,
                             level = 45,
                             checked = config.clockDate,
                             modifier = Modifier.width(IndicatorTileWidth),
@@ -266,7 +266,7 @@ internal fun DockSizingTab(
                         }
                     )
 
-                    // Sample banner on demand: publishes straight to the island
+                    // Sample banner on demand: publishes straight to the notch
                     // bus, so it shows even before any real notification arrives
                     // (and without Full Disk Access, which only gates mirroring).
                     if (config.widgets.showNotificationBanners) {
@@ -274,10 +274,10 @@ internal fun DockSizingTab(
                         val testTitle = stringResource(Res.string.test_notification_title)
                         val testBody = stringResource(Res.string.test_notification_body)
                         Spacer(modifier = Modifier.height(8.dp))
-                        NotificationGrantRow(
+                        NotificationTestRow(
                             hint = stringResource(Res.string.test_notification_hint),
                             button = stringResource(Res.string.test_notification_button),
-                            onGrant = {
+                            onClick = {
                                 IslandNotices.publish(
                                     IslandNotice(
                                         id = System.nanoTime(),

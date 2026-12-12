@@ -116,7 +116,6 @@ internal fun QuickView(
      * and the drag handle; hovering expands into its preview page.
      */
     notice: IslandNotice? = null,
-    aiTokenSoftCap: Long = 1_000_000L,
     clock: ClockPrefs,
     /**
      * Reports the width of wrapping branches only; measuring the fill branches
@@ -229,7 +228,7 @@ internal fun QuickView(
                         AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
                     if (aiAgent != null) {
-                        AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(22.dp))
+                        AgentLevelRing(aiAgent, Modifier.size(22.dp))
                     }
                 }
             }
@@ -263,7 +262,6 @@ internal fun QuickView(
                     weather = if (showWeather) weather else null,
                     fahrenheit = fahrenheit,
                     aiAgent = aiAgent,
-                    aiTokenSoftCap = aiTokenSoftCap,
                 )
             }
         }

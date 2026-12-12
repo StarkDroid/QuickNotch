@@ -224,7 +224,7 @@ internal val AgentWorkingColor = Color(0xFF4ADE80)
  * While the agent works the ring breathes in green so it reads as live at a glance.
  */
 @Composable
-internal fun AgentLevelRing(snap: AiAgentSnapshot, softCap: Long, modifier: Modifier) {
+internal fun AgentLevelRing(snap: AiAgentSnapshot, modifier: Modifier) {
     var bright by remember(snap.id, snap.working) { mutableStateOf(true) }
     LaunchedEffect(snap.id, snap.working) {
         if (snap.working) {
@@ -241,7 +241,7 @@ internal fun AgentLevelRing(snap: AiAgentSnapshot, softCap: Long, modifier: Modi
     )
     val tint = if (snap.working) AgentWorkingColor.copy(alpha = pulse) else LevelRingGlyph
     LevelRing(
-        level = snap.ringPercent(softCap),
+        level = snap.ringPercent(),
         icon = agentGlyph(snap.kind),
         contentDescription = stringResource(
             Res.string.ai_agent_ring_desc, snap.name, formatTokenCount(snap.tokensToday)
