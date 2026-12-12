@@ -305,13 +305,9 @@ fun quickViewIndicatorSlots(
         battery.takeIf { config.widgets.showCollapsedBattery },
         deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
     ).size
-    // Dots branch (no clock): the dots take the clock's place, but every
-    // other indicator still draws beside them — weather, batteries, bell,
-    // mail badge and agent ring all stay.
+    // Idle branch: indicators draw whether or not the clock pieces do.
     return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
         agentSlots
-    } else if (!(config.clockDate || config.clockTime)) {
-        notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
     } else {
         notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
     }

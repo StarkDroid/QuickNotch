@@ -41,8 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
-import com.starkdroid.quicknotch.generated.resources.device_battery
-import com.starkdroid.quicknotch.generated.resources.device_battery_charging
 import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
@@ -56,8 +54,8 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Collapsed island: live media, idle clock with optional rings, or the idle
- * dots. The drag style shows a grabber.
+ * Collapsed island: live media, idle clock with optional rings. The drag
+ * style shows a grabber.
  */
 @Composable
 internal fun QuickView(
@@ -227,7 +225,7 @@ internal fun QuickView(
             }
         } else if (calendarEvent != null) {
             // A calendar event takes the middle slot while it is live, so an
-            // idle pill still reads as the clock-or-dots row it always was —
+            // idle pill still reads as the clock row it always was —
             // just with the meeting's name scrolling in the space the clock
             // used. Sits below the media branch deliberately: music playing
             // always wins the pill, and the ticker waits its turn.
@@ -241,10 +239,9 @@ internal fun QuickView(
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
             )
-        } else if (clock.showDate || clock.showTime) {
-            // Idle clock: date / time replace the dots while nothing plays.
-            // Depending on the chosen format and pill width the whole phrase
-            // usually fits; the pill clips rather than stretching.
+        } else {
+            // Idle row: date/time render only when enabled; with both
+            // off the row is indicators only, no dot placeholders.
             WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
                 IdleClockRow(
                     clock = clock,
@@ -258,55 +255,6 @@ internal fun QuickView(
                     aiAgent = aiAgent,
                     aiTokenSoftCap = aiTokenSoftCap,
                 )
-            }
-        } else {
-            // Idle dots; the notification bell, when readable, caps the row.
-            WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                val dot = islandTint(surface)
-                // Indicators do not depend on the clock: weather and both
-                // batteries draw beside the dots exactly as they do beside
-                // the date/time in IdleClockRow.
-                if (showWeather && weather != null) {
-                    WeatherQuickChip(data = weather, fahrenheit = fahrenheit, tint = dot)
-                }
-                Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
-                Box(
-                    Modifier
-                        .size(width = 18.dp, height = 5.dp)
-                        .clip(CircleShape)
-                        .background(dot.copy(alpha = 0.16f))
-                )
-                Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
-                if (showBattery && battery != null) {
-                    AudioBatteryRing(battery, Modifier.size(IndicatorFrame))
-                }
-                if (showDeviceBattery && deviceBattery != null) {
-                    LevelRing(
-                        level = deviceBattery.levelPercent,
-                        icon = systemBatteryIcon(deviceBattery.levelPercent, deviceBattery.charging),
-                        contentDescription = stringResource(
-                            if (deviceBattery.charging) Res.string.device_battery_charging
-                            else Res.string.device_battery,
-                            deviceBattery.levelPercent
-                        ),
-                        modifier = Modifier.size(IndicatorFrame),
-                        lowTint = BatteryLowTint
-                    )
-                }
-                if (notificationCount != null) {
-                    NotificationIndicator(count = notificationCount, tint = dot.copy(alpha = 0.8f))
-                }
-                if (aiAgent != null) {
-                    AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(22.dp))
-                }
-                if (showCalendar) {
-                    CalendarDayIndicator(count = calendarEventCount)
-                }
-                }
             }
         }
     }

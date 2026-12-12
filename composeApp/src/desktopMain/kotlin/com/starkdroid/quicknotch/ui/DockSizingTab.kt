@@ -217,20 +217,31 @@ internal fun DockSizingTab(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SettingsDivider()
-                    BehaviorSwitchRow(
-                        icon = AppIcons.CalendarMonth,
-                        title = stringResource(Res.string.clock_show_date),
-                        checked = config.clockDate,
-                        onCheckedChange = { checked -> onUpdate { it.copy(clockDate = checked) } }
-                    )
-                    BehaviorSwitchRow(
-                        icon = AppIcons.Schedule,
-                        title = stringResource(Res.string.clock_show_time),
-                        checked = config.clockTime,
-                        onCheckedChange = { checked -> onUpdate { it.copy(clockTime = checked) } }
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.clock_show_date),
+                            icon = AppIcons.CalendarMonth,
+                            level = 45,
+                            checked = config.clockDate,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked -> onUpdate { it.copy(clockDate = checked) } }
+                        )
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.clock_show_time),
+                            icon = AppIcons.Schedule,
+                            level = 65,
+                            checked = config.clockTime,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked -> onUpdate { it.copy(clockTime = checked) } }
+                        )
+                        // Spacer keeps the pair at the other rows' tile width.
+                        Spacer(modifier = Modifier.weight(3f))
+                    }
 
                     if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))
