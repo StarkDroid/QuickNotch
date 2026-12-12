@@ -97,6 +97,13 @@ data class WidgetsConfig(
      */
     val showCollapsedWaveform: Boolean = true,
     /**
+     * Collapsed-only elements, independent of their widgets' expanded pages:
+     * hiding one here never disables the widget itself.
+     */
+    val showCollapsedWeather: Boolean = true,
+    val showCollapsedCalendar: Boolean = true,
+    val showCollapsedAiAgent: Boolean = true,
+    /**
      * Google Calendar in the collapsed pill: a mail glyph badged with today's
      * event count, and the event title on a ticker while an event is live.
      * Requires a connection (see the Calendar widget in the Widgets tab).

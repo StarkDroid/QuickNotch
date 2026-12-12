@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.runtime.Immutable
@@ -294,11 +296,11 @@ fun quickViewIndicatorSlots(
         if (notificationCount != null && config.widgets.showCollapsedNotifications) 1 else 0
     // The mail badge claims a slot only when it actually draws: a connected
     // calendar with an empty day shows nothing, so it must not widen the pill.
-    val calendarSlots = if (config.widgets.showCalendar && calendarEventCount > 0) 1 else 0
+    val calendarSlots = calendarSlotsFor(config, calendarEventCount)
     // The weather chip (glyph + temperature) is ~48dp wide, so it claims two
     // slots — but only while a forecast is loaded; an unlocated feed draws
     // nothing and must not widen the pill (pitfall 15, again).
-    val weatherSlots = if (config.widgets.showWeather && weatherVisible) 2 else 0
+    val weatherSlots = weatherSlotsFor(config, weatherVisible)
     // Dots branch (no clock): only the bell and the mail badge sit beside the dots.
     return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
         agentSlots
@@ -311,6 +313,14 @@ fun quickViewIndicatorSlots(
         ).size
     }
 }
+
+private fun calendarSlotsFor(config: NotchConfig, calendarEventCount: Int): Int =
+    if (config.widgets.showCalendar && config.widgets.showCollapsedCalendar &&
+        calendarEventCount > 0) 1 else 0
+
+private fun weatherSlotsFor(config: NotchConfig, weatherVisible: Boolean): Int =
+    if (config.widgets.showWeather && config.widgets.showCollapsedWeather &&
+        weatherVisible) 2 else 0
 
 /**
  * Top-centre position in AWT points. On macOS the notch hugs the true

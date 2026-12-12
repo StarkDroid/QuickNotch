@@ -17,8 +17,10 @@ import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.BlurRadiusMax
 import com.starkdroid.quicknotch.datasource.BlurRadiusMin
+import com.starkdroid.quicknotch.generated.resources.ai_agents_title
 import com.starkdroid.quicknotch.generated.resources.blur_intensity_title
 import com.starkdroid.quicknotch.generated.resources.blur_tint_title
+import com.starkdroid.quicknotch.generated.resources.calendar_section_title
 import com.starkdroid.quicknotch.generated.resources.clock_24h
 import com.starkdroid.quicknotch.generated.resources.clock_date_format
 import com.starkdroid.quicknotch.generated.resources.clock_show_date
@@ -33,6 +35,8 @@ import com.starkdroid.quicknotch.generated.resources.notification_grant_button
 import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
 import com.starkdroid.quicknotch.generated.resources.surface_theme
+import com.starkdroid.quicknotch.generated.resources.visualiser_section_title
+import com.starkdroid.quicknotch.generated.resources.weather_section_title
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.ClockDateFormat
@@ -170,6 +174,56 @@ internal fun DockSizingTab(
                             modifier = Modifier.weight(1f),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedNotifications = checked)) }
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Collapsed-only elements whose widgets keep their own
+                    // expanded pages: these switches only govern the pill.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.weather_section_title),
+                            icon = AppIcons.WbSunny,
+                            level = 72,
+                            checked = config.widgets.showCollapsedWeather,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked ->
+                                onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWeather = checked)) }
+                            }
+                        )
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.ai_agents_title),
+                            icon = AppIcons.Bot,
+                            level = 64,
+                            checked = config.widgets.showCollapsedAiAgent,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked ->
+                                onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedAiAgent = checked)) }
+                            }
+                        )
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.calendar_section_title),
+                            icon = AppIcons.CalendarMonth,
+                            level = 35,
+                            checked = config.widgets.showCollapsedCalendar,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked ->
+                                onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedCalendar = checked)) }
+                            }
+                        )
+                        IndicatorToggleBox(
+                            title = stringResource(Res.string.visualiser_section_title),
+                            icon = AppIcons.BarChart,
+                            level = 55,
+                            checked = config.widgets.showCollapsedWaveform,
+                            modifier = Modifier.weight(1f),
+                            onClick = { checked ->
+                                onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWaveform = checked)) }
                             }
                         )
                     }

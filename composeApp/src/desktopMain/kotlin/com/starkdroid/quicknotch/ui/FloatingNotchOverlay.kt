@@ -154,7 +154,8 @@ internal fun FloatingNotchOverlay(
     val lastAiAgent = remember(aiSnapshots) {
         com.starkdroid.quicknotch.datasource.lastUsedAgent(aiSnapshots)
     }
-    val aiAgentVisible = config.widgets.showAiAgents && lastAiAgent != null
+    val aiAgentVisible = config.widgets.showAiAgents && config.widgets.showCollapsedAiAgent &&
+        lastAiAgent != null
     val agentsReady = config.widgets.showAiAgents && aiSnapshots.isNotEmpty()
     // The HUD takes the pill's place while a fullscreen game runs; FPS has its own probe
     // so a PresentMon capture never delays a system sample.
@@ -701,10 +702,16 @@ internal fun FloatingNotchOverlay(
                             showBattery = config.widgets.showCollapsedBattery,
                             showDeviceBattery = config.widgets.showCollapsedDeviceBattery,
                             // Collapsed-only: the ticker borrows the media branch's slot, so the morph is unaffected.
-                            showCalendar = config.widgets.showCalendar,
-                            calendarEvent = calendarTicker?.summary,
+                            showCalendar = config.widgets.showCalendar &&
+                                config.widgets.showCollapsedCalendar,
+                            calendarEvent = if (config.widgets.showCollapsedCalendar) {
+                                calendarTicker?.summary
+                            } else {
+                                null
+                            },
                             calendarEventCount = calendarEventCount,
-                            showWeather = config.widgets.showWeather,
+                            showWeather = config.widgets.showWeather &&
+                                config.widgets.showCollapsedWeather,
                             weather = weatherData,
                             fahrenheit = config.widgets.weatherFahrenheit,
                             showWaveform = config.widgets.showCollapsedWaveform,
@@ -718,7 +725,8 @@ internal fun FloatingNotchOverlay(
                                 sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, collapsedScope),
                             batteryRingModifier =
                                 sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
-                            aiAgent = if (config.widgets.showAiAgents) lastAiAgent else null,
+                            aiAgent = if (config.widgets.showAiAgents &&
+                                config.widgets.showCollapsedAiAgent) lastAiAgent else null,
                             aiTokenSoftCap = config.widgets.aiTokenSoftCap,
                             clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
                                 ClockPrefs(

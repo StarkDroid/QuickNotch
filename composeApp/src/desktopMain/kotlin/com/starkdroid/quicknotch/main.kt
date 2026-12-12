@@ -501,7 +501,7 @@ private fun NotchOverlayWindow(
     val gameHudActive = HostPlatform.isWindows && game != null && config.gameHudEnabled
     val aiSnapshots by com.starkdroid.quicknotch.datasource.AiAgents.state.collectAsState()
     val aiAgentVisible = com.starkdroid.quicknotch.datasource.hasVisibleLastAgent(
-        aiSnapshots, config.widgets.showAiAgents
+        aiSnapshots, config.widgets.showAiAgents && config.widgets.showCollapsedAiAgent
     )
     val indicatorSlots = quickViewIndicatorSlots(
         config, musicLive, battery, deviceBattery, notificationCount, calendarEventCount,
