@@ -1,16 +1,15 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,6 +102,15 @@ internal fun IdleClockRow(
         }
     }
 
+    // Last non-null values, so BurstIndicator exits animate the real element
+    // instead of the empty content its nullable input becomes on toggle-off.
+    val shownWeather = rememberLastNonNull(weather)
+    val shownBattery = rememberLastNonNull(battery)
+    val shownDeviceBattery = rememberLastNonNull(deviceBattery)
+    val shownAgent = rememberLastNonNull(aiAgent)
+    val shownNotificationCount = rememberLastNonNull(notificationCount)
+    val shownCalendarCount = rememberLastNonNull(calendarEventCount.takeIf { it > 0 })
+
     // Date, separator, time and the battery ring all occupy the same
     // fixed-height frame, so their vertical centres always coincide no matter
     // what the font's line box reports — the default typography inflates the
@@ -110,13 +118,15 @@ internal fun IdleClockRow(
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+        modifier = modifier
+            .animateContentSize(animationSpec = tween(350, easing = FastOutSlowInEasing))
+            .padding(horizontal = 2.dp, vertical = 4.dp)
     ) {
         // Current conditions cap the row on the left: glyph + temperature
         // ahead of the date, mirroring how the expanded page leads with now.
         // Hidden until a forecast loads rather than showing a false "--°".
         BurstIndicator(visible = weather != null) {
-            weather?.let {
+            shownWeather?.let {
                 WeatherQuickChip(
                     data = it,
                     fahrenheit = fahrenheit,
@@ -148,12 +158,12 @@ internal fun IdleClockRow(
         // Connected device battery right beside the date/time stamps, gated
         // by the same quickview indicator toggle as the music-state battery.
         BurstIndicator(visible = battery != null) {
-            battery?.let { AudioBatteryRing(it, Modifier.size(IndicatorFrame)) }
+            shownBattery?.let { AudioBatteryRing(it, Modifier.size(IndicatorFrame)) }
         }
         // The machine's own battery (laptops): the same ring design, gated by
         // its own collapsed-only toggle, and shown only beside the clock.
         BurstIndicator(visible = deviceBattery != null) {
-            deviceBattery?.let { current ->
+            shownDeviceBattery?.let { current ->
                 LevelRing(
                     level = current.levelPercent,
                     icon = systemBatteryIcon(current.levelPercent, current.charging),
@@ -168,22 +178,36 @@ internal fun IdleClockRow(
             }
         }
         BurstIndicator(visible = aiAgent != null) {
-            aiAgent?.let { AgentLevelRing(it, aiTokenSoftCap, Modifier.size(IndicatorFrame)) }
+            shownAgent?.let { AgentLevelRing(it, aiTokenSoftCap, Modifier.size(IndicatorFrame)) }
         }
         // Unread notifications cap the row, farthest right, past the rings —
         // the bell + badge mirror the macOS Dock's badge count and only render
         // while that count is readable.
         BurstIndicator(visible = notificationCount != null) {
-            notificationCount?.let { NotificationIndicator(count = it, tint = tint) }
+            shownNotificationCount?.let { NotificationIndicator(count = it, tint = tint) }
         }
         // The calendar badge caps the row. It lives in this branch too or the
         // pill disagrees with its own sizer: quickViewIndicatorSlots counts the
         // slot whenever a count exists, so a branch that does not draw it widens
         // the notch and shows nothing -- pitfall 15, again.
         BurstIndicator(visible = calendarEventCount > 0) {
-            CalendarDayIndicator(count = calendarEventCount)
+            CalendarDayIndicator(count = shownCalendarCount ?: 0)
         }
     }
+}
+
+/**
+ * The last non-null [value] seen. Exit animations need the outgoing element's
+ * data after the input has already gone null (toggle-off), otherwise the
+ * exiting content renders empty from its first frame.
+ */
+@Composable
+private fun <T> rememberLastNonNull(value: T?): T? {
+    var last by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value != null) last = value
+    }
+    return last
 }
 
 /**
@@ -212,22 +236,18 @@ internal fun BurstIndicator(
             )
         )
     }
+    // No expand/shrink here: the row's animateContentSize (IdleClockRow) is
+    // the single driver for layout width/spacing, so enter/exit glide through
+    // it instead of fighting a second size animation (which read as jagged
+    // spacing readjustment when the exiting item was finally removed).
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(320)) +
-            scaleIn(initialScale = 0.75f, animationSpec = tween(500, easing = FastOutSlowInEasing)) +
-            expandIn(
-                expandFrom = Alignment.CenterStart,
-                animationSpec = tween(500, easing = FastOutSlowInEasing)
-            ),
+            scaleIn(initialScale = 0.75f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
         exit = fadeOut(tween(300, delayMillis = 160)) +
             scaleOut(
                 targetScale = 0.85f,
-                animationSpec = tween(460, delayMillis = 140, easing = FastOutSlowInEasing)
-            ) +
-            shrinkOut(
-                shrinkTowards = Alignment.CenterStart,
-                animationSpec = tween(500, delayMillis = 150, easing = FastOutSlowInEasing)
+                animationSpec = tween(500, delayMillis = 140, easing = FastOutSlowInEasing)
             )
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -256,8 +276,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBurstParticles(
         val angle = (i.toFloat() / count) * 2f * Math.PI.toFloat() + seed * 0.9f
         val spread = 0.55f + seed * 0.75f
         val dist = if (visible) spread * (1f - progress) else 0.3f + 0.85f * progress
-        val alpha = if (visible) progress * 0.35f else 1f - progress
-        val radiusScale = if (visible) 0.05f else 0.11f
+        val alpha = if (visible) progress * 0.55f else 1f - progress
+        val radiusScale = if (visible) 0.065f else 0.11f
         drawCircle(
             color = tint.copy(alpha = alpha),
             radius = size.minDimension * radiusScale * (0.6f + seed * 0.7f) * (1f - progress * 0.3f),
