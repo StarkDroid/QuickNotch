@@ -171,7 +171,7 @@ int quicknotch_post_notification(const char *title, const char *body, int sound)
         @try {
             UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
             [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                                  completionHandler:nil];
+                                  completionHandler:^(BOOL granted, NSError *error) {}];
             UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
             content.title = t;
             content.body = b;
