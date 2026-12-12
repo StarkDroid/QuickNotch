@@ -52,7 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 private const val DeviceBatteryPreviewLevel = 58
 
 /** Fixed width for every QuickView indicator tile, at any window size. */
-private val IndicatorTileWidth = 104.dp
+private val IndicatorTileWidth = 92.dp
 
 @Composable
 internal fun DockSizingTab(

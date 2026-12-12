@@ -713,7 +713,7 @@ private fun IndicatorCell(
             Text(
                 text = title,
                 style = AppTypography.labelSmall,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (checked) TextPrimary else TextSecondary,
