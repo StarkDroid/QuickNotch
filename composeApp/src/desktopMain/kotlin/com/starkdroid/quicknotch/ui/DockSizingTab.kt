@@ -1,12 +1,16 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,6 +50,9 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import org.jetbrains.compose.resources.stringResource
 
 private const val DeviceBatteryPreviewLevel = 58
+
+/** Fixed width for every QuickView indicator tile, at any window size. */
+private val IndicatorTileWidth = 104.dp
 
 @Composable
 internal fun DockSizingTab(
@@ -131,16 +138,20 @@ internal fun DockSizingTab(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
+                    // One wrapping flow of fixed-size tiles: every tile keeps
+                    // the same width at any window size — wider windows fit
+                    // more per line, narrower ones wrap to the next line.
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         IndicatorToggleBox(
                             title = stringResource(Res.string.indicator_volume),
                             icon = AppIcons.Volume,
                             level = 72,
                             checked = config.widgets.showCollapsedVolume,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedVolume = checked)) }
                             }
@@ -150,7 +161,7 @@ internal fun DockSizingTab(
                             icon = batteryIcon(isAudio = true),
                             level = 68,
                             checked = config.widgets.showCollapsedBattery,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedBattery = checked)) }
                             }
@@ -161,7 +172,7 @@ internal fun DockSizingTab(
                                 icon = systemBatteryIcon(level = DeviceBatteryPreviewLevel, charging = false),
                                 level = DeviceBatteryPreviewLevel,
                                 checked = config.widgets.showCollapsedDeviceBattery,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.width(IndicatorTileWidth),
                                 onClick = { checked ->
                                     onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedDeviceBattery = checked)) }
                                 }
@@ -170,27 +181,19 @@ internal fun DockSizingTab(
                         NotificationToggleBox(
                             title = stringResource(Res.string.indicator_notifications),
                             checked = config.widgets.showCollapsedNotifications,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedNotifications = checked)) }
                             }
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Collapsed-only elements whose widgets keep their own
-                    // expanded pages: these switches only govern the pill.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                        // Collapsed-only elements whose widgets keep their own
+                        // expanded pages: these switches only govern the pill.
                         IndicatorToggleBox(
                             title = stringResource(Res.string.weather_section_title),
                             icon = AppIcons.WbSunny,
                             level = 72,
                             checked = config.widgets.showCollapsedWeather,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWeather = checked)) }
                             }
@@ -200,7 +203,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.Bot,
                             level = 64,
                             checked = config.widgets.showCollapsedAiAgent,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedAiAgent = checked)) }
                             }
@@ -210,25 +213,17 @@ internal fun DockSizingTab(
                             icon = AppIcons.CalendarMonth,
                             level = 35,
                             checked = config.widgets.showCollapsedCalendar,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedCalendar = checked)) }
                             }
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
                         IndicatorToggleBox(
                             title = stringResource(Res.string.clock_show_date),
                             icon = AppIcons.CalendarMonth,
                             level = 45,
                             checked = config.clockDate,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked -> onUpdate { it.copy(clockDate = checked) } }
                         )
                         IndicatorToggleBox(
@@ -236,11 +231,9 @@ internal fun DockSizingTab(
                             icon = AppIcons.Schedule,
                             level = 65,
                             checked = config.clockTime,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(IndicatorTileWidth),
                             onClick = { checked -> onUpdate { it.copy(clockTime = checked) } }
                         )
-                        // Spacer keeps the pair at the other rows' tile width.
-                        Spacer(modifier = Modifier.weight(3f))
                     }
 
                     if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
