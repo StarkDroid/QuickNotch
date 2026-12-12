@@ -360,8 +360,11 @@ internal fun FloatingNotchOverlay(
     // The banner owns the collapsed pill (the welcome greeting and the game
     // HUD still outrank it, outside the QuickView). While the island is
     // expanded — the hover preview — or the greeting is up, the notice is
-    // held; collapsing restarts its display window from full.
-    val bannerShowing = noticeItem != null && !islandExpanded && !gameHudVisible && !welcomeVisible
+    // held. A notice that was actually read on the preview page is done:
+    // collapsing dismisses it instead of bannering it again (below).
+    var viewedNoticeId by remember { mutableStateOf<Long?>(null) }
+    val bannerShowing = noticeItem != null && noticeItem.id != viewedNoticeId &&
+        !islandExpanded && !gameHudVisible && !welcomeVisible
     LaunchedEffect(noticeItem?.id, islandExpanded, welcomeVisible) {
         val item = noticeItem ?: return@LaunchedEffect
         if (islandExpanded || welcomeVisible) return@LaunchedEffect
@@ -455,6 +458,20 @@ internal fun FloatingNotchOverlay(
         window = metrics.window
     )
     val activePage = pages.getOrNull(pager.pageIndex.value.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
+    // Reading a notice on the hover preview retires it: once the island
+    // collapses it is dismissed, never bannered again for a fresh window.
+    LaunchedEffect(noticeItem?.id, islandExpanded, activePage) {
+        val item = noticeItem
+        if (item == null) {
+            viewedNoticeId = null
+            return@LaunchedEffect
+        }
+        if (islandExpanded && activePage == WidgetPage.Notifications) {
+            viewedNoticeId = item.id
+        } else if (!islandExpanded && viewedNoticeId == item.id) {
+            IslandNotices.dismiss(item.id)
+        }
+    }
     val targetSize = when {
         islandExpanded -> activePage?.let { metrics.islandForPage(it) } ?: metrics.islandFor(true)
         welcomeVisible -> formulaCollapsed.copy(
