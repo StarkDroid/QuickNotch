@@ -435,10 +435,10 @@ internal fun FloatingNotchOverlay(
         label = "notchHeight"
     )
     // While collapsed on a hugging branch the island must never be narrower
-    // than the measured content: hugWidth follows the row's animated width
-    // frame by frame, and the size spring chasing it would lag and clip
-    // trailing indicators mid-toggle. Flooring at the measured width keeps
-    // the island glued to the content; the spring still owns the morphs.
+    // than the measured content. The row reports its true width (its own
+    // enter/exit transitions animate that width), so flooring at it keeps the
+    // island glued to the content on the way up and lets the spring own the
+    // glide down; trailing indicators are never clipped mid-toggle.
     val effectiveWidth = remember(animatedWidth, collapsedWidth, islandExpanded, hugVisible) {
         derivedStateOf {
             if (!islandExpanded && hugVisible) maxOf(animatedWidth.value, collapsedWidth)

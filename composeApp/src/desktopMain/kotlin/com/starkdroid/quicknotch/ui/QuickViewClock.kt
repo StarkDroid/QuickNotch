@@ -1,15 +1,12 @@
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +46,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import org.jetbrains.compose.resources.stringResource
@@ -118,9 +118,7 @@ internal fun IdleClockRow(
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .animateContentSize(animationSpec = tween(350, easing = FastOutSlowInEasing))
-            .padding(horizontal = 2.dp, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
     ) {
         // Current conditions cap the row on the left: glyph + temperature
         // ahead of the date, mirroring how the expanded page leads with now.
@@ -211,13 +209,16 @@ private fun <T> rememberLastNonNull(value: T?): T? {
 }
 
 /**
- * An indicator with a directional particle burst on every visibility flip.
- * Appearing is a smooth assemble: faint sparks converge into the element as
- * it fades/scales/expands in. Disappearing is the statement move: the element
- * holds briefly while a dense burst of larger sparks scatters outward, then
- * dissolves as the layout shrinks — toggle-off/data-loss reads as the element
- * popping into particles, not a plain vanish. Layout size animates with the
- * fade (expand/shrink), so the row and pill width glide throughout.
+ * An indicator that turns into particles on disappearance and reassembles
+ * from them on appearance. The element dissolves early on the way out while
+ * its own area breaks into sparks that scatter and fade; on the way in,
+ * sparks converge into the element and it materializes once they have
+ * gathered.
+ *
+ * Width is the only thing the layout slot animates ([expandHorizontally] /
+ * [shrinkHorizontally], the latter held until the dissolve has finished).
+ * That keeps the row's true width equal to what is drawn: the island hug
+ * tracks it frame by frame, so trailing icons are never clipped mid-change.
  */
 @Composable
 internal fun BurstIndicator(
@@ -225,19 +226,24 @@ internal fun BurstIndicator(
     tint: Color = Color.White,
     content: @Composable () -> Unit
 ) {
-    val burst = remember { Animatable(1f) }
+    val dissolve = remember { Animatable(1f) }
     var previousVisible by remember { mutableStateOf(visible) }
-    var hasAppeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasAppeared = true }
+    // Data often lands moments after the quickview (re)mounts (agent polls,
+    // calendar fetch). Those arrivals are not user toggles and must not
+    // replay particle animations right as the notch settles back.
+    var settling by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(MountBurstGraceMs)
+        settling = false
+    }
     LaunchedEffect(visible) {
-        // Only genuine flips animate. Remounts (expanding then collapsing
-        // back to the quickview) recompose at the current visibility and
-        // must not replay bursts/pops for elements that never changed.
+        // Only genuine flips animate: a remount recomposes at the current
+        // visibility, and arrivals during the settling window are skipped.
         val wasVisible = previousVisible
         previousVisible = visible
-        if (wasVisible != visible) {
-            burst.snapTo(0f)
-            burst.animateTo(
+        if (wasVisible != visible && !settling) {
+            dissolve.snapTo(0f)
+            dissolve.animateTo(
                 1f,
                 tween(
                     if (visible) BurstEnterMs else BurstExitMs,
@@ -246,67 +252,120 @@ internal fun BurstIndicator(
             )
         }
     }
-    // No expand/shrink here: the row's animateContentSize (IdleClockRow) is
-    // the single driver for layout width/spacing, so enter/exit glide through
-    // it instead of fighting a second size animation (which read as jagged
-    // spacing readjustment when the exiting item was finally removed).
     AnimatedVisibility(
         visible = visible,
-        enter = if (hasAppeared) {
-            fadeIn(tween(320)) +
-                scaleIn(initialScale = 0.75f, animationSpec = tween(500, easing = FastOutSlowInEasing))
-        } else {
+        enter = if (settling) {
             androidx.compose.animation.EnterTransition.None
-        },
-        exit = fadeOut(tween(300, delayMillis = 160)) +
-            scaleOut(
-                targetScale = 0.85f,
-                animationSpec = tween(500, delayMillis = 140, easing = FastOutSlowInEasing)
+        } else {
+            expandHorizontally(
+                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.CenterHorizontally
             )
+        },
+        exit = if (settling) {
+            androidx.compose.animation.ExitTransition.None
+        } else {
+            // The slot holds full width while the dissolve plays, then
+            // closes; the island spring follows it down without clipping.
+            shrinkHorizontally(
+                animationSpec = tween(240, delayMillis = BurstExitMs),
+                shrinkTowards = Alignment.CenterHorizontally
+            )
+        }
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
-            Canvas(Modifier.matchParentSize()) {
-                drawBurstParticles(burst.value, visible, tint)
+        DissolvingContent(visible, dissolve.value, tint, content)
+    }
+}
+
+/**
+ * The element itself mid-dissolve: it fades out early on the way out (leaving
+ * the sparks to carry the eye) and materializes late on the way in (after the
+ * converging sparks), while the spark canvas keeps drawing at full strength.
+ */
+@Composable
+private fun DissolvingContent(
+    visible: Boolean,
+    progress: Float,
+    tint: Color,
+    content: @Composable () -> Unit
+) {
+    Box(contentAlignment = Alignment.Center) {
+        val contentAlpha = if (visible) {
+            ((progress - 0.3f) / 0.7f).coerceIn(0f, 1f)
+        } else {
+            (1f - progress / 0.45f).coerceIn(0f, 1f)
+        }
+        Box(
+            Modifier.graphicsLayer {
+                alpha = contentAlpha
+                val scale = if (visible) {
+                    0.8f + 0.2f * contentAlpha
+                } else {
+                    1f - 0.12f * (1f - contentAlpha)
+                }
+                scaleX = scale
+                scaleY = scale
             }
+        ) {
+            content()
+        }
+        Canvas(Modifier.matchParentSize()) {
+            drawDissolveSparks(progress, visible, tint)
         }
     }
 }
 
-/** Sparks for one burst frame: converging fainter ones in, big scatter out. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBurstParticles(
+/**
+ * Sparks for one dissolve frame, seeded from points across the element's own
+ * area: they scatter outward as it disappears and converge back into it as
+ * it reappears, each with its own delay so the break-up reads uneven rather
+ * than as one synchronized pop.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     progress: Float,
     visible: Boolean,
     tint: Color
 ) {
     if (progress <= 0f || progress >= 1f) return
+    val count = if (visible) SparkEnterCount else SparkExitCount
     val centerX = size.width / 2f
     val centerY = size.height / 2f
-    val reachX = size.width / 2f * 1.05f
-    val reachY = size.height / 2f * 1.05f
-    val count = if (visible) BurstEnterParticleCount else BurstExitParticleCount
+    val unit = size.minDimension
     for (i in 0 until count) {
-        val seed = ((i * 2654435761L) % 1000L) / 1000f
-        val angle = (i.toFloat() / count) * 2f * Math.PI.toFloat() + seed * 0.9f
-        val spread = 0.55f + seed * 0.75f
-        val dist = if (visible) spread * (1f - progress) else 0.3f + 0.85f * progress
-        val alpha = if (visible) progress * 0.55f else 1f - progress
-        val radiusScale = if (visible) 0.065f else 0.11f
+        val originX = (hash01(i, 1) - 0.5f) * size.width * 0.85f
+        val originY = (hash01(i, 2) - 0.5f) * size.height * 0.85f
+        val angle = atan2(originY, originX) + (hash01(i, 3) - 0.5f) * 1.4f
+        val travel = unit * (0.8f + hash01(i, 4) * 1.6f)
+        val delay = hash01(i, 5) * 0.4f
+        val local = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
+        val eased = 1f - (1f - local) * (1f - local)
+        val distance = if (visible) travel * (1f - eased) else travel * eased
+        val alpha = (if (visible) sin(local * Math.PI.toFloat()) else 1f - local) * 0.9f
+        val radius = unit * (0.028f + hash01(i, 6) * 0.045f) * (1f - local * 0.5f)
         drawCircle(
             color = tint.copy(alpha = alpha),
-            radius = size.minDimension * radiusScale * (0.6f + seed * 0.7f) * (1f - progress * 0.3f),
-            center = androidx.compose.ui.geometry.Offset(
-                centerX + cos(angle) * reachX * dist * spread.coerceAtMost(1.15f),
-                centerY + sin(angle) * reachY * dist * spread.coerceAtMost(1.15f)
+            radius = radius,
+            center = Offset(
+                centerX + originX + cos(angle) * distance,
+                centerY + originY + sin(angle) * distance
             )
         )
     }
 }
 
+/** Stable per-spark pseudo-random value in [0, 1]; same seed, same frame. */
+private fun hash01(i: Int, salt: Int): Float {
+    var x = i * 374761393 + salt * 668265263
+    x = (x xor (x ushr 13)) * 1274126177
+    x = x xor (x ushr 16)
+    return (x and 0xFFFF) / 65535f
+}
+
 private const val BurstEnterMs = 500
 private const val BurstExitMs = 650
-private const val BurstEnterParticleCount = 24
-private const val BurstExitParticleCount = 44
+private const val SparkEnterCount = 44
+private const val SparkExitCount = 72
+private const val MountBurstGraceMs = 1_200L
 
 /**
  * Bell with an unread badge capped at 99+; hidden while the store is
