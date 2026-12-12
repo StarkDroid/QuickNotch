@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -141,7 +142,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.Volume,
                             level = 72,
                             checked = config.widgets.showCollapsedVolume,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedVolume = checked)) }
                             }
@@ -151,7 +152,7 @@ internal fun DockSizingTab(
                             icon = batteryIcon(isAudio = true),
                             level = 68,
                             checked = config.widgets.showCollapsedBattery,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedBattery = checked)) }
                             }
@@ -162,7 +163,7 @@ internal fun DockSizingTab(
                                 icon = systemBatteryIcon(level = DeviceBatteryPreviewLevel, charging = false),
                                 level = DeviceBatteryPreviewLevel,
                                 checked = config.widgets.showCollapsedDeviceBattery,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.size(68.dp),
                                 onClick = { checked ->
                                     onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedDeviceBattery = checked)) }
                                 }
@@ -171,7 +172,7 @@ internal fun DockSizingTab(
                         NotificationToggleBox(
                             title = stringResource(Res.string.indicator_notifications),
                             checked = config.widgets.showCollapsedNotifications,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedNotifications = checked)) }
                             }
@@ -191,7 +192,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.WbSunny,
                             level = 72,
                             checked = config.widgets.showCollapsedWeather,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWeather = checked)) }
                             }
@@ -201,7 +202,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.Bot,
                             level = 64,
                             checked = config.widgets.showCollapsedAiAgent,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedAiAgent = checked)) }
                             }
@@ -211,7 +212,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.CalendarMonth,
                             level = 35,
                             checked = config.widgets.showCollapsedCalendar,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedCalendar = checked)) }
                             }
@@ -221,7 +222,7 @@ internal fun DockSizingTab(
                             icon = AppIcons.BarChart,
                             level = 55,
                             checked = config.widgets.showCollapsedWaveform,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(68.dp),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWaveform = checked)) }
                             }
