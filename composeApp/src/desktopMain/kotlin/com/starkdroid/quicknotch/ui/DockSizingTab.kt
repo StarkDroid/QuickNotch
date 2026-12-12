@@ -35,7 +35,6 @@ import com.starkdroid.quicknotch.generated.resources.notification_grant_button
 import com.starkdroid.quicknotch.generated.resources.notification_grant_hint
 import com.starkdroid.quicknotch.generated.resources.quickview_indicators_title
 import com.starkdroid.quicknotch.generated.resources.surface_theme
-import com.starkdroid.quicknotch.generated.resources.visualiser_section_title
 import com.starkdroid.quicknotch.generated.resources.weather_section_title
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.media.SystemBattery
@@ -214,16 +213,6 @@ internal fun DockSizingTab(
                             modifier = Modifier.weight(1f),
                             onClick = { checked ->
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedCalendar = checked)) }
-                            }
-                        )
-                        IndicatorToggleBox(
-                            title = stringResource(Res.string.visualiser_section_title),
-                            icon = AppIcons.BarChart,
-                            level = 55,
-                            checked = config.widgets.showCollapsedWaveform,
-                            modifier = Modifier.weight(1f),
-                            onClick = { checked ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedWaveform = checked)) }
                             }
                         )
                     }

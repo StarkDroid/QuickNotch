@@ -253,75 +253,76 @@ internal fun WidgetsTab(
                             }
                         )
 
-                        // Mini-pill preview of the real bars at a frozen phase, parked left so the
-                        // picker matches the pill.
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .width(220.dp)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(17.dp))
-                                    .background(NotchDeepBlack)
-                                    .border(1.dp, NotchBorder, RoundedCornerShape(17.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        if (config.widgets.showCollapsedWaveform) {
+                            // Mini-pill preview of the real bars at a frozen phase, parked left so the
+                            // picker matches the pill.
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                VinylDisc(
-                                    art = null,
-                                    playing = true,
-                                    animate = false,
-                                    size = 20.dp
-                                )
-                                MusicWaveform(
-                                    playing = true,
-                                    animate = false,
-                                    color = if (config.widgets.showCollapsedWaveform) WaveformWhite
-                                    else WaveformWhite.copy(alpha = 0.42f),
-                                    style = config.widgets.visualiserStyle,
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(18.dp)
-                                )
+                                        .width(220.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(17.dp))
+                                        .background(NotchDeepBlack)
+                                        .border(1.dp, NotchBorder, RoundedCornerShape(17.dp))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    VinylDisc(
+                                        art = null,
+                                        playing = true,
+                                        animate = false,
+                                        size = 20.dp
+                                    )
+                                    MusicWaveform(
+                                        playing = true,
+                                        animate = false,
+                                        color = WaveformWhite,
+                                        style = config.widgets.visualiserStyle,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(18.dp)
+                                    )
+                                }
                             }
+
+                            AppearanceDropdown(
+                                label = stringResource(Res.string.visualiser_style_title),
+                                options = VisualiserStyle.entries.toList(),
+                                selected = config.widgets.visualiserStyle,
+                                optionLabel = { it.label() },
+                                onSelect = { style ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(visualiserStyle = style)) }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            AppearanceDropdown(
+                                label = stringResource(Res.string.waveform_tint_title),
+                                options = WaveformTint.entries.toList(),
+                                selected = config.widgets.waveformTint,
+                                optionLabel = { it.label() },
+                                onSelect = { tint ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(waveformTint = tint)) }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Hiding the title only means something while the bars
+                            // are on screen, so it lives with them rather than as a
+                            // dead switch elsewhere.
+                            BehaviorSwitchRow(
+                                icon = AppIcons.VisibilityOff,
+                                title = stringResource(Res.string.waveform_hide_title),
+                                checked = config.widgets.waveformHidesTitle,
+                                onCheckedChange = { checked ->
+                                    onUpdate { it.copy(widgets = it.widgets.copy(waveformHidesTitle = checked)) }
+                                }
+                            )
                         }
-
-                        AppearanceDropdown(
-                            label = stringResource(Res.string.visualiser_style_title),
-                            options = VisualiserStyle.entries.toList(),
-                            selected = config.widgets.visualiserStyle,
-                            optionLabel = { it.label() },
-                            onSelect = { style ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(visualiserStyle = style)) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        AppearanceDropdown(
-                            label = stringResource(Res.string.waveform_tint_title),
-                            options = WaveformTint.entries.toList(),
-                            selected = config.widgets.waveformTint,
-                            optionLabel = { it.label() },
-                            onSelect = { tint ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(waveformTint = tint)) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        // Hiding the title only means something while the bars
-                        // are on screen, so it lives with them rather than as a
-                        // dead switch elsewhere.
-                        BehaviorSwitchRow(
-                            icon = AppIcons.VisibilityOff,
-                            title = stringResource(Res.string.waveform_hide_title),
-                            checked = config.widgets.waveformHidesTitle,
-                            onCheckedChange = { checked ->
-                                onUpdate { it.copy(widgets = it.widgets.copy(waveformHidesTitle = checked)) }
-                            }
-                        )
 
                         BehaviorSwitchRow(
                             icon = AppIcons.Timeline,
