@@ -129,7 +129,10 @@ private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
 private fun AgentTile(snap: AiAgentSnapshot) {
     val accent = agentAccent(snap.kind)
     val metric = centerMetric(snap)
-    val timeLine = snap.processElapsedMs?.let {
+    // Daily cumulative runtime (persisted across restarts), falling back to
+    // this process's uptime until today's accumulation has anything in it.
+    val shownMs = snap.usedTodayMs.takeIf { it > 0 } ?: snap.processElapsedMs
+    val timeLine = shownMs?.let {
         stringResource(Res.string.ai_agent_time_used, formatElapsed(it))
     } ?: "—"
     Column(

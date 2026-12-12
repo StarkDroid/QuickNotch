@@ -4,6 +4,9 @@ package com.starkdroid.quicknotch.datasource
 
 import com.starkdroid.quicknotch.model.WidgetsConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +48,11 @@ internal data class AiAgentSnapshot(
     val spentCost: Double? = null,
     val lastActivityMillis: Long = 0,
     /** True when the agent's own transcript says it stopped at a turn boundary awaiting the user. */
-    val awaitingUser: Boolean? = null
+    val awaitingUser: Boolean? = null,
+    /** Whether this agent has a live transcript source the poller actually reads. */
+    val hasTranscript: Boolean = true,
+    /** Cumulative time this agent's process ran today, persisted across restarts. */
+    val usedTodayMs: Long = 0
 ) {
     /** Ring fill: quota-used percent when known, else today's tokens against the soft cap. */
     fun ringPercent(softCap: Long): Int = creditsUsedPercent()
@@ -110,6 +117,10 @@ internal object AiAgents {
     private const val WorkingHoldMs = 45_000L
     private const val AwaitingIdleGraceMs = 5_000L
     private const val AwaitingTrustWindowMs = 180_000L
+    private const val MidTurnHoldMs = 180_000L
+    private const val TranscriptTrustWindowMs = 14L * 24 * 60 * 60 * 1000
+    private const val UsageDeltaCapMs = 10_000L
+    private const val UsageSaveIntervalMs = 30_000L
     private const val NotifyCooldownMs = 120_000L
     private const val InitialScanCapBytes = 4L * 1024 * 1024
     private const val AppendReadCapBytes = 8L * 1024 * 1024
@@ -128,6 +139,15 @@ internal object AiAgents {
 
     private val parsers = mutableMapOf<String, AgentTokens>()
     private val lastCpuByPid = mutableMapOf<Long, Pair<Double, Long>>()
+    private val usageByDay = mutableMapOf<String, MutableMap<String, Long>>()
+    private var lastPollAtMs = 0L
+    private var lastUsageSaveAtMs = 0L
+    private var usageDirty = false
+
+    @Serializable
+    private data class AgentUsageFile(val days: Map<String, Map<String, Long>> = emptyMap())
+
+    private val usageJson = Json { ignoreUnknownKeys = true }
     private val episodeStart = mutableMapOf<String, Long>()
     private val episodeAppendStart = mutableMapOf<String, Long>()
     private val pendingDoneAt = mutableMapOf<String, Long>()
@@ -145,6 +165,7 @@ internal object AiAgents {
         val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = active
         pollJob = active.launch {
+            loadUsage()
             while (isActive) {
                 runCatching { poll() }.onFailure { AppLog.line("ai agents poll failed: ${it.message}") }
                 delay(PollMs)
@@ -153,6 +174,7 @@ internal object AiAgents {
     }
 
     fun stop() {
+        saveUsage()
         running = false
         pollJob?.cancel()
         pollJob = null
@@ -173,6 +195,7 @@ internal object AiAgents {
         val procs = applyInstantCpu(scanProcesses(), now)
         val snapshots = defs.map { def -> snapshotFor(def, procs, cfg, now) }
         snapshots.forEach { checkDoneTransition(it, cfg) }
+        accumulateUsage(snapshots, now)
         _state.value = snapshots
     }
 
@@ -192,16 +215,22 @@ internal object AiAgents {
         // cpuPercent is instantaneous (delta between polls, see applyInstantCpu),
         // so a merely-open agent idling in a terminal reads ~0 and never counts.
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
-        // Hold "working" through pauses (long tool calls write nothing for a while):
-        // fresh activity refreshes the hold; it only lapses after WorkingHoldMs quiet.
-        val freshWorking = matched.isNotEmpty() && (transcriptFresh || cpuWorking)
-        if (freshWorking) lastWorkingAt[def.id] = now
-        // Turn boundary reached and nothing written since: the job is over even
-        // inside the hold window, so the indicator stops promptly. A fresh
-        // prompt appends immediately, resetting the grace and restarting work.
-        val turnEnded = isTurnEnded(tokens.awaitingUser, parser.lastAppendMillis, now)
-        val working = !turnEnded && (freshWorking ||
-            (matched.isNotEmpty() && now - (lastWorkingAt[def.id] ?: 0L) < WorkingHoldMs))
+        // CPU is only a fallback signal: when the transcript store is live it
+        // is authoritative (an idle-open agent's background CPU must not read
+        // as work), but a store with no appends inside the trust window —
+        // wrong-instance DB, custom config dir — falls back to CPU delta.
+        val cpuAllowed = !parser.hasTranscript || parser.lastAppendMillis == 0L ||
+            now - parser.lastAppendMillis > TranscriptTrustWindowMs
+        val working = resolveWorking(
+            agentId = def.id,
+            hasMatch = matched.isNotEmpty(),
+            transcriptFresh = transcriptFresh,
+            cpuWorking = cpuWorking,
+            cpuAllowed = cpuAllowed,
+            awaitingUser = tokens.awaitingUser,
+            lastAppendMillis = parser.lastAppendMillis,
+            now = now
+        )
         val credits = customCredits(def, cfg)
         val startedAt = primary?.let { now - (it.elapsedMs ?: 0L) } ?: 0L
         return AiAgentSnapshot(
@@ -218,7 +247,9 @@ internal object AiAgents {
             creditsUnit = credits?.unit,
             spentCost = tokens.spentCost,
             lastActivityMillis = maxOf(parser.lastAppendMillis, startedAt),
-            awaitingUser = tokens.awaitingUser
+            awaitingUser = tokens.awaitingUser,
+            hasTranscript = parser.hasTranscript,
+            usedTodayMs = usageByDay[dateStamp(now)]?.get(def.id) ?: 0L
         )
     }
 
@@ -232,6 +263,90 @@ internal object AiAgents {
         val quietMs = now - lastAppendMillis
         return awaitingUser == true && lastAppendMillis > 0 &&
             quietMs > AwaitingIdleGraceMs && quietMs <= AwaitingTrustWindowMs
+    }
+
+    /**
+     * "Working" for one agent this tick. Transcript appends are the primary
+     * signal (a prompt lands instantly, steps/tool calls keep writing); CPU
+     * delta only counts when [cpuAllowed]. Pauses hold for [WorkingHoldMs],
+     * longer ([MidTurnHoldMs]) when the transcript proves we're mid-turn,
+     * and a proven turn boundary stops it promptly via [isTurnEnded].
+     */
+    @Suppress("LongParameterList")
+    private fun resolveWorking(
+        agentId: String,
+        hasMatch: Boolean,
+        transcriptFresh: Boolean,
+        cpuWorking: Boolean,
+        cpuAllowed: Boolean,
+        awaitingUser: Boolean?,
+        lastAppendMillis: Long,
+        now: Long
+    ): Boolean {
+        val freshWorking = hasMatch && (transcriptFresh || (cpuAllowed && cpuWorking))
+        if (freshWorking) lastWorkingAt[agentId] = now
+        val holdMs = if (awaitingUser == false) MidTurnHoldMs else WorkingHoldMs
+        val held = hasMatch && now - (lastWorkingAt[agentId] ?: 0L) < holdMs
+        return !isTurnEnded(awaitingUser, lastAppendMillis, now) && (freshWorking || held)
+    }
+
+    // ---------- daily usage accumulation (persisted across restarts) ----------
+
+    private fun usageFile(): File = File(AppPaths.configDir, "agent-usage.json")
+
+    private fun loadUsage() {
+        runCatching {
+            val file = usageFile()
+            if (!file.isFile) return
+            val decoded = usageJson.decodeFromString<AgentUsageFile>(file.readText())
+            decoded.days.forEach { (day, agents) -> usageByDay[day] = agents.toMutableMap() }
+            pruneUsage()
+        }
+    }
+
+    private fun saveUsage() {
+        if (!usageDirty) return
+        runCatching {
+            usageFile().writeText(usageJson.encodeToString(AgentUsageFile(usageByDay)))
+            usageDirty = false
+            lastUsageSaveAtMs = System.currentTimeMillis()
+        }
+    }
+
+    private fun pruneUsage() {
+        val cutoff = LocalDate.now().minusDays(7).toString()
+        usageByDay.keys.removeAll { it < cutoff }
+    }
+
+    /**
+     * Credits each running agent with the time since the previous poll
+     * (capped, so suspend/resume gaps don't inflate the day). First sighting
+     * today seeds from the process's own uptime inside today, so an agent
+     * already running before QuickNotch launched still counts its morning.
+     */
+    private fun accumulateUsage(snapshots: List<AiAgentSnapshot>, now: Long) {
+        val deltaMs = if (lastPollAtMs == 0L) 0L else (now - lastPollAtMs).coerceIn(0L, UsageDeltaCapMs)
+        val today = dateStamp(now)
+        val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        snapshots.forEach { snap ->
+            if (!snap.running) return@forEach
+            val day = usageByDay.getOrPut(today) { mutableMapOf() }
+            if (snap.id !in day) {
+                val startedAt = snap.processElapsedMs?.let { now - it } ?: now
+                val seedMs = (now - maxOf(startedAt, dayStart)).coerceAtLeast(0L)
+                if (seedMs > 0) {
+                    day[snap.id] = seedMs
+                    usageDirty = true
+                }
+            }
+            if (deltaMs > 0) {
+                day[snap.id] = (day[snap.id] ?: 0L) + deltaMs
+                usageDirty = true
+            }
+        }
+        lastPollAtMs = now
+        pruneUsage()
+        if (usageDirty && now - lastUsageSaveAtMs >= UsageSaveIntervalMs) saveUsage()
     }
 
     // Credits are only fetched for a custom agent that named a command.
@@ -293,7 +408,7 @@ internal object AiAgents {
         }
         val workMs = pendingSince - started
         val longEnough = workMs >= MinEpisodeForNotifyMs
-        val hadActivity = snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
+        val hadActivity = episodeHadActivity(snap)
         val cooled = now - (lastNotifyAt[snap.id] ?: 0L) >= NotifyCooldownMs
         if (now - pendingSince >= confirmMs) {
             episodeStart.remove(snap.id)
@@ -307,6 +422,11 @@ internal object AiAgents {
             }
         }
     }
+
+    /** Whether the transcript advanced during this episode (always true for transcript-less agents). */
+    private fun episodeHadActivity(snap: AiAgentSnapshot): Boolean =
+        !snap.hasTranscript ||
+            snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
 
     // ---------- process scan ----------
 
@@ -550,6 +670,9 @@ internal object AiAgents {
         val lastAppendMillis: Long
         val awaitingUser: Boolean?
             get() = null
+        /** False only when no transcript source is read at all (custom agent without a folder). */
+        val hasTranscript: Boolean
+            get() = true
         fun poll(nowMillis: Long): AgentTokens
 
         object Empty : AgentTokens {
@@ -557,6 +680,7 @@ internal object AiAgents {
             override val total: Long = 0
             override val spentCost: Double? = null
             override val lastAppendMillis: Long = 0
+            override val hasTranscript: Boolean = false
             override fun poll(nowMillis: Long): AgentTokens = this
         }
     }
@@ -571,6 +695,9 @@ internal object AiAgents {
         protected var awaitingHint: Boolean? = null
         override val awaitingUser: Boolean?
             get() = awaitingHint
+
+        override val hasTranscript: Boolean
+            get() = lastAppendMillis > 0 || roots().any { it.exists() }
 
         private var todayStamp: String = todayStamp()
         private val offsets = mutableMapOf<String, Long>()
@@ -710,6 +837,9 @@ internal object AiAgents {
         override var lastAppendMillis: Long = 0
         override var awaitingUser: Boolean? = null
 
+        override val hasTranscript: Boolean
+            get() = openCodeDb() != null
+
 
         override fun poll(nowMillis: Long): AgentTokens {
             val db = openCodeDb() ?: return this
@@ -809,6 +939,9 @@ internal object AiAgents {
     private fun cursorDirs(): List<File> = listOf(File(homeDir(), ".cursor/projects"))
 
     private fun openCodeDb(): File? {
+        // Serve/launcher instances may inject their store path explicitly.
+        val envDb = System.getenv("OPENCODE_DB")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        if (envDb?.isFile == true) return envDb
         val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
         val base = if (xdg != null) File(xdg) else File(homeDir(), ".local/share")
         return File(base, "opencode/opencode.db").takeIf { it.isFile }
