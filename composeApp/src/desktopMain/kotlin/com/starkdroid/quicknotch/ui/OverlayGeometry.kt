@@ -249,14 +249,17 @@ private fun pageSizes(
     islandDepth: Dp,
     aiAgentCount: Int
 ): PageSizes {
-    val agentsWidth = if (aiAgentCount > 0) {
-        DockLayout.AgentsTileWidth * aiAgentCount +
+    // One agent fills the ordinary expanded rectangle (the same box the
+    // notification preview uses) instead of a lone narrow tile; several keep
+    // the tile strip and its extra depth.
+    val agentsWidth = when {
+        aiAgentCount <= 0 -> 0.dp
+        aiAgentCount == 1 -> maxOf(alongExpanded, DockLayout.NotificationsPageWidth)
+        else -> DockLayout.AgentsTileWidth * aiAgentCount +
             DockLayout.AgentsTileGap * (aiAgentCount - 1) +
             DockLayout.ContentPadding * 2
-    } else {
-        0.dp
     }
-    val agentsHeight = if (aiAgentCount > 0) DockLayout.AgentsPageHeight else 0.dp
+    val agentsHeight = if (aiAgentCount > 1) DockLayout.AgentsPageHeight else 0.dp
     // The notification preview rides at the default expanded size: the shared
     // island width whenever pages claim one, floored at the usual page width
     // so a widget-less config still previews readably. Reserved in the window
@@ -266,7 +269,10 @@ private fun pageSizes(
         WidgetPage.Notifications to DpSize(notificationsWidth, islandDepth)
     )
     if (aiAgentCount > 0) {
-        pageIsland[WidgetPage.Agents] = DpSize(agentsWidth, DockLayout.AgentsPageHeight)
+        pageIsland[WidgetPage.Agents] = DpSize(
+            agentsWidth,
+            if (aiAgentCount > 1) DockLayout.AgentsPageHeight else islandDepth
+        )
     }
     return PageSizes(
         pageIsland = pageIsland,

@@ -47,7 +47,8 @@ import org.jetbrains.compose.resources.stringResource
  * Expanded agents page: one usage tile per agent in a row — name and small logo
  * across the top, the headline usage figure (credits when known, else today's
  * tokens, else spend) in the centre with a different secondary figure under
- * it (never the same number twice), and time spent at the bottom. No
+ * it (never the same number twice), and time spent at the bottom. A single
+ * agent gets the whole rectangle instead of a lone narrow tile. No
  * live-status chrome: this page is about consumption, the pill ring carries
  * the live signal.
  */
@@ -67,6 +68,10 @@ internal fun AiAgentsPage(
         }
         return
     }
+    if (snapshots.size == 1) {
+        SingleAgentPanel(snapshots.first(), modifier)
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -76,6 +81,117 @@ internal fun AiAgentsPage(
     ) {
         snapshots.forEach { snap ->
             AgentTile(snap)
+        }
+    }
+}
+
+/**
+ * The one-agent layout: the brand mark leads at full size, the name and the
+ * headline figure sit beside it, and the time used closes the row on the
+ * right, so the page reads as a card rather than a stretched tile.
+ */
+@Composable
+private fun SingleAgentPanel(snap: AiAgentSnapshot, modifier: Modifier = Modifier) {
+    val accent = agentAccent(snap.kind)
+    val metric = centerMetric(snap)
+    val shownMs = snap.usedTodayMs.takeIf { it > 0 } ?: snap.processElapsedMs
+    val timeLine = shownMs?.let {
+        stringResource(Res.string.ai_agent_time_used, formatElapsed(it))
+    } ?: "—"
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${snap.name}: ${metric.value} ${metric.caption}, $timeLine"
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AgentBrandMark(snap, accent)
+        Spacer(Modifier.width(14.dp))
+        SingleAgentIdentity(snap, metric, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = timeLine,
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            maxLines = 1
+        )
+    }
+}
+
+/** The agent's brand mark at full size, on its accent-tinted plate. */
+@Composable
+private fun AgentBrandMark(snap: AiAgentSnapshot, accent: Color) {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = agentGlyph(snap.kind),
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(30.dp)
+        )
+    }
+}
+
+/** Name (with the working dot) over the headline figure and its caption. */
+@Composable
+private fun SingleAgentIdentity(
+    snap: AiAgentSnapshot,
+    metric: CenterMetric,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = snap.name,
+                color = Color.White.copy(alpha = 0.95f),
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (snap.working) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(AgentWorkingColor)
+                )
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = metric.value,
+                color = Color.White.copy(alpha = 0.97f),
+                fontSize = 24.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = metric.caption,
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(bottom = 3.dp)
+            )
         }
     }
 }
