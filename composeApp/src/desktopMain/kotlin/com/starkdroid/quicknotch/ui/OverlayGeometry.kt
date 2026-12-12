@@ -301,16 +301,19 @@ fun quickViewIndicatorSlots(
     // slots — but only while a forecast is loaded; an unlocated feed draws
     // nothing and must not widen the pill (pitfall 15, again).
     val weatherSlots = weatherSlotsFor(config, weatherVisible)
-    // Dots branch (no clock): only the bell and the mail badge sit beside the dots.
+    val batterySlots = listOfNotNull(
+        battery.takeIf { config.widgets.showCollapsedBattery },
+        deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
+    ).size
+    // Dots branch (no clock): the dots take the clock's place, but every
+    // other indicator still draws beside them — weather, batteries, bell,
+    // mail badge and agent ring all stay.
     return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
         agentSlots
     } else if (!(config.clockDate || config.clockTime)) {
-        notificationSlots + calendarSlots + agentSlots
+        notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
     } else {
-        notificationSlots + calendarSlots + weatherSlots + agentSlots + listOfNotNull(
-            battery.takeIf { config.widgets.showCollapsedBattery },
-            deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
-        ).size
+        notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
     }
 }
 

@@ -217,6 +217,21 @@ internal fun DockSizingTab(
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SettingsDivider()
+                    BehaviorSwitchRow(
+                        icon = AppIcons.CalendarMonth,
+                        title = stringResource(Res.string.clock_show_date),
+                        checked = config.clockDate,
+                        onCheckedChange = { checked -> onUpdate { it.copy(clockDate = checked) } }
+                    )
+                    BehaviorSwitchRow(
+                        icon = AppIcons.Schedule,
+                        title = stringResource(Res.string.clock_show_time),
+                        checked = config.clockTime,
+                        onCheckedChange = { checked -> onUpdate { it.copy(clockTime = checked) } }
+                    )
+
                     if (config.widgets.showCollapsedNotifications && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))
                         SettingsDivider()
@@ -231,45 +246,42 @@ internal fun DockSizingTab(
             }
         }
 
-        item {
-            TabEntrance(index = 2) {
-                SettingsCard {
-                    SectionHeader(AppIcons.Schedule, stringResource(Res.string.clock_title))
+        // Date/time visibility lives in QuickView Indicators above; this card
+        // only customises whichever pieces are on, and disappears when both are off.
+        if (config.clockDate || config.clockTime) {
+            item {
+                TabEntrance(index = 2) {
+                    SettingsCard {
+                        SectionHeader(AppIcons.Schedule, stringResource(Res.string.clock_title))
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    BehaviorSwitchRow(
-                        title = stringResource(Res.string.clock_show_date),
-                        checked = config.clockDate,
-                        onCheckedChange = { checked -> onUpdate { it.copy(clockDate = checked) } }
-                    )
+                        if (config.clockTime) {
+                            BehaviorSwitchRow(
+                                title = stringResource(Res.string.clock_24h),
+                                checked = config.clock24Hour,
+                                onCheckedChange = { checked ->
+                                    onUpdate { it.copy(clock24Hour = checked) }
+                                }
+                            )
+                        }
 
-                    BehaviorSwitchRow(
-                        title = stringResource(Res.string.clock_show_time),
-                        checked = config.clockTime,
-                        onCheckedChange = { checked -> onUpdate { it.copy(clockTime = checked) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SettingsDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    BehaviorSwitchRow(
-                        title = stringResource(Res.string.clock_24h),
-                        checked = config.clock24Hour,
-                        onCheckedChange = { checked -> onUpdate { it.copy(clock24Hour = checked) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    AppearanceDropdown(
-                        label = stringResource(Res.string.clock_date_format),
-                        options = ClockDateFormat.entries.toList(),
-                        selected = config.clockDateFormat,
-                        optionLabel = { formatClockDate(it) },
-                        onSelect = { format -> onUpdate { it.copy(clockDateFormat = format) } },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        if (config.clockDate) {
+                            if (config.clockTime) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SettingsDivider()
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            AppearanceDropdown(
+                                label = stringResource(Res.string.clock_date_format),
+                                options = ClockDateFormat.entries.toList(),
+                                selected = config.clockDateFormat,
+                                optionLabel = { formatClockDate(it) },
+                                onSelect = { format -> onUpdate { it.copy(clockDateFormat = format) } },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
+import com.starkdroid.quicknotch.generated.resources.device_battery
+import com.starkdroid.quicknotch.generated.resources.device_battery_charging
 import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
@@ -265,6 +267,12 @@ internal fun QuickView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                 val dot = islandTint(surface)
+                // Indicators do not depend on the clock: weather and both
+                // batteries draw beside the dots exactly as they do beside
+                // the date/time in IdleClockRow.
+                if (showWeather && weather != null) {
+                    WeatherQuickChip(data = weather, fahrenheit = fahrenheit, tint = dot)
+                }
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
                 Box(
                     Modifier
@@ -273,6 +281,22 @@ internal fun QuickView(
                         .background(dot.copy(alpha = 0.16f))
                 )
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dot.copy(alpha = 0.28f)))
+                if (showBattery && battery != null) {
+                    AudioBatteryRing(battery, Modifier.size(IndicatorFrame))
+                }
+                if (showDeviceBattery && deviceBattery != null) {
+                    LevelRing(
+                        level = deviceBattery.levelPercent,
+                        icon = systemBatteryIcon(deviceBattery.levelPercent, deviceBattery.charging),
+                        contentDescription = stringResource(
+                            if (deviceBattery.charging) Res.string.device_battery_charging
+                            else Res.string.device_battery,
+                            deviceBattery.levelPercent
+                        ),
+                        modifier = Modifier.size(IndicatorFrame),
+                        lowTint = BatteryLowTint
+                    )
+                }
                 if (notificationCount != null) {
                     NotificationIndicator(count = notificationCount, tint = dot.copy(alpha = 0.8f))
                 }
