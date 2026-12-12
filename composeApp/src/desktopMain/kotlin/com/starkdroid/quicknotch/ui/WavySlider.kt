@@ -14,15 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -38,11 +35,11 @@ import kotlin.math.sin
  * Material 3 wavy slider for the settings rows: a sine track in the accent
  * colour up to the thumb, faded behind it, with a round thumb. Drawn in the
  * same language as the notch's playhead, so the island and the settings read
- * as one app. A press or drag updates the value continuously. While the
- * pointer is on the slider the wave eases into a straight lane so the thumb
- * is easy to aim; leaving restores it.
+ * as one app. A press or drag updates the value continuously. Only while a
+ * press/drag is in flight (the thumb is grabbed) does the wave ease into a
+ * straight lane so the thumb is easy to aim; releasing restores it. Mere
+ * hover leaves the wave untouched.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WavySlider(
     value: Float,
@@ -55,12 +52,12 @@ internal fun WavySlider(
     val thumbRadius = 7.dp
     val activeColor = AccentSolid
     val inactiveColor = SettingsBorder
-    var hovered by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
     // 1 = full wave, 0 = straight lane. Animated so the track visibly glides
-    // between the two instead of snapping under the pointer.
+    // between the two instead of snapping under the pointer. Straight only
+    // while pressed/dragging; hover keeps the wave.
     val waveStrength = animateFloatAsState(
-        targetValue = if (hovered || pressed) 0f else 1f,
+        targetValue = if (pressed) 0f else 1f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "waveStrength"
     )
@@ -69,8 +66,6 @@ internal fun WavySlider(
         modifier = modifier
             .fillMaxWidth()
             .height(24.dp)
-            .onPointerEvent(PointerEventType.Enter) { hovered = true }
-            .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange, 0)
             }
