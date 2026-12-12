@@ -1,5 +1,14 @@
 package com.starkdroid.quicknotch.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,6 +45,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.math.cos
+import kotlin.math.sin
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -101,12 +112,14 @@ internal fun IdleClockRow(
         // Current conditions cap the row on the left: glyph + temperature
         // ahead of the date, mirroring how the expanded page leads with now.
         // Hidden until a forecast loads rather than showing a false "--°".
-        if (weather != null) {
-            WeatherQuickChip(
-                data = weather,
-                fahrenheit = fahrenheit,
-                tint = tint
-            )
+        BurstIndicator(visible = weather != null) {
+            weather?.let {
+                WeatherQuickChip(
+                    data = it,
+                    fahrenheit = fahrenheit,
+                    tint = tint
+                )
+            }
         }
         if (clock.showDate) {
             ClockTextFrame(
@@ -131,42 +144,97 @@ internal fun IdleClockRow(
         }
         // Connected device battery right beside the date/time stamps, gated
         // by the same quickview indicator toggle as the music-state battery.
-        if (battery != null) {
-            AudioBatteryRing(battery, Modifier.size(IndicatorFrame))
+        BurstIndicator(visible = battery != null) {
+            battery?.let { AudioBatteryRing(it, Modifier.size(IndicatorFrame)) }
         }
         // The machine's own battery (laptops): the same ring design, gated by
         // its own collapsed-only toggle, and shown only beside the clock.
-        if (deviceBattery != null) {
-            LevelRing(
-                level = deviceBattery.levelPercent,
-                icon = systemBatteryIcon(deviceBattery.levelPercent, deviceBattery.charging),
-                contentDescription = stringResource(
-                    if (deviceBattery.charging) Res.string.device_battery_charging
-                    else Res.string.device_battery,
-                    deviceBattery.levelPercent
-                ),
-                modifier = Modifier.size(IndicatorFrame),
-                lowTint = BatteryLowTint
-            )
+        BurstIndicator(visible = deviceBattery != null) {
+            deviceBattery?.let { current ->
+                LevelRing(
+                    level = current.levelPercent,
+                    icon = systemBatteryIcon(current.levelPercent, current.charging),
+                    contentDescription = stringResource(
+                        if (current.charging) Res.string.device_battery_charging
+                        else Res.string.device_battery,
+                        current.levelPercent
+                    ),
+                    modifier = Modifier.size(IndicatorFrame),
+                    lowTint = BatteryLowTint
+                )
+            }
         }
-        if (aiAgent != null) {
-            AgentLevelRing(aiAgent, aiTokenSoftCap, Modifier.size(IndicatorFrame))
+        BurstIndicator(visible = aiAgent != null) {
+            aiAgent?.let { AgentLevelRing(it, aiTokenSoftCap, Modifier.size(IndicatorFrame)) }
         }
         // Unread notifications cap the row, farthest right, past the rings —
         // the bell + badge mirror the macOS Dock's badge count and only render
         // while that count is readable.
-        if (notificationCount != null) {
-            NotificationIndicator(count = notificationCount, tint = tint)
+        BurstIndicator(visible = notificationCount != null) {
+            notificationCount?.let { NotificationIndicator(count = it, tint = tint) }
         }
         // The calendar badge caps the row. It lives in this branch too or the
         // pill disagrees with its own sizer: quickViewIndicatorSlots counts the
         // slot whenever a count exists, so a branch that does not draw it widens
         // the notch and shows nothing -- pitfall 15, again.
-        if (calendarEventCount > 0) {
+        BurstIndicator(visible = calendarEventCount > 0) {
             CalendarDayIndicator(count = calendarEventCount)
         }
     }
 }
+
+/**
+ * An indicator that arrives with a particle burst and leaves the same way:
+ * the element pops in amid sparks flying outward, and on toggle-off/data-loss
+ * it shrinks away as the sparks scatter. Fires on every visibility flip, so
+ * settings toggles animate live in the pill behind the settings window.
+ */
+@Composable
+internal fun BurstIndicator(
+    visible: Boolean,
+    content: @Composable () -> Unit
+) {
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        burst.snapTo(0f)
+        burst.animateTo(1f, tween(BurstDurationMs, easing = FastOutSlowInEasing))
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)) +
+            scaleIn(initialScale = 0.7f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(200)) +
+            scaleOut(targetScale = 0.7f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+            Canvas(Modifier.matchParentSize()) {
+                val progress = burst.value
+                if (progress > 0f && progress < 1f) {
+                    val centerX = size.width / 2f
+                    val centerY = size.height / 2f
+                    val maxRadius = minOf(size.width, size.height) / 2f
+                    for (i in 0 until BurstParticleCount) {
+                        val seed = ((i * 2654435761L) % 1000L) / 1000f
+                        val angle = (i.toFloat() / BurstParticleCount) * 2f * Math.PI.toFloat() + seed * 0.7f
+                        val dist = maxRadius * (0.3f + 0.7f * progress) * (0.75f + seed * 0.45f)
+                        drawCircle(
+                            color = Color.White.copy(alpha = (1f - progress) * 0.9f),
+                            radius = size.minDimension * 0.05f * (1f - progress * 0.5f),
+                            center = androidx.compose.ui.geometry.Offset(
+                                centerX + cos(angle) * dist,
+                                centerY + sin(angle) * dist
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val BurstDurationMs = 420
+private const val BurstParticleCount = 16
 
 /**
  * Bell with an unread badge capped at 99+; hidden while the store is
