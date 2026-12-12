@@ -3,11 +3,14 @@ package com.starkdroid.quicknotch.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -184,27 +187,44 @@ internal fun IdleClockRow(
 }
 
 /**
- * An indicator that arrives with a particle burst and leaves the same way:
- * the element pops in amid sparks flying outward, and on toggle-off/data-loss
- * it shrinks away as the sparks scatter. Fires on every visibility flip, so
- * settings toggles animate live in the pill behind the settings window.
+ * An indicator with a directional particle burst on every visibility flip:
+ * appearing, sparks converge from the edges into the element as it fades and
+ * scales up; disappearing (toggle-off/data-loss), the element dissolves into
+ * sparks scattering outward. The layout size animates with the fade (expand/
+ * shrink), so the row and pill width glide instead of snapping when an
+ * indicator comes or goes.
  */
 @Composable
 internal fun BurstIndicator(
     visible: Boolean,
+    tint: Color = Color.White,
     content: @Composable () -> Unit
 ) {
     val burst = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         burst.snapTo(0f)
-        burst.animateTo(1f, tween(BurstDurationMs, easing = FastOutSlowInEasing))
+        burst.animateTo(
+            1f,
+            tween(
+                BurstDurationMs,
+                easing = if (visible) FastOutSlowInEasing else LinearOutSlowInEasing
+            )
+        )
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)) +
-            scaleIn(initialScale = 0.7f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(200)) +
-            scaleOut(targetScale = 0.7f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+        enter = fadeIn(tween(320)) +
+            scaleIn(initialScale = 0.65f, animationSpec = tween(500, easing = FastOutSlowInEasing)) +
+            expandIn(
+                expandFrom = Alignment.CenterStart,
+                animationSpec = tween(BurstDurationMs, easing = FastOutSlowInEasing)
+            ),
+        exit = fadeOut(tween(380)) +
+            scaleOut(targetScale = 0.6f, animationSpec = tween(500, easing = FastOutSlowInEasing)) +
+            shrinkOut(
+                shrinkTowards = Alignment.CenterStart,
+                animationSpec = tween(BurstDurationMs, easing = FastOutSlowInEasing)
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()
@@ -216,11 +236,16 @@ internal fun BurstIndicator(
                     val maxRadius = minOf(size.width, size.height) / 2f
                     for (i in 0 until BurstParticleCount) {
                         val seed = ((i * 2654435761L) % 1000L) / 1000f
-                        val angle = (i.toFloat() / BurstParticleCount) * 2f * Math.PI.toFloat() + seed * 0.7f
-                        val dist = maxRadius * (0.3f + 0.7f * progress) * (0.75f + seed * 0.45f)
+                        val angle = (i.toFloat() / BurstParticleCount) * 2f * Math.PI.toFloat() + seed * 0.9f
+                        val reach = maxRadius * (0.65f + seed * 0.75f)
+                        // Appearing: sparks start scattered and converge to centre.
+                        // Disappearing: sparks start at centre and scatter out.
+                        val dist = if (visible) reach * (1f - progress) else reach * progress
+                        val alpha = if (visible) progress else 1f - progress
                         drawCircle(
-                            color = Color.White.copy(alpha = (1f - progress) * 0.9f),
-                            radius = size.minDimension * 0.05f * (1f - progress * 0.5f),
+                            color = tint.copy(alpha = alpha * 0.95f),
+                            radius = size.minDimension * 0.075f * (0.6f + seed * 0.7f) *
+                                (1f - progress * 0.35f),
                             center = androidx.compose.ui.geometry.Offset(
                                 centerX + cos(angle) * dist,
                                 centerY + sin(angle) * dist
@@ -233,8 +258,8 @@ internal fun BurstIndicator(
     }
 }
 
-private const val BurstDurationMs = 420
-private const val BurstParticleCount = 16
+private const val BurstDurationMs = 550
+private const val BurstParticleCount = 36
 
 /**
  * Bell with an unread badge capped at 99+; hidden while the store is
