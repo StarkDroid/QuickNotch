@@ -178,7 +178,6 @@ internal fun computeNotchMetrics(
     weatherActive: Boolean = false,
     systemActive: Boolean = false,
     gameActive: Boolean = false,
-    aiAgentVisible: Boolean = false,
     aiAgentCount: Int = 0
 ): NotchMetrics {
     val calendarActiveWidth = if (calendarActive) DockLayout.CalendarPageWidth else 0.dp
@@ -199,11 +198,6 @@ internal fun computeNotchMetrics(
         DockLayout.QuickViewWidthDp.dp + DockLayout.CollapsedMargin +
             DockLayout.QuickViewIndicatorSlot * indicatorSlots.coerceAtLeast(0),
         if (musicActive) DockLayout.LiveCollapsedWidth else 0.dp,
-        if (musicActive && aiAgentVisible) {
-            DockLayout.LiveCollapsedWidth + DockLayout.QuickViewIndicatorSlot
-        } else {
-            0.dp
-        },
         if (gameActive) DockLayout.GameHudWidth else 0.dp
     )
 
@@ -333,10 +327,12 @@ fun quickViewIndicatorSlots(
         deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
     ).size
     // Idle branch: indicators draw whether or not the clock pieces do.
-    return if (musicLive || config.style == NotchStyle.DRAG_HANDLE) {
-        agentSlots
-    } else {
-        notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
+    // The media pill carries no agent ring (agents belong to the QuickView),
+    // and the slim drag handle keeps its own narrow sizing.
+    return when {
+        musicLive -> 0
+        config.style == NotchStyle.DRAG_HANDLE -> agentSlots
+        else -> notificationSlots + calendarSlots + weatherSlots + agentSlots + batterySlots
     }
 }
 

@@ -331,8 +331,7 @@ internal fun FloatingNotchOverlay(
         calendarReady,
         weatherReady,
         systemReady,
-        gameHudVisible,
-        aiAgentVisible
+        gameHudVisible
     ) {
         computeNotchMetrics(
             config,
@@ -343,7 +342,6 @@ internal fun FloatingNotchOverlay(
             weatherReady,
             systemReady,
             gameHudVisible,
-            aiAgentVisible = aiAgentVisible,
             aiAgentCount = if (config.widgets.showAiAgents) aiSnapshots.size else 0
         )
     }

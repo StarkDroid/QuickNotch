@@ -227,9 +227,6 @@ internal fun QuickView(
                     if (showBattery && battery != null) {
                         AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
-                    if (aiAgent != null) {
-                        AgentLevelRing(aiAgent, Modifier.size(22.dp))
-                    }
                 }
             }
         } else if (calendarEvent != null) {

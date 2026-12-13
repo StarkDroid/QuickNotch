@@ -516,8 +516,7 @@ private fun NotchOverlayWindow(
         calendarConnected,
         weatherReady,
         systemReady,
-        gameHudActive,
-        aiAgentVisible
+        gameHudActive
     ) {
         computeNotchMetrics(
             config,
@@ -528,7 +527,6 @@ private fun NotchOverlayWindow(
             weatherReady,
             systemReady,
             gameHudActive,
-            aiAgentVisible = aiAgentVisible,
             aiAgentCount = if (config.widgets.showAiAgents) aiSnapshots.size else 0
         )
     }
