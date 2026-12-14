@@ -131,7 +131,6 @@ internal fun SystemNotchPage(
     }
 }
 
-/** Resolves the live readings into the enabled tiles this tick actually draws. */
 @Composable
 private fun systemTiles(
     snapshot: SystemSnapshot?,

@@ -11,7 +11,6 @@ object AppLog {
     private const val MAX_BYTES = 256L * 1024L
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    /** The file behind [line]. */
     val file: File get() = File(AppPaths.configDir, FILE_NAME)
 
     @Synchronized

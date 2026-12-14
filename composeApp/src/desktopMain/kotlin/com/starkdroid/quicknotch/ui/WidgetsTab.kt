@@ -553,7 +553,6 @@ internal fun WidgetsTab(
     }
 }
 
-/** One System-page element switch in the System accordion. */
 @Composable
 private fun SystemElementRow(
     icon: ImageVector,

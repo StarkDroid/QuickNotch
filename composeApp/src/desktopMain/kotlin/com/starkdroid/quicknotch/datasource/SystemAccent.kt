@@ -52,7 +52,6 @@ object SystemAccent {
         }.getOrNull()
     }
 
-    /** Maps the macOS `AppleAccentColor` index to the matching system accent. */
     private fun accentFromMacIndex(index: Int): Color = when (index) {
         -1 -> Color(0xFF8E8E93)   // Graphite
         0 -> Color(0xFFFF453A)    // Red
@@ -64,7 +63,6 @@ object SystemAccent {
         else -> Color(0xFF0A84FF) // 4 = Blue (also the unknown default)
     }
 
-    /** Parses an "RRGGBB" hex string into an opaque colour. */
     private fun accentFromHexRgb(hex: String): Color? = runCatching {
         val value = hex.trim().toLong(16)
         Color(0xFF000000.toInt() or ((value and 0xFFFFFF).toInt()))

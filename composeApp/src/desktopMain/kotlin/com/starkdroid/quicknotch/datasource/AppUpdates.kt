@@ -105,7 +105,6 @@ object AppUpdates {
         }
     }
 
-    /** Start the background download for the available release, if any. */
     fun download() {
         val available = _state.value as? UpdateState.Available
         val asset = available?.asset

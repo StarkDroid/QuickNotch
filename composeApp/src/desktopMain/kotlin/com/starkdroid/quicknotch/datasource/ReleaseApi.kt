@@ -83,7 +83,6 @@ object ReleaseApi {
         }
     }
 
-    /** The package for this host, or null when the release has no build for it. */
     fun assetFor(release: LatestRelease): UpdateAsset? = if (HostPlatform.isMac) {
         macAsset(release)
     } else {

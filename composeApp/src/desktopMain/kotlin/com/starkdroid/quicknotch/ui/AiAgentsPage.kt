@@ -121,7 +121,6 @@ private fun SingleAgentPanel(snap: AiAgentSnapshot, modifier: Modifier = Modifie
     }
 }
 
-/** The agent's brand mark at full size, on its accent-tinted plate. */
 @Composable
 private fun AgentBrandMark(snap: AiAgentSnapshot, accent: Color) {
     Box(
@@ -141,7 +140,6 @@ private fun AgentBrandMark(snap: AiAgentSnapshot, accent: Color) {
     }
 }
 
-/** Name (with the working dot) over the headline figure and its caption. */
 @Composable
 private fun SingleAgentIdentity(
     snap: AiAgentSnapshot,

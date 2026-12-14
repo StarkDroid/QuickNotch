@@ -134,9 +134,7 @@ internal object DockLayout {
  */
 @Immutable
 internal data class NotchMetrics(
-    /** Visible island when expanded. */
     val island: DpSize,
-    /** Visible island when collapsed. */
     val islandCollapsed: DpSize,
     /** Box the dock fills (the island itself for a top-centred notch). */
     val dockArea: DpSize,

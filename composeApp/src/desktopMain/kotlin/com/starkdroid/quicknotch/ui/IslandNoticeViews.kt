@@ -230,7 +230,6 @@ internal fun IslandNoticePreviewPage(
     }
 }
 
-/** Preview header: sender's mark and label, arrival time at the end. */
 @Composable
 private fun NoticePreviewHeader(notice: IslandNotice) {
     Row(

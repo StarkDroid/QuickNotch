@@ -37,11 +37,9 @@ internal object BinaryPlist {
         return readObject(bytes, offsets, refSize, topObject, depth = 0)
     }
 
-    /** The string at [key] of a parsed root dictionary, or null. */
     fun string(root: Any?, key: String): String? =
         ((root as? Map<*, *>)?.get(key) as? String)?.takeIf { it.isNotEmpty() }
 
-    /** The nested dictionary at [key], or null. */
     fun dict(root: Any?, key: String): Map<*, *>? = (root as? Map<*, *>)?.get(key) as? Map<*, *>
 
     private fun readObject(

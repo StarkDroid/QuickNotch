@@ -553,7 +553,6 @@ internal fun MinimalistSwitch(
     }
 }
 
-/** The pill switch's floating thumb: shadowed circle, check fades in when on. */
 @Composable
 private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
     Box(
