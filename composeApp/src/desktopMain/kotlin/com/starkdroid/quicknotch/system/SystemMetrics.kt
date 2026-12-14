@@ -86,11 +86,9 @@ internal data class SystemSample(
  */
 object SystemMetrics {
 
-    /** macOS ticks fast enough to feel live; a Windows PDH sample itself takes ~1 s. */
     private val pollMs: Long = if (HostPlatform.isWindows) 4_000L else 2_000L
     private const val ProbeTimeoutMs = 12_000L
 
-    /** Latency is probed every other tick: 4 s on macOS, 8 s on Windows. */
     private const val PingEveryTicks = 2L
 
     private var sampleTick = 0L
@@ -105,18 +103,15 @@ object SystemMetrics {
     private var pollJob: Job? = null
 
 
-    /** Widget toggle; a disabled poller does no work at all. */
     @Volatile
     private var enabled = false
 
-    /** Static facts read once per run by the platform probe. */
     @Volatile
     private var gpuName: String? = null
 
     @Volatile
     private var windowsScript: File? = null
 
-    /** Previous cumulative network counters, for the macOS throughput delta. */
     private var lastNet: NetCounters? = null
 
     internal data class NetCounters(val inBytes: Long, val outBytes: Long, val nanos: Long)
@@ -201,10 +196,6 @@ object SystemMetrics {
         )
     }
 
-    /**
-     * Both network directions share one delta, so lastNet advances once per
-     * sample; the first sample and a backwards counter are null.
-     */
     private fun netRates(net: Pair<Long, Long>?): Pair<Long?, Long?> {
         val counters = net ?: return null to null
         val now = System.nanoTime()
@@ -222,7 +213,6 @@ object SystemMetrics {
         }
     }
 
-    /** Merges a fresh sample over the previous snapshot: "failed probe keeps last value". */
     private fun emit(sample: SystemSample) {
         // A probe that was already running when the widget was switched off must
         // not resurrect the readout the toggle just cleared: the settings row
@@ -265,15 +255,10 @@ object SystemMetrics {
         }.getOrNull()
 }
 
-/** Public resolver used for the latency probe (Cloudflare, TCP 443). */
 private const val PingHost = "1.1.1.1"
 private const val PingPort = 443
 private const val PingTimeoutMs = 1_000
 
-/**
- * One TCP handshake to a public resolver, since ICMP needs root. Null on
- * timeout or no route.
- */
 private fun probePingMs(): Int? = runCatching {
     val started = System.nanoTime()
     Socket().use { socket ->

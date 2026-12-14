@@ -397,11 +397,6 @@ internal fun VisualiserStyle.label(): String = stringResource(
     }
 )
 
-/**
- * The Changelog entry owns its own update subscription: the badge flips only
- * when the updater's coarse state changes, so a download's progress ticks never
- * recompose the settings screen around it.
- */
 @Composable
 private fun ChangelogNavItem(onClick: () -> Unit) {
     val update by AppUpdates.state.collectAsState()

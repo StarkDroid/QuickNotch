@@ -35,11 +35,9 @@ internal object AnimationBudget {
     private const val HighFps = 60
     private const val LowFps = 30
 
-    /** AC: drop to 30 above this CPU percentage; resume at [AcResume]. */
     private const val AcHighLoad = 78
     private const val AcResume = 65
 
-    /** Battery: only 60 fps while genuinely quiet; resume at [BatteryResume]. */
     private const val BatteryHighLoad = 38
     private const val BatteryResume = 26
 
@@ -50,7 +48,6 @@ internal object AnimationBudget {
 
     private var scope: CoroutineScope? = null
 
-    /** Hysteresis state; starts slow until the first sample says otherwise. */
     private var fast = false
     private var lastLoggedFps = LowFps
 

@@ -38,7 +38,6 @@ import com.starkdroid.quicknotch.system.GameSession
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import org.jetbrains.compose.resources.stringResource
 
-/** One readout: a big value over a small caps caption. */
 private data class HudCell(
     val label: String,
     val value: String,
@@ -51,7 +50,6 @@ private data class HudCell(
 private val HudSidePadding = 10.dp
 private val HudDividerHeight = 14.dp
 
-/** Hard black outline around every HUD glyph, in physical pixels. */
 private const val HudTextOutlinePx = 1f
 
 /**
@@ -168,12 +166,6 @@ private fun HudCellView(cell: HudCell, transparent: Boolean, modifier: Modifier 
     }
 }
 
-/**
- * One HUD readout with a crisp 1 px black outline under the fill and the
- * transparent-mode drop shadow. The outline is what keeps the numbers legible
- * over bright game scenery; the shadow lifts them a little further. Two Text
- * layers rather than a shadow-only halo, because a shadow has no hard edge.
- */
 @Composable
 private fun HudText(
     text: String,
@@ -204,10 +196,6 @@ private fun HudText(
     }
 }
 
-/**
- * A hairline between cells, drawn only on a solid body. Transparent mode drops
- * every rule, so the strip reads as numbers floating over the game.
- */
 @Composable
 private fun HudDivider() {
     Box(
@@ -218,12 +206,5 @@ private fun HudDivider() {
     )
 }
 
-/**
- * Text shadow only in transparent mode: on a solid or blurred body the island
- * already guarantees contrast, and a shadow there would just smear the glyphs.
- * The transparent HUD has no body to lean on, so the shadow is deliberately
- * deeper than a normal caption shadow — the 1 px outline carries the edge, the
- * shadow carries the separation from busy scenery.
- */
 private fun hudShadow(transparent: Boolean): Shadow? =
     if (transparent) Shadow(Color.Black, Offset(0f, 2f), 8f) else null

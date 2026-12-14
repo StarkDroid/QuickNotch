@@ -47,7 +47,6 @@ internal object NativeResources {
         }
     }
 
-    /** ppid == 1 processes whose command carries the `/quicknotch-` path fragment. */
     private fun orphanedBridgePids(): List<Int> {
         val ps = ProcessBuilder("ps", "-eo", "pid=,ppid=,command=")
             .redirectErrorStream(true)

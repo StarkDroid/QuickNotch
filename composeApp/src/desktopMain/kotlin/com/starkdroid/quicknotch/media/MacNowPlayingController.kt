@@ -74,10 +74,6 @@ internal class MacNowPlayingController : MediaControllerBase() {
     override fun previous() = send("previoustrack")
     override fun seekTo(positionMs: Long) = Unit
 
-    /**
-     * Transport commands spawn an osascript helper and must not run on the
-     * UI thread, which would freeze both windows for the spawn.
-     */
     private fun send(command: String) {
         val binary = bridge ?: return
         ioScope.launch {

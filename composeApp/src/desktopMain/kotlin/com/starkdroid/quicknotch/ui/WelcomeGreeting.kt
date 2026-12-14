@@ -100,17 +100,11 @@ internal fun WelcomeGreeting(
     }
 }
 
-/** Ink edge position (0..1 of the text width) with a hair of lead-in and lead-out. */
 private fun writeRevealEdge(progress: Float): Float = progress * 1.04f - 0.02f
 
-/** Pen travel time: a constant writing speed, scaled by word length. */
 private fun welcomeWriteDurationMs(charCount: Int): Int =
     (charCount * WelcomeMsPerChar).coerceIn(WelcomeMinWriteMs, WelcomeMaxWriteMs)
 
-/**
- * Draws [content], then multiplies its alpha by a left-to-right gradient mask
- * that is opaque behind the pen edge and transparent ahead of it.
- */
 private fun DrawScope.drawRevealMask(
     edge: Float,
     content: () -> Unit
@@ -127,7 +121,6 @@ private fun DrawScope.drawRevealMask(
     drawContext.canvas.restore()
 }
 
-/** The warm glow riding the ink edge, so the eye follows the pen as it writes. */
 private fun DrawScope.drawPenTip(edge: Float) {
     val center = Offset((edge * size.width).coerceIn(0f, size.width), size.height * PenTipHeightFraction)
     val radius = size.height * PenTipRadiusFraction

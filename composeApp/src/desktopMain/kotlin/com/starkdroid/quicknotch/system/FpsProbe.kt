@@ -41,10 +41,8 @@ object FpsProbe {
     @Volatile
     private var captureFailureLogged = false
 
-    /** One PresentMon capture at a time; a restarting effect must not race itself. */
     private val captureLock = Mutex()
 
-    /** Resolves the packaged binary once; a missing file is a normal install. */
     private fun executable(): File? {
         if (!resolved) {
             executable = if (HostPlatform.isWindows) {
@@ -132,12 +130,6 @@ object FpsProbe {
         }
     }
 
-    /**
-     * PresentMon writes UTF-16LE on Windows (BOM FF FE); older builds may
-     * write UTF-8. `File.readText()` defaults to UTF-8 and turns every ASCII
-     * character into a NUL-separated pair, so the header search never finds
-     * `MsBetweenPresents`. Decode by BOM instead.
-     */
     private fun readCapture(file: File): String {
         val bytes = file.readBytes()
         return when {
@@ -152,7 +144,6 @@ object FpsProbe {
         }
     }
 
-    /** One diagnostic per failure run; the next success re-arms it. */
     private fun logCaptureFailure(pid: Int, output: String, outputFile: File) {
         captureFailureLogged = true
         runCatching {

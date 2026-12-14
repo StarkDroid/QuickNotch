@@ -572,9 +572,6 @@ internal fun TransportControls(
     }
 }
 
-/**
- * One flat transport button: hit area equals drawn area, no Material touch-target inflation.
- */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TransportButton(
@@ -642,10 +639,6 @@ internal val WaveformWhite = Color(0xEBFFFFFF)
 
 internal const val TAU = 6.2831855f
 
-/**
- * Fraction of the band every bar keeps when paused: a flat line across the middle, the resting
- * state of a real analyser at silence.
- */
 private const val WaveformFlatFraction = 0.12f
 
 private const val WaveformRampSec = 0.25f
@@ -762,10 +755,6 @@ private fun WaveformCanvas(
     }
 }
 
-/**
- * Precomputed band parameters (two frequencies, phases, a bass weight), hashed from the index so
- * the pattern is identical on every machine.
- */
 private class WaveformBands(private val count: Int) {
     private val freqA = FloatArray(count)
     private val freqB = FloatArray(count)

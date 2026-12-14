@@ -121,7 +121,6 @@ class WeatherApi(
         }.bodyAsText()
     }.getOrNull()
 
-    /** No match is `{}` with no `results` key — an empty list, not a failure. */
     private fun parsePlaces(body: String): GeocodeResult {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return GeocodeResult.Malformed

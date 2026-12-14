@@ -122,11 +122,6 @@ object Weather {
             }
         }
 
-    /**
-     * Resolve the position (cached fix wins, IP lookup only when there is
-     * none) and fetch the forecast into it. Null keeps the previous state —
-     * "could not fetch" is never reported as an empty sky.
-     */
     private suspend fun refreshBlocking() {
         val fix = position ?: locate() ?: run {
             if (_state.value !is WeatherState.Ready) _state.value = WeatherState.Failed
@@ -153,7 +148,6 @@ object Weather {
         }
     }
 
-    /** IP-geolocate once; a failure with a cached fix still leaves that fix. */
     private suspend fun locate(): GeoPosition? {
         return when (val found = api.locate()) {
             is LocationResult.Found ->

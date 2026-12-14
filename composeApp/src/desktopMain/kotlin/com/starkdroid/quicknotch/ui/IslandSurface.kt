@@ -56,11 +56,6 @@ internal object IslandSurface {
         )
     )
 
-    /**
-     * The blurred surface is the captured backdrop itself. The optional black
-     * tint adds contrast on bright wallpapers; with it off, the desktop's own
-     * colours show through unchanged.
-     */
     private fun blurGlass(tint: Boolean): Style = Style(
         fill = if (tint) {
             SolidColor(Color.Black.copy(alpha = BlurTintAlpha))
@@ -72,16 +67,8 @@ internal object IslandSurface {
         borderWidth = 0f
     )
 
-    /** Fixed scrim depth for the optional tint; never driven by the slider. */
     private const val BlurTintAlpha = 0.12f
 
-    /**
-     * Fine luminance grain, shared with the Windows frost: its capture bakes
-     * the same hash pattern into the blurred bitmap, and the macOS native
-     * blur path draws this tile instead, so both read as the same acrylic.
-     * Strength follows the blur slider down to [GrainFloor] at its minimum,
-     * exactly like the capture-side grain.
-     */
     private const val GrainFloor = 0.25f
     private const val MaxGrainAlpha = 0.055f
     private const val GrainTileSizePx = 256
@@ -121,10 +108,6 @@ internal object IslandSurface {
     @Volatile private var accented: Style? = null
     @Volatile private var accentedFor: Color? = null
 
-    /**
-     * Gaming transparency: no body, rim or shadow, only the HUD glyphs. Not
-     * a NotchSurface entry because it is not a user material.
-     */
     private val gameTransparent = Style(
         fill = SolidColor(Color.Transparent),
         sheen = null,
@@ -160,11 +143,6 @@ internal object IslandSurface {
         }
     }
 
-    /**
-     * Translucent-glass body with the desktop accent blended in. The tint is
-     * deliberate but restrained (roughly 15% of the full accent on the body) so
-     * the notch stays glassy rather than reading as a solid colour swatch.
-     */
     private fun buildAccented(accent: Color): Style {
         val accentRim = accent.copy(alpha = 0.7f)
         return Style(

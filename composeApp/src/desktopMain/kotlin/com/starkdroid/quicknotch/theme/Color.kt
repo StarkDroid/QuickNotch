@@ -16,13 +16,6 @@ val AccentCyan = Color(0xFF38BDF8)
 val AccentGreen = Color(0xFF22C55E)
 val AccentRed = Color(0xFFEF4444)
 
-/**
- * Theme switches behind the tokens below. Tokens are read in draw lambdas and
- * handed to native bridges, so they can't be CompositionLocals without
- * threading a context through all of it; two snapshot-backed switches keep
- * every reader reactive. The notch's own tokens above are deliberately not
- * swapped with the app theme.
- */
 private var lightMode by mutableStateOf(false)
 private var accentOverride by mutableStateOf<Color?>(null)
 

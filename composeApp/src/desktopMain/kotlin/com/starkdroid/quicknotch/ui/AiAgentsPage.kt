@@ -85,11 +85,6 @@ internal fun AiAgentsPage(
     }
 }
 
-/**
- * The one-agent layout: the brand mark leads at full size, the name and the
- * headline figure sit beside it, and the time used closes the row on the
- * right, so the page reads as a card rather than a stretched tile.
- */
 @Composable
 private fun SingleAgentPanel(snap: AiAgentSnapshot, modifier: Modifier = Modifier) {
     val accent = agentAccent(snap.kind)

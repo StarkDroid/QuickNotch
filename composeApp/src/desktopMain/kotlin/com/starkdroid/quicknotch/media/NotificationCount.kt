@@ -139,11 +139,6 @@ internal object NotificationCount {
         service
     }.getOrNull()
 
-    /**
-     * Blocks until the store changes or the backstop lapses, then re-queries
-     * once. Bursts of writes (a single arrival flushes the WAL several times)
-     * are drained for a few ms and coalesced into that one query.
-     */
     private suspend fun awaitChange(service: WatchService) {
         try {
             val key = runInterruptible { service.poll(BackstopMs, TimeUnit.MILLISECONDS) }
@@ -165,7 +160,6 @@ internal object NotificationCount {
         }
     }
 
-    /** Drains one watch key; false if the key went invalid and the watch was re-armed. */
     private fun collectChanged(key: WatchKey): Boolean {
         val changed = key.pollEvents().any { it.context()?.toString() in WatchedNames }
         if (!key.reset() && watcher != null) {
@@ -208,12 +202,6 @@ internal object NotificationCount {
         return count
     }
 
-    /**
-     * Mirrors the newest presented record into an island notice, once per
-     * record. The store is already being watched for the count, so an
-     * arrival banners at the same moment the bell badge moves. The first
-     * successful read only primes the high-water mark.
-     */
     private fun mirrorLatestBanner(db: String) {
         val (success, row) = fetchLatestRecord(db)
         if (!success) return
@@ -236,7 +224,6 @@ internal object NotificationCount {
         val dataHex: String
     )
 
-    /** (read succeeded, row?) — priming waits for a successful read. */
     private fun fetchLatestRecord(db: String): Pair<Boolean, LatestRecord?> = runCatching {
         Pair(true, fetchLatestRecordRow(db))
     }.getOrElse { Pair(false, null) }
@@ -311,7 +298,6 @@ internal object NotificationCount {
         }
     }
 
-    /** Display name from the .app path; falls back to the plist label. */
     private fun appLabel(bundleId: String, appPath: String?, plistApp: String?): String {
         appPath?.let { path ->
             File(path).name.removeSuffix(".app").takeIf { it.isNotBlank() }?.let { return it }
@@ -321,7 +307,6 @@ internal object NotificationCount {
             ?: bundleId.substringAfterLast('.').ifEmpty { bundleId }
     }
 
-    /** Spotlight lookup of the installed .app for a bundle id, cached. */
     private fun resolveAppPath(bundleId: String): String? = synchronized(bannerLock) {
         appPaths.getOrPut(bundleId) {
             if (!BundleIdRe.matches(bundleId)) {

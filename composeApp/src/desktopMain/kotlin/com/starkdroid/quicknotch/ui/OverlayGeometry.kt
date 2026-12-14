@@ -230,12 +230,6 @@ private data class PageSizes(
     val window: DpSize
 )
 
-/**
- * Expanded-page sizes. Only the agents page outgrows the shared expanded
- * island, so it is the only entry here; all other pages fall back to it and
- * keep the exact size they always had. The dock layer and window still
- * reserve the agents size so its island is never clipped by its own window.
- */
 private fun pageSizes(
     alongExpanded: Dp,
     islandDepth: Dp,

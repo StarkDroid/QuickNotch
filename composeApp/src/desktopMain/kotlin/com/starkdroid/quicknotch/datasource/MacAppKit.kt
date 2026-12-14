@@ -82,10 +82,6 @@ internal object MacAppKit {
         call("quicknotch_set_frame_top_gap", ptr, topGap)
     }
 
-    /**
-     * The window's top-left in real CG screen coordinates (top-left origin, points). AWT's
-     * `locationOnScreen` reports a cached position whose y=0 sits 30pt below the true top.
-     */
     private val originXBuf: Memory by lazy { Memory(8) }
     private val originYBuf: Memory by lazy { Memory(8) }
 
@@ -236,7 +232,6 @@ internal object MacDockPresence {
     @Volatile private var settingsVisible = false
     @Volatile private var running = false
 
-    /** One-shot focus request, armed when Settings opens and consumed by the next [applyPolicy]. */
     @Volatile private var pendingActivate = false
     private var scope: CoroutineScope? = null
 

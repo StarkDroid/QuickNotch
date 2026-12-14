@@ -18,7 +18,6 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Output of `system-battery.ps1` / `pmset -g batt` (macOS). */
 @Serializable
 private data class SystemBatteryProbe(
     @SerialName("present") val present: Boolean = false,
@@ -52,7 +51,6 @@ data class SystemBattery(
         private val _state = MutableStateFlow<SystemBattery?>(null)
         val state: StateFlow<SystemBattery?> = _state.asStateFlow()
 
-        /** Whether the machine has a battery; gates the settings toggle so desktops never offer a dead control. */
         private val _hasBattery = MutableStateFlow(false)
         val hasBattery: StateFlow<Boolean> = _hasBattery.asStateFlow()
 
@@ -118,7 +116,6 @@ data class SystemBattery(
             _state.value = SystemBattery(level.coerceIn(0, 100), snap.charging, snap.onAc)
         }
 
-        /** Parses `pmset -g batt` output, e.g. "87%; charging; 0:00 remaining present: true". */
         private fun probeMac() {
             val raw = runProcess(listOf("pmset", "-g", "batt"), MacProbeTimeoutMs) ?: return
             val parsed = parseMacBattery(raw)

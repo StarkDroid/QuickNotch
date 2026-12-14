@@ -31,10 +31,8 @@ data class GameSession(
  */
 object GameDetector {
 
-    /** macOS: cheap in-process probe. */
     private const val MacPollMs = 1_500L
 
-    /** Probe misses tolerated before the session ends (~3 s). */
     private const val MissingProbesBeforeIdle = 2
 
     private const val WindowsScriptResource = "windows/game-detect.ps1"
@@ -104,10 +102,6 @@ object GameDetector {
         }
     }
 
-    /**
-     * Translates game-detect.ps1 lines into sessions; a watcher that cannot
-     * start leaves the detector silent.
-     */
     private suspend fun watchWindows() {
         val script = NativeResources.extract(WindowsScriptResource, ".ps1")
         if (script == null) {
@@ -139,10 +133,6 @@ object GameDetector {
         }
     }
 
-    /**
-     * Reads one protocol line per watcher tick. Blocking on purpose: `stop()`
-     * destroys the process, which closes this stream and unblocks the read.
-     */
     private fun consumeWindowsLines(reader: java.io.BufferedReader, isActive: () -> Boolean) {
         var misses = 0
         while (isActive()) {
@@ -151,7 +141,6 @@ object GameDetector {
         }
     }
 
-    /** One protocol line → the updated miss counter (see [consumeWindowsLines]). */
     private fun applyWindowsLine(line: String, misses: Int): Int {
         val session = parseLine(line)
         if (session != null) {
@@ -163,7 +152,6 @@ object GameDetector {
         return next
     }
 
-    /** `1|name|pid` → a session; anything else is a miss. */
     private fun parseLine(line: String): GameSession? = line
         .takeIf { it.contains('|') }
         ?.trim()
@@ -177,7 +165,6 @@ object GameDetector {
             }
         }
 
-    /** StateFlow dedupes, so an unchanged session costs no recomposition. */
     private fun publish(session: GameSession?) {
         if (_game.value?.name != session?.name || _game.value?.pid != session?.pid) {
             _game.value = session

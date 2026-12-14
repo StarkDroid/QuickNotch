@@ -101,5 +101,4 @@ internal fun cursorInWindowRect(
     }
 }
 
-/** Lower bound for the px-per-point conversion, matching the passthrough gate. */
 private const val MinDensityScale = 0.25f

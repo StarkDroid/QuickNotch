@@ -90,7 +90,6 @@ object ReleaseApi {
             ?: release.assets.firstOrNull { it.name.endsWith(".exe", ignoreCase = true) }
     }
 
-    /** Two DMGs ship per release (`-arm64` / `-x64`); an unlabelled DMG counts as universal. */
     private fun macAsset(release: LatestRelease): UpdateAsset? {
         val images = release.assets.filter { it.name.endsWith(".dmg", ignoreCase = true) }
         if (images.isEmpty()) return null

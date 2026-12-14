@@ -111,17 +111,14 @@ internal fun IdleClockRow(
     val shownNotificationCount = rememberLastNonNull(notificationCount)
     val shownCalendarCount = rememberLastNonNull(calendarEventCount.takeIf { it > 0 })
 
-    // Date, separator, time and the battery ring all occupy the same
-    // fixed-height frame, so their vertical centres always coincide no matter
-    // what the font's line box reports — the default typography inflates the
+    // One fixed-height frame keeps every vertical centre identical no matter
+    // what the font's line box reports: the default typography inflates the
     // text box and would otherwise push the glyphs below the ring's centre.
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
     ) {
-        // Current conditions cap the row on the left: glyph + temperature
-        // ahead of the date, mirroring how the expanded page leads with now.
         // Hidden until a forecast loads rather than showing a false "--°".
         BurstIndicator(visible = weather != null) {
             shownWeather?.let {
@@ -153,13 +150,9 @@ internal fun IdleClockRow(
                 weight = FontWeight.SemiBold
             )
         }
-        // Connected device battery right beside the date/time stamps, gated
-        // by the same quickview indicator toggle as the music-state battery.
         BurstIndicator(visible = battery != null) {
             shownBattery?.let { AudioBatteryRing(it, Modifier.size(IndicatorFrame)) }
         }
-        // The machine's own battery (laptops): the same ring design, gated by
-        // its own collapsed-only toggle, and shown only beside the clock.
         BurstIndicator(visible = deviceBattery != null) {
             shownDeviceBattery?.let { current ->
                 LevelRing(
@@ -178,27 +171,21 @@ internal fun IdleClockRow(
         BurstIndicator(visible = aiAgent != null) {
             shownAgent?.let { AgentLevelRing(it, Modifier.size(IndicatorFrame)) }
         }
-        // Unread notifications cap the row, farthest right, past the rings —
-        // the bell + badge mirror the macOS Dock's badge count and only render
+        // The bell + badge mirror the macOS Dock's badge count and only render
         // while that count is readable.
         BurstIndicator(visible = notificationCount != null) {
             shownNotificationCount?.let { NotificationIndicator(count = it, tint = tint) }
         }
-        // The calendar badge caps the row. It lives in this branch too or the
-        // pill disagrees with its own sizer: quickViewIndicatorSlots counts the
-        // slot whenever a count exists, so a branch that does not draw it widens
-        // the notch and shows nothing -- pitfall 15, again.
+        // Draws in this branch too or the pill disagrees with its own sizer:
+        // quickViewIndicatorSlots counts the slot whenever a count exists, so a
+        // branch that does not draw it widens the notch and shows nothing --
+        // pitfall 15, again.
         BurstIndicator(visible = calendarEventCount > 0) {
             CalendarDayIndicator(count = shownCalendarCount ?: 0)
         }
     }
 }
 
-/**
- * The last non-null [value] seen. Exit animations need the outgoing element's
- * data after the input has already gone null (toggle-off), otherwise the
- * exiting content renders empty from its first frame.
- */
 @Composable
 private fun <T> rememberLastNonNull(value: T?): T? {
     var last by remember { mutableStateOf(value) }
@@ -281,11 +268,6 @@ internal fun BurstIndicator(
     }
 }
 
-/**
- * The element itself mid-dissolve: it fades out early on the way out (leaving
- * the sparks to carry the eye) and materializes late on the way in (after the
- * converging sparks), while the spark canvas keeps drawing at full strength.
- */
 @Composable
 private fun DissolvingContent(
     visible: Boolean,
@@ -319,13 +301,6 @@ private fun DissolvingContent(
     }
 }
 
-/**
- * Sparks for one dissolve frame, seeded from points across the element's own
- * area. The dispersal rides a radial wave: sparks near the middle leave first
- * and the edge follows a beat later, each arcing out along a curved, softly
- * eased path, so the element melts into a drifting cloud rather than popping
- * as one synchronized burst. Reappearing runs the same motion in reverse.
- */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     progress: Float,
     visible: Boolean,
@@ -381,7 +356,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     }
 }
 
-/** Stable per-spark pseudo-random value in [0, 1]; same seed, same frame. */
 private fun hash01(i: Int, salt: Int): Float {
     var x = i * 374761393 + salt * 668265263
     x = (x xor (x ushr 13)) * 1274126177
@@ -425,10 +399,6 @@ internal fun NotificationIndicator(
     }
 }
 
-/**
- * Centres a clock fragment in the ring's frame; a tight line height keeps
- * it on the centreline.
- */
 @Composable
 private fun ClockTextFrame(
     text: String,

@@ -98,7 +98,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
-/** File lock held for the whole process lifetime; released on exit. */
 private var instanceLockChannel: FileChannel? = null
 
 private const val LockAttempts = 8
@@ -106,7 +105,6 @@ private const val RetryLockMs = 200L
 private const val StopTimeoutMs = 3_000L
 private const val StartTimeSlackMs = 1_000L
 
-/** Set by the Gradle `run` task, never by an installed build. */
 private fun isDevRun(): Boolean = System.getenv("QUICKNOTCH_DEV_RUN") == "1"
 
 private data class LockOwner(val pid: Long, val startedAt: Long)
@@ -126,10 +124,6 @@ private fun writeLockOwner() {
     }
 }
 
-/**
- * Stops the previous app instance so a developer run replaces it. The owner
- * file records the PID *and* its start time, so a recycled PID is never killed.
- */
 private fun replacePreviousRun(): Boolean {
     val owner = readLockOwner()
     val previous = owner?.let { ProcessHandle.of(it.pid).orElse(null) }
@@ -147,12 +141,6 @@ private fun replacePreviousRun(): Boolean {
     return replaced
 }
 
-/**
- * Ensures one notch: a second process would stack an identical overlay that reads as a single
- * frozen pill. A Gradle dev run takes over the running instance instead, so `./gradlew run`
- * always shows the freshly built tree rather than silently leaving the previous build on
- * screen. Fails open, since a lock hiccup must never prevent launch.
- */
 private fun takeInstanceLock(): Boolean = try {
     val lockFile = AppPaths.configDir.resolve("instance.lock")
     lockFile.parentFile?.mkdirs()
@@ -455,10 +443,6 @@ fun main(args: Array<String>) {
     }
 }
 
-/**
- * Hosts the transparent overlay on one fixed footprint: resizing it on macOS flashes white and
- * skips frames, so the island grows inside a stable window. Size and position land in one effect.
- */
 @Composable
 private fun NotchOverlayWindow(
     repository: FavoritesRepository,
@@ -650,7 +634,6 @@ private fun NotchOverlayWindow(
     }
 }
 
-/** The brand mark shared by the tray and every window, with a hand-drawn fallback if the resource is missing. */
 private fun loadQuickNotchIcon(): ImageBitmap {
     return try {
         ClassLoader.getSystemResourceAsStream("quicknotch-tray.png")?.use {

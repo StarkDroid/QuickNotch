@@ -58,7 +58,6 @@ internal suspend fun streamToFile(
     }
 }
 
-/** Whole-percent progress; reports only when the integer percent changes. */
 private fun reportProgress(
     done: Long,
     total: Long,

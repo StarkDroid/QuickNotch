@@ -27,9 +27,6 @@ internal class WindowPassthrough private constructor(
     private val impl: WindowPassthroughPlatform
 ) : AutoCloseable {
 
-    /**
-     * The island's touch target in window pixels, or null for "the whole window is interactive".
-     */
     @Volatile
     private var islandRect: Rectangle? = null
 
@@ -168,17 +165,6 @@ internal fun resolveMacWindowPtr(window: Window): Long? {
     return null
 }
 
-/**
- * The overlay is one rectangular window, so only the island should take input.
- * `WS_EX_TRANSPARENT` on a layered window makes every click pass to whatever
- * sits underneath. `WM_NCHITTEST`/`HTTRANSPARENT` cannot do this: Windows only
- * forwards that result to windows in the owning thread, so clicks over the
- * margin never reached another app.
- *
- * A transparent window sees no mouse messages, so a small cursor poll flips
- * the style as the pointer enters and leaves the island. The style is written
- * only on a crossing; a resting cursor costs nothing.
- */
 private class Win32ClickThrough(private val window: Window) : WindowPassthroughPlatform {
 
     override val pollsCursor = true
@@ -189,7 +175,6 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
         }
     }
 
-    /** Last value pushed to the window; false means the island takes input. */
     private var clickThrough = false
 
     private var reported = false
@@ -220,11 +205,6 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
         setClickThrough(!interactive)
     }
 
-    /**
-     * AWT can clear `WS_EX_NOACTIVATE` after the frame is shown. Re-check on the
-     * poll and write only when the bit is missing, so a click on the island never
-     * pulls focus off the app the user is typing into.
-     */
     private fun ensureNoActivate() {
         val h = hwnd ?: return
         val handle = WinDef.HWND(Pointer(h))
@@ -234,7 +214,6 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
         }
     }
 
-    /** Physical px end to end: the cursor, the window origin and the island rect. */
     private fun cursorOver(rect: Rectangle): Boolean {
         val h = hwnd
         val point = WinDef.POINT()
@@ -315,11 +294,6 @@ private class Win32ClickThrough(private val window: Window) : WindowPassthroughP
     }
 }
 
-/**
- * ignoresMouseEvents has no per-region form, so the window stays transparent
- * unless the real cursor is over the island. The cursor check uses the
- * bridge's CG origin.
- */
 private class MacClickThrough(private val window: Window) : WindowPassthroughPlatform {
 
     override val pollsCursor = true
@@ -340,7 +314,6 @@ private class MacClickThrough(private val window: Window) : WindowPassthroughPla
     private val unavailable by lazy { nsWindowPtr == null || !MacAppKit.windowResponds(nsWindowPtr!!) }
     private var reported = false
 
-    /** Log the fail-soft reason once; never spam a 30 ms poll. */
     private fun reportOnce() {
         if (!reported) {
             reported = true
@@ -348,7 +321,6 @@ private class MacClickThrough(private val window: Window) : WindowPassthroughPla
         }
     }
 
-    /** The last value we sent to `setIgnoresMouseEvents:` (avoids redundant calls). */
     private var ignoring = false
 
     override fun apply(rect: Rectangle?) {
@@ -371,10 +343,6 @@ private class MacClickThrough(private val window: Window) : WindowPassthroughPla
         }
     }
 
-    /**
-     * The window's top-left in real CG screen coordinates, or AWT's cached
-     * location when the native side can't answer (bridge missing, first frames).
-     */
     private fun realOrigin(): Point {
         val ptr = nsWindowPtr
         val cg = if (ptr != null) MacAppKit.windowCgOrigin(ptr) else null

@@ -61,7 +61,6 @@ import java.time.format.DateTimeFormatter
  * rides at the default expanded size, so its text budget is fixed).
  */
 
-/** Headline for the banner and preview: agents read as a finished task. */
 @Composable
 private fun noticeHeadline(notice: IslandNotice): String = when {
     notice.isAgentFinished -> stringResource(Res.string.agent_finished_work, notice.appLabel)
@@ -69,7 +68,6 @@ private fun noticeHeadline(notice: IslandNotice): String = when {
     else -> notice.appLabel
 }
 
-/** Sender's mark: agent brand glyph, real app icon, or the bell fallback. */
 @Composable
 private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
     val kind = notice.agentKind
@@ -110,7 +108,6 @@ private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
     }
 }
 
-/** Loads the source app's icon once per notice; null while loading. */
 @Composable
 private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
     var bitmap by remember(notice.id) { mutableStateOf<ImageBitmap?>(null) }
@@ -262,7 +259,6 @@ private fun NoticePreviewHeader(notice: IslandNotice) {
     }
 }
 
-/** Local arrival time, HH:mm. */
 private fun noticeTimeLabel(epochMillis: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())

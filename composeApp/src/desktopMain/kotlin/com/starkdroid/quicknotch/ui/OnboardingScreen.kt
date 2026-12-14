@@ -98,7 +98,6 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_step_of
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_title
 
-/** Choices apply immediately, so skipping a later step keeps earlier ones. */
 private enum class OnboardingStep(val index: Int) {
     Welcome(0),
     Style(1),
@@ -114,11 +113,6 @@ private enum class OnboardingStep(val index: Int) {
         }
 }
 
-/**
- * The flow's steps on this platform: the Full Disk Access step only exists
- * where the permission does (macOS), so other platforms never see a
- * permission page for access they cannot grant or need.
- */
 private fun onboardingSteps(): List<OnboardingStep> =
     if (HostPlatform.isMac) {
         OnboardingStep.entries.toList()
@@ -458,7 +452,6 @@ internal fun OnboardingScreen(
     }
 }
 
-/** Segmented progress: flat solid fills, current + done in accent. */
 @Composable
 private fun OnboardingProgress(current: OnboardingStep, steps: List<OnboardingStep>) {
     Row(
@@ -488,16 +481,10 @@ private fun islandWidthFor(step: OnboardingStep, pinnedCount: Int): Dp = when (s
 
 private fun islandHeightFor(step: OnboardingStep, style: NotchStyle): Dp = when {
     step == OnboardingStep.Apps -> 56.dp
-    // Collapsed drag handle: the slim 8dp bar, exactly as the real pill sits.
     style == NotchStyle.DRAG_HANDLE -> DockLayout.DragHandleHeightDp.dp
     else -> 30.dp
 }
 
-/**
- * What the carried notch shows, per step. The collapsed drag handle shows only
- * its grabber line -- matching QuickView exactly -- in every step it is
- * collapsed for.
- */
 @Composable
 private fun NotchPreviewContent(
     step: OnboardingStep,
@@ -704,10 +691,6 @@ private fun StyleCards(
     }
 }
 
-/**
- * One capability card; row siblings stretch to the tallest, so wrapped
- * labels do not clip. wide is the gaming banner.
- */
 @Composable
 private fun FeatureCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,

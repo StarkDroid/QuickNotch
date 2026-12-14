@@ -68,10 +68,6 @@ object GoogleCalendar {
     // cannot register an https redirect URI at all.
     private const val CLIENT_ID = OAuthConfig.CLIENT_ID
 
-    /**
-     * Injected at build time; empty means the build says it has no Google client instead of starting
-     * a flow it cannot finish. A shipped binary can be made to give it up, but it authorizes nothing alone.
-     */
     private const val CLIENT_SECRET = OAuthConfig.CLIENT_SECRET
 
     private val hasClient: Boolean
@@ -90,7 +86,6 @@ object GoogleCalendar {
     private val webConnectUrl: String get() = "$webBase/connect"
     private val webCallbackUrl: String get() = "$webBase/oauth/callback"
 
-    /** Read-only calendar, plus the address used to label the connection. */
     private const val SCOPE =
         "https://www.googleapis.com/auth/calendar.readonly " +
             "https://www.googleapis.com/auth/userinfo.email"
@@ -100,7 +95,6 @@ object GoogleCalendar {
 
     private const val CONNECT_TIMEOUT_MS = 5 * 60 * 1000L
 
-    /** Per-stage tracing for the consent handshake, the one flow that is opaque from outside. */
     private const val VERBOSE = true
 
     /** Reason keys; the UI maps them to localized strings. */
@@ -122,7 +116,6 @@ object GoogleCalendar {
     /** Tokens work but the Calendar API is not enabled for the project, so every read gets a 403. */
     const val REASON_API_DISABLED = "api_disabled"
 
-    /** One client for the process: it owns a connection pool and a selector thread. */
     private val api = CalendarApi(CLIENT_ID, CLIENT_SECRET)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -132,14 +125,9 @@ object GoogleCalendar {
     private val _state = MutableStateFlow<CalendarState>(CalendarState.Disconnected)
     val state: StateFlow<CalendarState> = _state.asStateFlow()
 
-    /** The event whose ticker is up right now, resolved here so the notch only reads a flow. */
     private val _ticker = MutableStateFlow<CalendarEvent?>(null)
     val ticker: StateFlow<CalendarEvent?> = _ticker.asStateFlow()
 
-    /**
-     * "Now" sampled once a minute, so derived values decay as events end; one write per minute
-     * beats recomposing on every 1s loop pass.
-     */
     private val _minuteTick = MutableStateFlow(System.currentTimeMillis() / 60_000L * 60_000L)
     val minuteTick: StateFlow<Long> = _minuteTick.asStateFlow()
 
@@ -157,14 +145,9 @@ object GoogleCalendar {
 
     private var cached: Tokens? = null
 
-    /** Why the last [connect] attempt gave up, as one of the REASON_ keys. */
     private var connectFailure: String = REASON_AUTH
     private var connectJob: Job? = null
     private var pendingCallback: CompletableFuture<String>? = null
-    /**
-     * The exact `state` string this attempt sent Google: it carries the loopback port, so a
-     * callback without it (or with a stale one) is refused.
-     */
     private var expectedState: String? = null
     private var cancelledByUser = false
     private var tickerJob: Job? = null
@@ -192,7 +175,6 @@ object GoogleCalendar {
         startPolling()
     }
 
-    /** A 1s tick that writes only when the answer changes; an unchanged value costs no recomposition. */
     private fun startTicker() {
         if (tickerJob != null) return
         tickerJob = scope.launch {
@@ -295,10 +277,6 @@ object GoogleCalendar {
     }
 
 
-    /**
-     * The whole consent handshake in one try: a throw while setting up the listener must not leave
-     * the state stranded on [CalendarState.Connecting].
-     */
     private suspend fun authorize(): Tokens? {
         val verifier = randomUrlToken(64)
         val challenge = base64Url(sha256(verifier))
@@ -398,10 +376,6 @@ object GoogleCalendar {
         }
     }
 
-    /**
-     * Hand-rolled on a plain [ServerSocket]: the jlink runtime has no `jdk.httpserver`, so HttpServer
-     * threw `NoClassDefFoundError` in the packaged app and nowhere else.
-     */
     private fun serveCallback(server: ServerSocket) {
         server.accept().use { socket ->
             socket.soTimeout = 15_000
@@ -454,7 +428,6 @@ object GoogleCalendar {
         }
     }
 
-    /** What stays here is the platform-shaped part: what a refusal means for the widget. */
     private suspend fun exchangeCode(code: String, redirect: String, verifier: String): Tokens? =
         when (val result = api.exchangeCode(code, redirect, verifier)) {
             is OAuthResult.Tokens -> Tokens(
@@ -480,7 +453,6 @@ object GoogleCalendar {
             }
         }
 
-    /** A null refresh token means we cannot renew: a dead connection, so the caller treats it as revoked. */
     private suspend fun refreshed(previous: Tokens): Tokens? {
         // Nothing to send without the build's secret; `revoked()` turns that into
         // the "no client configured" message and keeps the stored grant.
@@ -501,7 +473,6 @@ object GoogleCalendar {
         }
     }
 
-    /** One day fetch, with every failure mode logged. */
     private suspend fun fetchDay(tokens: Tokens): FetchOutcome {
         return when (val result = api.events(tokens.accessToken, fetchFromMillis())) {
             is EventsResult.Ok -> {
@@ -528,7 +499,6 @@ object GoogleCalendar {
         }
     }
 
-    /** A 403 naming a disabled API is a missing console step, not a network problem. */
     private fun classifyFetchFailure(status: Int, detail: String?): String {
         if (status == 403) {
             val d = detail?.lowercase().orEmpty()
@@ -537,16 +507,13 @@ object GoogleCalendar {
         return REASON_NETWORK
     }
 
-    /** The day, or the reason key it could not be fetched under. */
     private sealed interface FetchOutcome {
         data class Ok(val events: List<CalendarEvent>) : FetchOutcome
         data class Failed(val reason: String) : FetchOutcome
     }
 
-    /** One refresh at a time: overlapping refreshes race the token file and a rotating server invalidates one. */
     private val refreshMutex = Mutex()
 
-    /** Observable "a day fetch is running", for the spinner and the page's loading state. */
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -607,7 +574,6 @@ object GoogleCalendar {
         )
     }
 
-    /** Google withdrew access (refresh token dead): forget it so the UI can re-prompt. */
     private fun revoked() {
         if (!hasClient) {
             // Not a revoked grant: this build cannot renew at all, so keep the
@@ -677,13 +643,8 @@ object GoogleCalendar {
     }
 
 
-    /** Google answering a consent redirect with a refusal. */
     private class GoogleAuthException(val error: String, val description: String?) : Exception(error)
 
-    /**
-     * The client id this build exchanges with, so a refusal can be read
-     * against the console.
-     */
     private fun resultForLog(): String = CLIENT_ID
 
     private fun classifyTokenRefusal(refusal: OAuthResult.Refused): String {
@@ -697,10 +658,6 @@ object GoogleCalendar {
         }
     }
 
-    /**
-     * Consent refusal and Cancel share access_denied; the description tells
-     * them apart. Unknown refusals stay REASON_AUTH.
-     */
     private fun classifyConsentRefusal(failure: GoogleAuthException): String {
         if (failure.error != "access_denied") return REASON_AUTH
         val description = failure.description?.lowercase().orEmpty()
@@ -709,7 +666,6 @@ object GoogleCalendar {
         return if (blockedByTesting) REASON_NOT_VERIFIED else REASON_CANCELLED
     }
 
-    /** `a=1&b=2` to a map, decoding percent-escapes. */
     private fun queryParams(raw: String?): Map<String, String> =
         raw.orEmpty().split("&").filter { it.isNotBlank() }.associate { pair ->
             val key = pair.substringBefore("=")

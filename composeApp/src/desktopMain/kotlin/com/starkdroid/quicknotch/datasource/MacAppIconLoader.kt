@@ -23,7 +23,6 @@ object MacAppIconLoader {
         dir
     }
 
-    /** ICNS chunk type -> pixel size for the PNG representations an archive can hold. */
     private val ICNS_PNG_SIZES = mapOf(
         "ic04" to 16, "icp4" to 16, "ic05" to 32, "icp5" to 32, "icp6" to 64,
         "ic11" to 64, "ic07" to 128, "ic08" to 256, "ic12" to 256,
@@ -63,10 +62,6 @@ object MacAppIconLoader {
         return MacInstalledAppsScanner.bundleIconFile(bundle)
     }
 
-    /**
-     * Decodes the smallest PNG chunk that covers the cache cap (a 1024px decode for a 38dp draw is what
-     * made scrolling stutter); JPEG2000-only archives return null so [convertWithSips] takes over.
-     */
     private fun parseIcnsPng(icns: File?): ImageBitmap? {
         if (icns == null || !icns.isFile) return null
 

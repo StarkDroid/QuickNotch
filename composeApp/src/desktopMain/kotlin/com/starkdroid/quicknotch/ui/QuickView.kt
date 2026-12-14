@@ -136,8 +136,6 @@ internal fun QuickView(
                     .background(handleTint(surface))
             )
         } else if (media != null) {
-            // Disc left, title centred, volume and device battery right; the pill is
-            // not interactive, so no transport here.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -156,8 +154,6 @@ internal fun QuickView(
                     size = 20.dp,
                     modifier = discModifier
                 )
-                // The title shares the rings' 22dp frame; with the waveform on, title and
-                // bars stack inside it.
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -265,10 +261,6 @@ internal fun QuickView(
     }
 }
 
-/**
- * Reports a wrapping row's content width, including its insets, to the
- * island sizer.
- */
 @Composable
 private fun WrapWidthReporter(
     onWrapWidthChange: (Dp?) -> Unit,
@@ -315,7 +307,6 @@ internal data class NotchOutlineSpec(
     val outerPad: Dp = 0.dp
 )
 
-/** A soft follow for the 250 ms progress clock; no overshoot on playback. */
 private val ProgressOutlineSpring = spring(
     dampingRatio = 0.9f,
     stiffness = 120f,

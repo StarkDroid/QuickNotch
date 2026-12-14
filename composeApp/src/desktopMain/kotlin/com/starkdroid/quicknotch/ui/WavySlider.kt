@@ -98,7 +98,6 @@ internal fun WavySlider(
     }
 }
 
-/** Geometry of the slider's sine track, shared by both drawn segments. */
 private data class WaveLane(
     val left: Float,
     val laneW: Float,
@@ -108,10 +107,6 @@ private data class WaveLane(
     val stepPx: Float
 )
 
-/**
- * The track from [left] up to [endX], tapered at both ends so it meets the
- * thumb and the row edge without a visible step.
- */
 private fun WaveLane.pathTo(endX: Float): Path {
     val path = Path()
     var x = left
@@ -127,11 +122,6 @@ private fun WaveLane.pathTo(endX: Float): Path {
     return path
 }
 
-/**
- * Press and drag along the slider lane, reporting the value under the
- * pointer and whether a press is in flight (the track stays straight while
- * it is, even if the pointer wanders off the row mid-drag).
- */
 private fun Modifier.sliderDrag(
     valueRange: ClosedFloatingPointRange<Float>,
     span: Float,

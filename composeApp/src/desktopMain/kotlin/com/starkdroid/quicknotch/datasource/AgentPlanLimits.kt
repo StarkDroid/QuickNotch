@@ -42,13 +42,6 @@ internal object AgentPlanLimits {
 
     // ---------- Claude ----------
 
-    /**
-     * `plan-usage-history.json` keeps a month of samples, each a timestamp and
-     * a percent per window (`fh` five-hour session, `sd` weekly, `so`/`sn`
-     * model-scoped weeks). The newest sample is used while it can still say
-     * something: a session reading expires with its five hours, a weekly one
-     * after a day without a renewal date to reason about.
-     */
     private fun claudePercent(): Int? {
         val file = if (HostPlatform.isMac) {
             File(homeDir(), "Library/Application Support/Claude/plan-usage-history.json")
@@ -83,7 +76,6 @@ internal object AgentPlanLimits {
 
     // ---------- Codex ----------
 
-    /** The newest session log, scanned at most once a minute, carries the latest windows. */
     private fun codexPercent(): Int? {
         val now = System.currentTimeMillis()
         if (now - codexScanAt >= ScanIntervalMs) {
@@ -102,12 +94,6 @@ internal object AgentPlanLimits {
         return codexPercent
     }
 
-    /**
-     * Each `token_count` event repeats `rate_limits` with `primary` and
-     * `secondary` windows (`used_percent`), or a Business account's own
-     * individual allowance as `remaining_percent`. The tightest window is the
-     * one the ring shows.
-     */
     private fun readCodexLimit(file: File): Int? {
         val text = readTail(file)
         val marker = text.lastIndexOf("\"rate_limits\"")
@@ -139,7 +125,6 @@ internal object AgentPlanLimits {
         }
     }
 
-    /** The `{...}` object starting at [start], tolerant of braces inside strings. */
     private fun balancedObjectAt(text: String, start: Int): String? {
         var depth = 0
         var inString = false

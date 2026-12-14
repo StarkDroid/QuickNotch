@@ -24,7 +24,6 @@ internal class OverlayPager(
     /** Scroll pixels required to flip one page. */
     val stepPx: Float,
     private val scope: CoroutineScope,
-    /** Peak sideways displacement of the denial shake, in pixels. */
     private val shakePx: Float
 ) {
 
@@ -34,7 +33,6 @@ internal class OverlayPager(
     /** Holds Compose's `showDock` so wheel input can be gated on it outside composition. */
     val dockVisible = mutableStateOf(false)
 
-    /** Sideways denial-shake offset in pixels; read by the island layer. */
     private val shakeAnim = Animatable(0f)
     val shake: State<Float> = shakeAnim.asState()
 
@@ -42,10 +40,6 @@ internal class OverlayPager(
     private var shakeJob: Job? = null
     private var lastShakeNanos = 0L
 
-    /**
-     * Quiet gap after which the previous burst is over and the next swipe
-     * (or wheel notch stream) can take effect.
-     */
     private val gestureGapNs = 40_000_000L
     private var lastEventNanos = 0L
     private var burstFlipped = false
@@ -77,11 +71,6 @@ internal class OverlayPager(
         }
     }
 
-    /**
-     * One prominent sideways shake per gesture, and at most one per second:
-     * edge scrolls arriving while it runs or within the cooldown (trackpad
-     * momentum tails) are swallowed instead of retriggering it endlessly.
-     */
     private fun denyScroll() {
         val now = System.nanoTime()
         if (shakeJob?.isActive == true || now - lastShakeNanos < ShakeCooldownNs) return

@@ -19,17 +19,13 @@ internal class WindowsSmtcController : MediaControllerBase() {
     @Volatile
     private var script: File? = null
 
-    /** Content id the last poll reported, and the art gate for the next one
-     *  ('0' fetch wanted / '1' held / '2' tried, none available). */
     private var statusId = ""
     private var statusHaveArt = "0"
 
-    /** Latest seek awaiting execution, and whether the drain loop is alive. */
     private val seekGate = Any()
     private var pendingSeekMs: Long? = null
     private var seekRunning = false
 
-    /** Last toggle/skip spawn, so rapid clicks cannot flood PowerShell. */
     private var lastUnitNanos = 0L
 
     override fun start() {
@@ -71,10 +67,6 @@ internal class WindowsSmtcController : MediaControllerBase() {
         }
     }
 
-    /**
-     * The next poll's art gate: 1 held, 2 fetch came back empty, 0 wanted.
-     * Passed as separate argv.
-     */
     private fun statusArguments(): List<String> =
         listOf("status", statusId, statusHaveArt)
 
@@ -129,10 +121,6 @@ internal class WindowsSmtcController : MediaControllerBase() {
         ioScope.launch { runCatching { invoke(arguments) } }
     }
 
-    /**
-     * One script spawn with a deadline and a concurrent stdout drain; art
-     * transfers exceed the pipe buffer, so wait-then-read would deadlock.
-     */
     private fun invoke(arguments: List<String>): String? {
         val file = script ?: return null
         val command = buildList {
@@ -161,21 +149,14 @@ internal class WindowsSmtcController : MediaControllerBase() {
     }
 
     companion object {
-        /** Deadline for one script run — spawn + WinRT query + art transfer. */
         private const val BRIDGE_TIMEOUT_MS = 4_000L
 
-        /** Minimum gap between toggle/skip spawns; rapid clicks are dropped. */
         private const val UnitMinIntervalNanos = 300_000_000L
 
-        /** Status poll cadence by playback state (see the start loop). */
         private const val PollPlayingMs = 1_000L
         private const val PollPausedMs = 2_500L
         private const val PollIdleMs = 5_000L
 
-        /**
-         * One daemon thread drains every spawn; a killed wedge frees it for the
-         * next poll.
-         */
         private val reader = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "quicknotch-smtc-io").apply { isDaemon = true }
         }

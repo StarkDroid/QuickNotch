@@ -137,7 +137,6 @@ object AppLauncher {
         }
     }
 
-    /** Spawns the hand-off and reaps it; `open` exits non-zero when it cannot pass the URL on. */
     private fun spawnAndReap(vararg command: String): Boolean = runCatching {
         val process = ProcessBuilder(*command).start()
         // Drain the child's pipes so a chatty one cannot fill them and wedge.

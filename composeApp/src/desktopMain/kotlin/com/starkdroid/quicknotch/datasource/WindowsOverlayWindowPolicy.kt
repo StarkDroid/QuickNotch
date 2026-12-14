@@ -22,14 +22,12 @@ internal class WindowsOverlayWindowPolicy private constructor(
     private val window: Window
 ) : AutoCloseable {
 
-    /** AWT peer HWND, re-resolved if the peer is ever recreated. */
     @Volatile
     private var handle: WinDef.HWND? = resolveHandle()
 
     @Volatile
     private var wantedAlwaysOnTop = false
 
-    /** Whether this policy (not AWT) put the window into the topmost band. */
     @Volatile
     private var forcedTopmost = false
 
@@ -99,10 +97,8 @@ internal class WindowsOverlayWindowPolicy private constructor(
     }
 
     companion object {
-        /** Idle re-assert: cheap insurance against a window change demoting us. */
         private const val IdleTickMs = 1_500L
 
-        /** While a game owns the screen, recover from a game re-raise fast. */
         private const val GamingTickMs = 250L
 
         // `Pointer(-1L)`, not `Pointer.createConstant(-1)`: the latter arrives as an invalid handle

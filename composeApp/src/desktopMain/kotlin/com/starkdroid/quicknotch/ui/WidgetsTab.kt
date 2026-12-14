@@ -655,11 +655,6 @@ private fun GameMetricRow(config: NotchConfig, onUpdate: ((NotchConfig) -> Notch
     }
 }
 
-/**
- * One metric in the HUD's per-cell switch row: a compact chip that reads as a
- * checkbox (selected = accent fill and border), so five of them fit on one line
- * instead of five full switch rows.
- */
 @Composable
 private fun GameMetricChip(label: String, selected: Boolean, onToggle: (Boolean) -> Unit) {
     Box(

@@ -253,25 +253,12 @@ internal object AiAgents {
         )
     }
 
-    /**
-     * Turn boundary reached and nothing written since the grace window. The
-     * append must also be recent: a stale boundary from an old transcript
-     * (or a different instance's store) says nothing about current activity,
-     * and must not veto a genuinely busy process.
-     */
     private fun isTurnEnded(awaitingUser: Boolean?, lastAppendMillis: Long, now: Long): Boolean {
         val quietMs = now - lastAppendMillis
         return awaitingUser == true && lastAppendMillis > 0 &&
             quietMs > AwaitingIdleGraceMs && quietMs <= AwaitingTrustWindowMs
     }
 
-    /**
-     * "Working" for one agent this tick. Transcript appends are the primary
-     * signal (a prompt lands instantly, steps/tool calls keep writing); CPU
-     * delta only counts when [cpuAllowed]. Pauses hold for [WorkingHoldMs],
-     * longer ([MidTurnHoldMs]) when the transcript proves we're mid-turn,
-     * and a proven turn boundary stops it promptly via [isTurnEnded].
-     */
     @Suppress("LongParameterList")
     private fun resolveWorking(
         agentId: String,
@@ -318,12 +305,6 @@ internal object AiAgents {
         usageByDay.keys.removeAll { it < cutoff }
     }
 
-    /**
-     * Credits each running agent with the time since the previous poll
-     * (capped, so suspend/resume gaps don't inflate the day). First sighting
-     * today seeds from the process's own uptime inside today, so an agent
-     * already running before QuickNotch launched still counts its morning.
-     */
     private fun accumulateUsage(snapshots: List<AiAgentSnapshot>, now: Long) {
         val deltaMs = if (lastPollAtMs == 0L) 0L else (now - lastPollAtMs).coerceIn(0L, UsageDeltaCapMs)
         val today = dateStamp(now)
@@ -380,15 +361,6 @@ internal object AiAgents {
         }
     }
 
-    /**
-     * A "done" notification needs the agent to STAY idle: short confirm when its transcript
-     * says it stopped at a turn boundary awaiting the user, long confirm when it is
-     * mid-turn (a long tool call pauses writes much longer than a turn boundary does),
-     * medium when nothing can confirm it. Resuming work cancels the pending notification.
-     * An episode only notifies if the transcript actually advanced during it — a
-     * long-lived process merely going quiet (no appends) clears silently — and the
-     * reported duration is the episode's working length, never the process age.
-     */
     private fun checkDoneTransition(snap: AiAgentSnapshot, cfg: WidgetsConfig) {
         val now = System.currentTimeMillis()
         if (snap.working) {
@@ -423,7 +395,6 @@ internal object AiAgents {
         }
     }
 
-    /** Whether the transcript advanced during this episode (always true for transcript-less agents). */
     private fun episodeHadActivity(snap: AiAgentSnapshot): Boolean =
         !snap.hasTranscript ||
             snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
@@ -483,12 +454,6 @@ internal object AiAgents {
         }.toList()
     }
 
-    /**
-     * Fills each process's instantaneous CPU % from the delta of its
-     * cumulative CPU seconds since the previous poll. First sighting reads
-     * null (no baseline yet), so a just-spawned agent is judged by its
-     * transcript until the next tick.
-     */
     private fun applyInstantCpu(procs: List<Proc>, now: Long): List<Proc> {
         val current = mutableSetOf<Long>()
         procs.forEach { proc ->
@@ -510,14 +475,6 @@ internal object AiAgents {
         return if (dtSec > 0 && delta >= 0) (delta / dtSec * 100).toFloat() else null
     }
 
-    /**
-     * Windows scan via CIM: name, command line, creation time and total CPU
-     * time per process (unit-separator delimited; newlines/separators are
-     * scrubbed from command lines inside the script). This is what lets
-     * node-hosted agents match on their command line and gives elapsed/CPU
-     * like the Unix `ps` scan. Falls back to the name-only Get-Process scan
-     * when CIM returns nothing (locked-down machines, slow WMI).
-     */
     private fun scanWindowsProcesses(): List<Proc> {
         val script = "Get-CimInstance Win32_Process | ForEach-Object { " +
             "\$cmd = if (\$null -eq \$_.CommandLine) { '' } else { " +
@@ -574,7 +531,6 @@ internal object AiAgents {
             }
         }?.toList().orEmpty()
 
-    /** ps `time=` cumulative CPU time ([[dd-]hh:]mm:ss.cc; minutes may exceed 59 with no hours part). */
     private fun parsePsTimeSeconds(raw: String): Double? {
         val text = raw.trim()
         val daysPart = text.substringBefore('-', "")
@@ -685,7 +641,6 @@ internal object AiAgents {
         }
     }
 
-    /** Accumulates usage extracted from appended transcript bytes, attributed by event date. */
     private abstract class AppendParser : AgentTokens {
         override var today: Long = 0
         override var total: Long = 0
@@ -754,7 +709,6 @@ internal object AiAgents {
         }.getOrNull()
     }
 
-    /** Claude-style JSONL: per-message `usage` objects, plus generic token keys. */
     private class JsonlTokenParser(private val dirs: List<File>) : AppendParser() {
         override fun roots(): List<File> = dirs
 
@@ -775,7 +729,6 @@ internal object AiAgents {
         }
     }
 
-    /** Codex rollouts: cumulative `total_token_usage` per file; only the delta counts. */
     private class CodexTokenParser(private val root: File) : AppendParser() {
         private val lastTotalByFile = mutableMapOf<String, Long>()
 
@@ -799,7 +752,6 @@ internal object AiAgents {
         }
     }
 
-    /** Gemini chat JSON documents: whole-file totals, diffed against the last read. */
     private class WholeFileTokenParser(private val dirs: List<File>) : AppendParser() {
         private val lastTotalByFile = mutableMapOf<String, Long>()
 
@@ -829,13 +781,6 @@ internal object AiAgents {
         }
     }
 
-    /**
-     * OpenCode's local SQLite store: step-finish parts carry tokens and cost.
-     * OpenCode 2 moved messages to `session_message` (keyed by `session_v2`)
-     * and embeds usage in each assistant message, so the layout is detected
-     * per poll; reading the old `message` table on a v2 install would leave
-     * the transcript looking weeks stale and let process CPU fake activity.
-     */
     private class OpenCodeTokenParser : AgentTokens {
         override var today: Long = 0
         override var total: Long = 0
@@ -879,7 +824,6 @@ internal object AiAgents {
             }
         }
 
-        /** OpenCode 2 keeps its own session table; v1 installs do not have it. */
         private fun hasTable(conn: Connection, name: String): Boolean = runCatching {
             conn.prepareStatement("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;").use { stmt ->
                 stmt.setString(1, name)
@@ -890,7 +834,6 @@ internal object AiAgents {
         private fun queryOpenCode(conn: Connection, sinceMs: Long?, version2: Boolean): Pair<Long, Double>? =
             if (version2) queryOpenCodeV2(conn, sinceMs) else queryOpenCodeV1(conn, sinceMs)
 
-        /** v1: step-finish parts carry the usage, joined back to their message. */
         private fun queryOpenCodeV1(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
             val where = if (sinceMs != null) "WHERE m.time_created >= ? AND " else "WHERE "
             val sql = "SELECT coalesce(sum(json_extract(p.data,'\$.tokens.input')+" +
@@ -908,7 +851,6 @@ internal object AiAgents {
             }.getOrNull()
         }
 
-        /** v2: each assistant message embeds its own tokens and cost. */
         private fun queryOpenCodeV2(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
             val where = if (sinceMs != null) {
                 "WHERE type='assistant' AND time_created >= ?"
@@ -933,13 +875,6 @@ internal object AiAgents {
             }.getOrNull()
         }
 
-        /**
-         * Turn-boundary read from the newest message that says something
-         * about a turn: a user message means a job just (re)started, an
-         * idle marker (OpenCode 2 writes one where each turn ended) or a
-         * completed assistant reply means the agent is waiting on the user.
-         * TUI bookkeeping rows (model switches, system notes) are ignored.
-         */
         private fun queryOpenCodeAwaiting(conn: Connection, version2: Boolean): Boolean? =
             if (version2) queryOpenCodeAwaitingV2(conn) else queryOpenCodeAwaitingV1(conn)
 

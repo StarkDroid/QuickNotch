@@ -97,7 +97,6 @@ import java.awt.Point
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
-/** Hugs the measured width, bounded by the fixed native window. */
 private fun hugCollapsedWidth(
     hugVisible: Boolean,
     hugWidth: Dp?,
@@ -261,11 +260,8 @@ internal fun FloatingNotchOverlay(
         buildList {
             if (musicLive) add(WidgetPage.Music)
             if (config.widgets.pinnedAppsEnabled) add(WidgetPage.Apps)
-            // System sits between the dock and the outlook: a glance at the machine, not part of the day pair.
             if (systemReady) add(WidgetPage.System)
             if (weatherReady) add(WidgetPage.Weather)
-            // Agents sits right before the calendar: the day pair (agent
-            // activity, then the schedule) stays together at the end of the wheel.
             if (agentsReady) add(WidgetPage.Agents)
             // Only with a connection behind it: an empty page would be a dead stop.
             if (calendarReady) add(WidgetPage.Calendar)
@@ -1050,11 +1046,6 @@ internal fun FloatingNotchOverlay(
     }
 }
 
-/**
- * Windows backdrop: the captured strip, drawn 1:1 and clipped by the island shape. No scrim or
- * sheen is added, so the slider only changes the blur strength. The frame is read in this leaf
- * only, so a capture tick redraws the island and never recomposes the overlay.
- */
 @Composable
 private fun WindowsFrost(
     blur: WindowsBackdropBlur,
@@ -1071,10 +1062,6 @@ private fun WindowsFrost(
     }
 }
 
-/**
- * Sizes the node from the given animated states, reading them in the LAYOUT phase: a spring tick
- * re-measures this node only instead of recomposing the island and dock tree every frame.
- */
 private fun Modifier.animatedIslandSize(
     width: State<Dp>,
     height: State<Dp>,
@@ -1089,26 +1076,14 @@ private fun Modifier.animatedIslandSize(
     layout(w, h) { child.place(0, 0) }
 }
 
-/**
- * How long the launch greeting owns the pill before the QuickView takes over:
- * font load (≤0.7s) plus the ~1.2s write plus a short hold. Kept brisk so
- * the greeting is a hello, not a splash screen.
- */
 private const val WelcomeHoldMs = 2_600L
 
-/** How long a notification banner owns the pill before it hands back. */
 private const val NoticeDisplayMs = 5_000L
 
-/** Gap above the banner on the flush style, matching the floating pill's edge gap. */
 private val NoticeFloatGap = 14.dp
 
-/**
- * Transparent margin the wrapper reserves while the progress outline shows, one stroke width
- * each side, so the ring straddles the edge exactly.
- */
 private val OutlinePad = 2.dp
 
-/** Layout coordinates as a window-client pixel rectangle; null while unattached. */
 private fun windowRectOf(coords: LayoutCoordinates?): java.awt.Rectangle? {
     if (coords == null || !coords.isAttached) return null
     val offset = coords.localToWindow(Offset.Zero)

@@ -33,21 +33,15 @@ import kotlin.math.sqrt
  */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
-    /** System scale (dp→px), the same density Compose draws with. */
     private val scale: Float
 ) {
 
-    /** Whether capture is requested by the surface choice. Written from the
-     *  EDT (setBlur), read by the capture thread. */
     @Volatile
     private var enabled = false
 
-    /** Intensity slider value; drives the blur sigma on the capture thread. */
     @Volatile
     private var intensity = BlurRadiusMax
 
-    /** Last island rect fed in (window-client physical px). Written from the
-     *  EDT (layout feeds), read by the capture thread. */
     @Volatile
     private var lastRect: Rectangle? = null
 
@@ -57,11 +51,9 @@ internal class WindowsBackdropBlur private constructor(
     @Volatile
     var paintCover: Rectangle? = null
 
-    /** Set by [close]; stops the capture loop. */
     @Volatile
     private var closed = false
 
-    /** Latest captured backdrop; the frost leaf redraws on each new frame. */
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
@@ -87,10 +79,6 @@ internal class WindowsBackdropBlur private constructor(
         closed = true
     }
 
-    /**
-     * ~30 fps while enabled, idle otherwise; the daemon publishes one
-     * immutable ImageBitmap.
-     */
     private fun captureLoop() {
         val thread = Thread({
             while (!closed) {
@@ -107,7 +95,6 @@ internal class WindowsBackdropBlur private constructor(
         thread.start()
     }
 
-    /** Capture → inpaint self-drawn hole → Gaussian → crop to the island. */
     private fun captureAndPublish(rect: Rectangle) {
         val origin = WinDef.RECT()
         val located = User32.INSTANCE.GetWindowRect(overlayHwnd, origin)
@@ -184,10 +171,6 @@ internal class WindowsBackdropBlur private constructor(
         ).toComposeImageBitmap()
     }
 
-    /**
-     * BitBlt to top-down 32bpp ARGB. A native failure returns null and the
-     * previous frame stays.
-     */
     private fun captureScreen(x: Int, y: Int, width: Int, height: Int): IntArray? =
         User32.INSTANCE.GetDC(null)?.let { screenDc ->
             runCatching {
@@ -232,12 +215,6 @@ internal class WindowsBackdropBlur private constructor(
             }.getOrNull()
         }
 
-    /**
-     * Replaces the self-drawn hole (the notch's own pixels in the capture) with
-     * a fill sourced only from outside it, feathered into the hole. The old
-     * fill blurred the strip with the hole's own content included, so at low
-     * blur the clock and scrim ghosted through; the ring-sourced fill cannot.
-     */
     private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle, fillSigmaPx: Float) {
         val target = clampedHole(hole, cap) ?: return
         val original = pixels.copyOf()
@@ -266,10 +243,6 @@ internal class WindowsBackdropBlur private constructor(
         }
     }
 
-    /**
-     * Three separable box passes with clamp-to-edge sampling; the capture is
-     * inflated past the island.
-     */
     private fun blurArgb(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
         if (sigmaPx < 0.5f || cap.width < 3 || cap.height < 3) return
         val scratch = IntArray(maxOf(cap.width, cap.height))
@@ -281,8 +254,6 @@ internal class WindowsBackdropBlur private constructor(
         }
     }
 
-    /** Horizontal box pass; reads a row copy so the in-place slide never sees
-     *  its own writes. */
     private fun boxBlurH(pixels: IntArray, scratch: IntArray, cap: Rectangle, r: Int) {
         val win = r * 2 + 1
         for (y in 0 until cap.height) {
@@ -309,7 +280,6 @@ internal class WindowsBackdropBlur private constructor(
         }
     }
 
-    /** Vertical box pass; same contract as [boxBlurH], columns via stride. */
     private fun boxBlurV(pixels: IntArray, scratch: IntArray, cap: Rectangle, r: Int) {
         val win = r * 2 + 1
         for (x in 0 until cap.width) {
@@ -336,20 +306,15 @@ internal class WindowsBackdropBlur private constructor(
     }
 
     companion object {
-        /** BitBlt rop: plain copy + include layered windows below us. */
         private const val Srccopy = 0x00CC0020
         private const val Captureblt = 0x40000000
         private const val DibRgbColors = 0
 
-        /** Virtual-screen metrics: the notch may straddle a monitor edge and
-         *  always pokes above y=0, so capture rects are clamped into it. */
         private const val SmXVirtualScreen = 76
         private const val SmYVirtualScreen = 77
         private const val SmCxVirtualScreen = 78
         private const val SmCyVirtualScreen = 79
 
-        /** Capture cadence while the notch is visible. The blur sits behind the
-         *  island, so 20 fps is enough; extra frames only cost BitBlt + Gaussian. */
         private const val CaptureFrameMs = 50L
         private const val IdlePollMs = 120L
 
@@ -379,15 +344,10 @@ internal class WindowsBackdropBlur private constructor(
 
 private val gdi32 = GDI32.INSTANCE
 
-/** Force-opaque mask for the undefined alpha byte of a 32bpp BI_RGB
- *  scanline (int ARGB layout). */
 private const val OpaqueAlpha = 0xFF000000.toInt()
 
-/** The island feed, or null while it is unmeasured / degenerate — the capture
- *  thread idles on null instead of blitting an empty strip every frame. */
 private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
 
-/** Hole clamped into the capture; null when degenerate. */
 private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
     val x0 = hole.x.coerceIn(0, cap.width)
     val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
@@ -396,12 +356,6 @@ private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
     return if (x1 - x0 < 2 || y1 <= y0) null else Rectangle(x0, y0, x1 - x0, y1 - y0)
 }
 
-/**
- * Fine luminance grain over the blurred strip, like the noise in a real
- * acrylic frost. The pattern is a fixed hash of the pixel position, so it
- * sits still instead of crawling at the capture rate. Amplitude is a few
- * levels either way — texture, not sparkle.
- */
 private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
     // Grain fades with the blur: at a light frost it read as pixel noise.
     val amplitude = GrainFloor + (1f - GrainFloor) * strength
@@ -424,11 +378,6 @@ private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
     }
 }
 
-/**
- * Box widths whose three-pass cascade approximates a Gaussian of [sigma].
- * Standard mapping (three boxes ≈ Gaussian); clamped so a hairline sigma
- * still yields valid, non-negative radii.
- */
 private fun gaussianBoxes(sigma: Float): IntArray {
     val n = 3
     val ideal = sqrt(12f * sigma * sigma / n + 1f)
@@ -440,8 +389,6 @@ private fun gaussianBoxes(sigma: Float): IntArray {
     return IntArray(n) { if (it < m) lo else hi }
 }
 
-/** Crops the blurred strip to [crop] (clamped defensively, so a screen-edge
- *  capture can never read out of bounds) and wraps it for Compose. */
 private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): BufferedImage {
     val x = crop.x.coerceIn(0, cap.width)
     val y = crop.y.coerceIn(0, cap.height)
@@ -456,46 +403,25 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
     }
 }
 
-/**
- * Final-pass Gaussian sigma: zero at the slider floor (the capture is off)
- * and 0.6dp per step, reaching 24dp at the maximum. The dominant term is the
- * intensity-scaled hole fill below; this pass softens what the fill leaves.
- * The slider is a blur-strength control, not a brightness control.
- */
 private const val FrostRadiusBaseDp = 0f
 private const val FrostRadiusPerStepDp = 0.6f
 
-/** Hole fill at maximum intensity: blur sigma as a fraction of the hole's
- *  smaller side, feathered over a matching fraction of the rim so no seam
- *  survives the final blur. */
 private const val FillSigmaFraction = 0.35f
 private const val MinFillSigmaPx = 12f
 private const val FeatherFraction = 0.22f
 private const val MinFeatherPx = 6f
 
-/** The slider scales the fill down to this fraction at its floor: enough to
- *  feel the change, never so little that the hole's own content shows through. */
 private const val FillScaleFloor = 0.5f
 private const val MinHoleSmoothPx = 3f
 
-/** Grain strength: per-pixel luminance noise is divided by this (±7 levels),
- *  fading toward [GrainFloor] as the blur weakens so a light frost stays
- *  clean instead of reading as noise. */
 private const val FrostGrainDivisor = 18
 private const val GrainFloor = 0.25f
 
 
 
-/** Capture inflation beyond the island: three sigmas plus a margin, so the
- *  Gaussian's whole sample window at the island rim is real captured backdrop
- *  rather than the inpainted hole. Scaled by the current intensity, because a
- *  fixed band sized for the maximum wastes work at every lower setting. */
 private const val FrostSigmaReach = 3f
 private const val FrostInflateMarginDp = 6f
 
-/** How far past the island edge the self-drawn hole extends when inpainting
- *  — the progress outline ring straddles that edge (2dp pad + stroke) and
- *  would otherwise ghost into the blur. */
 private const val FrostHolePadDp = 5f
 
 /** Island size, corner mask and intensity for the macOS helper window. */

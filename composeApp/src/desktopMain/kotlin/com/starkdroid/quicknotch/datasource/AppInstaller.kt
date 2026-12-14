@@ -9,7 +9,6 @@ import java.io.File
  */
 object AppInstaller {
 
-    /** Set only by a jpackage launcher; a Gradle-run JVM has no path and must never replace itself. */
     private val packagedPath: String? =
         System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
@@ -63,7 +62,6 @@ object AppInstaller {
             .start()
     }
 
-    /** `/Applications/QuickNotch.app` (or wherever this copy lives). */
     private fun appBundle(): File? {
         var cursor = packagedPath?.let(::File)
         while (cursor != null && !cursor.name.endsWith(".app", ignoreCase = true)) {

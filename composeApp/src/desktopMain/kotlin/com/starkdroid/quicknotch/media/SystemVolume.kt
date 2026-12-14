@@ -105,7 +105,6 @@ internal object SystemVolume {
         _muted.value = state?.second
     }
 
-    /** `"<percent>,<muted>"` from one process spawn, or null when unreadable. */
     private fun query(): Pair<Int, Boolean>? = when {
         HostPlatform.isWindows -> queryWindows()
         HostPlatform.isMac -> queryMac()

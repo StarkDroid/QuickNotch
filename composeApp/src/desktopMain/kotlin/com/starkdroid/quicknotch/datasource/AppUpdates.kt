@@ -65,7 +65,6 @@ object AppUpdates {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
-    /** Set once an installer is running; the app quits in response. */
     private val _quitting = MutableStateFlow(false)
     val quitting: StateFlow<Boolean> = _quitting
 

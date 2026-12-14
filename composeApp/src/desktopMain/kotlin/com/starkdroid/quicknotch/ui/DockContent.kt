@@ -226,12 +226,6 @@ internal fun WidgetPages(
     }
 }
 
-/**
- * Album-led player: the spinning vinyl sits in an art-tinted halo, the metadata
- * and seekable playhead own the middle, and the transport cluster anchors the
- * right edge under a small glass pill holding the level rings. The title block
- * crossfades on track change.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MusicContent(
@@ -353,8 +347,6 @@ private fun MusicContent(
                 .background(Color.White.copy(alpha = 0.09f))
         )
 
-        // Title block floats above the progress strip, which hugs the bottom edge to share the
-        // transport cluster's baseline.
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -418,9 +410,8 @@ private fun MusicContent(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Level rings sit in a small glass pill above the transport cluster; both reuse
-        // the quickview's shapes so volume and battery read the same everywhere. The fixed
-        // stack (pill ~34dp + transport 40dp) fits the minimum island depth.
+        // Volume and battery reuse the quickview's shapes, and the fixed stack
+        // (pill ~34dp + transport 40dp) fits the minimum island depth.
         Column(
             modifier = Modifier.fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally

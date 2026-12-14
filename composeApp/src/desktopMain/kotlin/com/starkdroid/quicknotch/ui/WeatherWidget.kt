@@ -490,11 +490,6 @@ internal fun WeatherSettings(
     }
 }
 
-/**
- * Live status (place + sync age) with the manual refresh at its side. The chip
- * becomes the spinner for exactly as long as the fetch runs, so pressing
- * refresh is never a silent no-op.
- */
 @Composable
 private fun WeatherStatusRow(
     state: WeatherState,
@@ -651,11 +646,6 @@ private fun WeatherLocationHeader(
     }
 }
 
-/**
- * Compact search box in the pinned-apps style (Material's text field enforces
- * a 56dp floor, so this is a hand-rolled 40dp BasicTextField instead). The
- * whole box focuses the field; a spinner replaces the clear button mid-search.
- */
 @Composable
 private fun WeatherLocationField(
     query: String,

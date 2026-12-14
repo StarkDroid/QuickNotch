@@ -24,13 +24,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 
-/** One-shot arrival flourish: how long it runs once it starts. */
 private const val WeatherEffectMs = 1600
 
-/**
- * Beat before the flourish draws. A fast scroll past the page flips the trigger
- * off within a frame or two, cancelling this wait before anything flashes.
- */
 private const val WeatherEffectDelayMs = 120L
 
 
@@ -41,11 +36,6 @@ private val SnowWhite = Color(0xFFF2F6FF)
 private val FogWhite = Color(0xFFE3E9F4)
 private val CloudWhite = Color(0xFFDCE2EE)
 
-/**
- * One particle, all fields normalized: [x] is the column across the page,
- * [delay] and [span] place it on the effect's 0..1 timeline, [size] and
- * [alpha] shape it, and [phase] seeds its sway, twinkle or row.
- */
 private class WeatherParticle(
     val x: Float,
     val delay: Float,
@@ -103,7 +93,6 @@ private fun usesParticles(condition: WeatherCondition, isDay: Boolean): Boolean 
     WeatherCondition.CLOUDY, WeatherCondition.FOG -> false
 }
 
-/** Stable particle set per condition (seeded, so a recomposition never reshuffles). */
 private fun weatherParticles(condition: WeatherCondition, isDay: Boolean): List<WeatherParticle> {
     val random = Random(condition.ordinal * 31 + if (isDay) 7 else 13)
     val count = when (condition) {

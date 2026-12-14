@@ -5,14 +5,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** The one-time facts `system-metrics.ps1 -Static` reports. */
 @Serializable
 private data class WindowsStaticInfo(
     @SerialName("ramTotalBytes") val ramTotalBytes: Long = 0L,
     @SerialName("gpuName") val gpuName: String? = null
 )
 
-/** One PDH sample from `system-metrics.ps1`. */
 @Serializable
 private data class WindowsCounters(
     @SerialName("cpuPercent") val cpuPercent: Int? = null,

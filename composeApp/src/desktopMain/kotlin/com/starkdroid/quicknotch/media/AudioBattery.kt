@@ -34,7 +34,6 @@ data class AudioDeviceBattery(
     val connectedCount: Int = 1
 )
 
-/** Output of [battery.ps1] (both the fast probe and the slow refresh). */
 @Serializable
 private data class BatteryProbe(
     @SerialName("present") val present: Boolean = false,
@@ -46,7 +45,6 @@ private data class BatteryProbe(
     @SerialName("count") val count: Int? = null
 )
 
-/** Last-known level persisted per device instance (Windows). */
 @Serializable
 private data class BatteryCache(
     @SerialName("instance") val instance: String? = null,
@@ -93,7 +91,6 @@ internal object AudioBattery {
     // Whether the active device is part of a Bluetooth audio stack; drives the ring glyph.
     @Volatile
     private var cachedAudio = false
-    /** Connected-device count from the last presence probe (Windows). */
     private var cachedCount = 1
 
     // Last mode-A probe saw an audio device connected; mode B's battery answer outlives a disconnect.
@@ -105,7 +102,6 @@ internal object AudioBattery {
     private var presenceJob: Job? = null
     private var batteryJob: Job? = null
 
-    /** The macOS `btwatch-bridge` process watching bluetoothd notifications. */
     @Volatile
     private var macWatch: Process? = null
 
@@ -287,10 +283,6 @@ internal object AudioBattery {
         return parsed != null
     }
 
-    /**
-     * `btwatch-bridge` watcher: an AUDIO/BT marker probes the stack at once instead of waiting
-     * up to the 10 s backstop. Restarts if the process dies; absent on non-mac builds.
-     */
     private fun startMacWatch() {
         val binary = NativeResources.extract("macos/btwatch-bridge", "")
         if (binary == null || !binary.canExecute()) return
@@ -316,10 +308,6 @@ internal object AudioBattery {
         }
     }
 
-    /**
-     * A connect/disconnect that is not yet the audio output gets one re-probe ~1.2 s later,
-     * after macOS finishes registering it.
-     */
     private fun onMacWatchEvent() {
         val active = scope ?: return
         active.launch {
@@ -330,16 +318,11 @@ internal object AudioBattery {
         }
     }
 
-    /**
-     * Device the OS routes audio to, or null when the probe failed (keep the last value).
-     * Empty string means the probe ran and nothing is routed to a named device.
-     */
     private fun macActiveOutputName(): String? {
         val audioRaw = runProcess(listOf("system_profiler", "SPAudioDataType"), MacProbeTimeoutMs) ?: return null
         return macDefaultOutputDevice(audioRaw) ?: ""
     }
 
-    /** Loose name equality (case-insensitive, either name contains the other). */
     private fun macNamesMatch(a: String, b: String): Boolean {
         val x = a.trim().lowercase()
         val y = b.trim().lowercase()
@@ -351,10 +334,6 @@ internal object AudioBattery {
     private val macAudioServices = setOf("HFP", "AVRCP", "A2DP", "AACP")
     private val macAudioMinorTypes = setOf("Headphones", "Headset", "Earbuds", "Audio")
 
-    /**
-     * Parses `system_profiler SPBluetoothDataType`: first connected device the OS classifies as
-     * audio. Earbuds report Left/Right (averaged), case level is the last resort.
-     */
     private fun parseSystemProfiler(raw: String): AudioDeviceBattery? {
         val header = raw.indexOf("Connected:")
         if (header < 0) return null
@@ -397,7 +376,6 @@ internal object AudioBattery {
 
     private class MacDevice(val name: String, val attrs: MutableMap<String, String> = mutableMapOf())
 
-    /** Extracts [level, isAudio] from a device block, or null when no battery. */
     private fun macDeviceLevel(device: MacDevice): Pair<Int, Boolean>? {
         val attrs = device.attrs
         val services = attrs["Services"].orEmpty()
@@ -418,10 +396,6 @@ internal object AudioBattery {
         return level to audio
     }
 
-    /**
-     * Parses the current output device from SPAudioDataType, the same indent
-     * shape as the Bluetooth parser.
-     */
     private fun macDefaultOutputDevice(raw: String): String? {
         val devices = raw.indexOf("Devices:")
         if (devices < 0) return null
@@ -447,7 +421,6 @@ internal object AudioBattery {
         return null
     }
 
-    /** "93%" → 93; null when the value carries no number. */
     private fun String.extractPercent(): Int? =
         Regex("\\d+").find(this)?.value?.toIntOrNull()
 
@@ -463,10 +436,6 @@ internal object AudioBattery {
         return countIndent(raw.substring(lineStart, lineEnd))
     }
 
-    /**
-     * First connected device with a numeric BatteryPercent key in the
-     * Bluetooth DeviceCache plist.
-     */
     private fun parseMacPlist(raw: String): AudioDeviceBattery? {
         val root = runCatching { batteryJson.parseToJsonElement(raw) }.getOrNull() ?: return null
         if (root !is JsonObject) return null

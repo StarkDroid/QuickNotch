@@ -68,10 +68,6 @@ internal object MacSystemProbe {
             ?.takeIf { it.isNotEmpty() }
 }
 
-/**
- * The single shell invocation: every `echo @@NAME` is a section marker the
- * parser splits on, so one process feeds all five readings.
- */
 private val probeScript: String by lazy {
     val volume = if (File("/System/Volumes/Data").canRead()) "/System/Volumes/Data" else "/"
     """
@@ -90,7 +86,6 @@ private val probeScript: String by lazy {
     """.trimIndent()
 }
 
-/** Splits `@@NAME`-marked output into trimmed, empty-line-free blocks. */
 private fun sections(raw: String): Map<String, List<String>> =
     raw.split("@@")
         .mapNotNull { block ->
@@ -103,10 +98,6 @@ private fun sections(raw: String): Map<String, List<String>> =
         }
         .toMap()
 
-/**
- * ps %cpu is per process, so the sum is divided by the core count to get
- * the 0-100 the ring draws.
- */
 private fun cpuPercent(lines: List<String>, cores: Int): Int? {
     if (cores <= 0 || lines.isEmpty()) return null
     val total = lines.sumOf { it.toDoubleOrNull() ?: 0.0 }
@@ -127,10 +118,6 @@ private fun ramUsedBytes(lines: List<String>, totalBytes: Long?): Long? {
     return if (usedPages > 0L) (usedPages * pageSize).coerceAtMost(totalBytes) else null
 }
 
-/**
- * netstat -ib repeats a row per address family; de-duplicate by name and
- * skip lo0.
- */
 private fun parseNetCounters(lines: List<String>): Pair<Long, Long>? {
     val seen = mutableSetOf<String>()
     var inbound = 0L
@@ -161,11 +148,6 @@ private fun parseStoragePercent(lines: List<String>): Int? {
     }
 }
 
-/**
- * Highest `Device Utilization %` across the IOAccelerator nodes. Drivers that
- * publish no such key (some discrete cards, older macOS) simply yield null and
- * the GPU tile stays off the page.
- */
 private fun parseGpuPercent(lines: List<String>): Int? =
     lines
         .mapNotNull { GpuUtilisation.find(it)?.groupValues?.get(1)?.toIntOrNull() }

@@ -163,7 +163,6 @@ object Win32ShellIconLoader {
         sized
     }
 
-    /** Executable/file icon: try the jumbo image list, then the shell association. */
     private fun fileIcon(file: File): ImageBitmap =
         extractShellImageListIcon(file.absolutePath, SHIL_JUMBO)
             ?: extractShellImageListIcon(file.absolutePath, SHIL_EXTRALARGE)
@@ -172,11 +171,6 @@ object Win32ShellIconLoader {
             ?: runCatching { iconToImageBitmap(fsv.getSystemIcon(file), 128) }.getOrNull()
             ?: AppIconLoader.generateMonogramIcon(file.name)
 
-    /**
-     * Packaged/Store icon via the `shell:AppsFolder\{AppID}` namespace path.
-     * `SHGetFileInfoW` only understands real filesystem paths, so the shell
-     * item is parsed to a PIDL first and queried with `SHGFI_PIDL`.
-     */
     private fun shellIcon(shellPath: String): ImageBitmap? = PidlIconExtractor.extract(shellPath)
 
     private object PidlIconExtractor {
@@ -327,7 +321,6 @@ object Win32ShellIconLoader {
         }
     }
 
-    /** SHGetFileInfoW + SHGFI_ICON: resolves the shell association icon the way Explorer does. */
     private fun extractShellIcon(filePath: String): ImageBitmap? {
         return try {
             val sfi = SHFILEINFOW()

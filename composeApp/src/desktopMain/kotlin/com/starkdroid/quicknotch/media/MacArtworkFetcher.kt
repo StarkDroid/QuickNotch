@@ -16,7 +16,6 @@ import kotlin.concurrent.thread
  */
 internal class MacArtworkFetcher(
     private val ioScope: CoroutineScope,
-    /** Current poll-loop track id, read at reply time to detect stale fetches. */
     private val currentId: () -> String?,
     private val onArtwork: (contentId: String, base64: String) -> Unit
 ) {
@@ -26,31 +25,21 @@ internal class MacArtworkFetcher(
     @Volatile
     private var helper: File? = null
 
-    /** Content id whose artwork lookup already concluded (found or not). */
     @Volatile
     private var settledId: String? = null
 
     @Volatile
     private var inFlight = false
 
-    /**
-     * Last helper failure and its time; failures back off instead of settling
-     * the track.
-     */
     @Volatile
     private var failedId: String? = null
 
     @Volatile
     private var failedAtMs: Long = 0L
 
-    /** Backoff window for [failedId]: long after a timeout, short after a miss. */
     @Volatile
     private var failedRetryMs: Long = FAILED_RETRY_MS
 
-    /**
-     * Browsers publish art seconds after metadata, so an artless match
-     * retries on a slow bounded budget, then settles.
-     */
     @Volatile
     private var emptyId: String? = null
 
@@ -119,10 +108,6 @@ internal class MacArtworkFetcher(
         return fresh && cooled && budgeted
     }
 
-    /**
-     * One perl run with a 12 s deadline; stdout is drained while waiting
-     * because artwork exceeds the pipe buffer and a read after wait deadlocks.
-     */
     private fun runHelper(): HelperOutcome {
         val script = driver
         val dylib = helper
@@ -151,29 +136,16 @@ internal class MacArtworkFetcher(
     }
 }
 
-/**
- * What one helper run concluded; the track id gates the merge so a lagging
- * daemon cannot settle the wrong cover.
- */
 private data class HelperOutcome(val finished: Boolean, val trackId: String?, val base64: String?)
 
-/** How long a timed-out run keeps its track from retrying. */
 private const val FAILED_RETRY_MS = 15_000L
 
-/** How long an identity-mismatched run waits: the daemon settles within a poll. */
 private const val MISMATCH_RETRY_MS = 3_000L
 
-/**
- * Slow retry cadence for artless-but-matched tracks. The helper already waits
- * ~7s in-process, so this only fires when a cover is pathologically late;
- * kept short enough that one still lands within seconds of publication.
- */
 private const val EMPTY_RETRY_MS = 5_000L
 
-/** Empty answers before a track settles artless (backstop, rarely reached). */
 private const val EMPTY_MAX_TRIES = 8
 
-/** The helper's one-line answer: whose bytes, and the bytes (or explicit nulls). */
 @Serializable
 private data class ArtworkReply(
     @SerialName("id") val trackId: String? = null,

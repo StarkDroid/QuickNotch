@@ -236,7 +236,6 @@ internal fun relativeTime(millis: Long): String {
     }
 }
 
-/** One place that knows which failure a reason key stands for. */
 @Composable
 private fun String.localized(): StringResource = when (this) {
     GoogleCalendar.REASON_NETWORK -> Res.string.calendar_error_network
@@ -290,9 +289,6 @@ internal fun CalendarNotchPage(
             modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Today holds the left slot in the big size -- the schedule's "now"
-            // anchor -- and the five tiles to its right are strictly future
-            // dates, month included, because the next events can be months out.
             CalendarTodayBlock(interactive = interactive, openDay = openDay)
             Box(
                 modifier = Modifier
@@ -321,18 +317,10 @@ internal fun CalendarNotchPage(
     }
 }
 
-/**
- * u/0 is Google's default-account path; authuser=<email> silently opens
- * another account when that one is not signed in.
- */
 private fun googleDayUrl(date: kotlinx.datetime.LocalDate): String =
     "https://calendar.google.com/calendar/u/0/r/day/" +
         "${date.year}/${date.monthNumber}/${date.dayOfMonth}"
 
-/**
- * AppLauncher.browse waits for the spawn, so a click handler must hand it
- * to the IO scope or freeze the Compose thread.
- */
 @Composable
 private fun rememberDayOpener(): (kotlinx.datetime.LocalDate) -> Unit {
     val scope = rememberCoroutineScope()
@@ -343,10 +331,6 @@ private fun rememberDayOpener(): (kotlinx.datetime.LocalDate) -> Unit {
     }
 }
 
-/**
- * Capsule hover and spring scale for a clickable date. The pointer chain
- * exists only while interactive, since a disabled clickable still hit-tests.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Modifier.dateLink(
@@ -399,10 +383,6 @@ private fun Modifier.dateLink(
         )
 }
 
-/**
- * Today's date, weekday and month; no badge, since the ticker already
- * announced a running event.
- */
 @Composable
 private fun CalendarTodayBlock(
     interactive: Boolean,
@@ -484,7 +464,6 @@ private fun CalendarDateTile(
     }
 }
 
-/** Locale-aware date formatting for the notch's schedule row. */
 private fun formatDate(
     date: kotlinx.datetime.LocalDate,
     pattern: String
