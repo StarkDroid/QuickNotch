@@ -15,10 +15,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * Master volume and mute read from the OS, since neither media feed
- * exposes them. One process answers both; a failed read hides the chip.
- */
 internal object SystemVolume {
 
     private const val PollIntervalMs = 2_000L
@@ -60,18 +56,10 @@ internal object SystemVolume {
         scope = null
     }
 
-    /**
-     * Forces an immediate re-read (used after [toggleMute] so the ring shows
-     * the new state without waiting for the next poll tick).
-     */
     fun poke() {
         scope?.launch { refresh() }
     }
 
-    /**
-     * Flips the device mute flag (fire-and-forget on IO, then pokes a re-read).
-     * No-op where volume itself is unreadable.
-     */
     fun toggleMute() {
         val scriptPath = script?.absolutePath ?: if (HostPlatform.isMac) "" else return
         val target = _muted.value?.not() ?: return

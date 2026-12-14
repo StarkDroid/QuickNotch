@@ -17,18 +17,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** The fullscreen application the gaming quickview is currently serving. */
 data class GameSession(
-    /** Owner app name (macOS) or process name (Windows); shown to assistive tech. */
     val name: String,
-    /** Foreground process id, used to attach the Windows FPS probe. */
     val pid: Int? = null
 )
 
-/**
- * One StateFlow is the gaming trigger. Windows keeps one long-lived
- * watcher; two misses clear a session.
- */
 object GameDetector {
 
     private const val MacPollMs = 1_500L
@@ -71,14 +64,12 @@ object GameDetector {
         _game.value = null
     }
 
-    /** The Behavior toggle: off means no probe at all and no HUD. */
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
         enabled = value
         if (!value) _game.value = null
     }
 
-    /** Logs the one-time outcome of extracting the Windows probe (diagnostics). */
     fun logAvailability() {
         if (HostPlatform.isWindows && NativeResources.extract(WindowsScriptResource, ".ps1") == null) {
             AppLog.line("game-detect.ps1 missing from resources; gaming HUD stays off")

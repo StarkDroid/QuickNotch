@@ -43,15 +43,6 @@ import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total
 import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total_label
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Expanded agents page: one usage tile per agent in a row — name and small logo
- * across the top, the headline usage figure (credits when known, else today's
- * tokens, else spend) in the centre with a different secondary figure under
- * it (never the same number twice), and time spent at the bottom. A single
- * agent gets the whole rectangle instead of a lone narrow tile. No
- * live-status chrome: this page is about consumption, the pill ring carries
- * the live signal.
- */
 @Composable
 internal fun AiAgentsPage(
     snapshots: List<AiAgentSnapshot>,

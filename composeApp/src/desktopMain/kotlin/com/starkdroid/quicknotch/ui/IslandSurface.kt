@@ -16,11 +16,6 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import java.awt.image.BufferedImage
 import kotlin.math.abs
 
-/**
- * Island materials, brushes cached and size-independent because the
- * software renderer repaints every frame. TRANSLUCENT and SYSTEM_ACCENT
- * are smooth gradients, never textures; real blur comes from the window.
- */
 internal object IslandSurface {
 
     data class Style(
@@ -95,7 +90,6 @@ internal object IslandSurface {
         ShaderBrush(ImageShader(grainTile, TileMode.Repeated, TileMode.Repeated))
     }
 
-    /** Grain overlay alpha for a blur [strength] in 0..1 (slider/max). */
     fun grainAlpha(strength: Float): Float {
         val amplitude = GrainFloor + (1f - GrainFloor) * strength.coerceIn(0f, 1f)
         return (MaxGrainAlpha * amplitude).coerceIn(0f, 1f)
@@ -163,7 +157,6 @@ internal object IslandSurface {
     }
 }
 
-/** Paints body + sheen; callers apply the rim separately to match their own shape. */
 internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
@@ -178,12 +171,6 @@ internal fun Modifier.islandSurface(style: IslandSurface.Style): Modifier {
     return m
 }
 
-/**
- * The acrylic grain layer for the native-blur path (macOS): the same fine
- * luminance texture the Windows frost capture bakes into its bitmap, drawn
- * under the tint so both platforms frost identically. [strength] is the
- * blur slider position as a 0..1 fraction of its maximum.
- */
 internal fun Modifier.islandGrain(strength: Float): Modifier {
     val alpha = IslandSurface.grainAlpha(strength)
     return drawBehind { drawRect(brush = IslandSurface.grainBrush, alpha = alpha) }

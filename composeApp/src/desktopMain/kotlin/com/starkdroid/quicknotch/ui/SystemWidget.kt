@@ -50,7 +50,6 @@ import kotlin.math.roundToInt
 
 private val SystemRingSize = 34.dp
 
-/** Which System tiles the user enabled (Settings → Widgets → System). */
 internal data class SystemTileVisibility(
     val cpu: Boolean = true,
     val gpu: Boolean = true,
@@ -75,19 +74,13 @@ internal data class SystemTileVisibility(
 
 private data class SystemTileSpec(
     val icon: ImageVector,
-    /** Caption under the value: CPU, GPU, Memory, … */
     val name: String,
-    /** The live value as drawn: "23%", "12.4 M/s", or the placeholder dash. */
     val value: String,
-    /** Full accessibility reading; "GPU: unavailable" instead of a fake number. */
     val description: String,
-    /** 0-100 sweep, or null when the OS reported nothing this tick. */
     val level: Int?,
-    /** Load metrics warm to [LoadHighTint] as they saturate; network does not. */
     val alert: Boolean
 )
 
-/** The System page: one ring tile per enabled metric; clicking the page opens the OS monitor. */
 @Composable
 internal fun SystemNotchPage(
     snapshot: SystemSnapshot?,
@@ -280,11 +273,6 @@ private fun systemDescription(name: String, value: String?): String =
         stringResource(Res.string.system_reading, name, value)
     }
 
-/**
- * Throughput as a compact label: "12.4 M/s", "820 K/s", "0". One decimal in
- * the M/G bands (where the eye cares) and a whole number in K, built from
- * integer math so a comma-decimal locale never prints "12,4".
- */
 internal fun systemRate(bytesPerSec: Long): String {
     val kb = bytesPerSec / 1024.0
     val mb = kb / 1024.0
@@ -304,10 +292,6 @@ private fun systemRateBand(value: Double): String {
     }
 }
 
-/**
- * 1 KB/s maps to 0 and 1 GB/s to 100, so idle traffic barely moves the arc;
- * the label carries the rate.
- */
 internal fun systemRateLevel(bytesPerSec: Long): Int {
     val kb = bytesPerSec / 1024.0
     if (kb <= 1.0) return 0

@@ -41,9 +41,7 @@ import org.jetbrains.compose.resources.stringResource
 private data class HudCell(
     val label: String,
     val value: String,
-    /** False when the OS could not answer; drawn dim instead of inventing a number. */
     val known: Boolean,
-    /** Load metrics tint at the same threshold the System page's rings use. */
     val alert: Boolean = false
 )
 
@@ -52,11 +50,6 @@ private val HudDividerHeight = 14.dp
 
 private const val HudTextOutlinePx = 1f
 
-/**
- * The gaming quickview: a read-only strip ordered frames, loads, network.
- * FPS/load cells drop when the OS has no reading; ping/network keep their
- * cell and draw dimmed, so the strip's rhythm survives a missing probe.
- */
 @Composable
 internal fun GameHud(
     game: GameSession,

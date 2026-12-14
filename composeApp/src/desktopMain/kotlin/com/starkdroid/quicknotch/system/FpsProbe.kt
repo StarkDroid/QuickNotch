@@ -15,11 +15,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
-/**
- * FPS from PresentMon on Windows, one 2 s capture every 6 s. macOS and
- * an install without the binary get no FPS cell rather than a made-up
- * number.
- */
 object FpsProbe {
 
     private const val CaptureSeconds = 2
@@ -60,11 +55,6 @@ object FpsProbe {
         return executable
     }
 
-    /**
-     * Samples the session's frame rate until the caller's coroutine is
-     * cancelled (a new game, or no game at all). The reading is cleared on the
-     * way out so a game exit never leaves a stale number in the HUD.
-     */
     suspend fun follow(session: GameSession?) {
         try {
             val pid = session?.pid
@@ -166,10 +156,6 @@ object FpsProbe {
         )
     }
 
-    /**
-     * Header-driven CSV parse: msBetweenPresents is the same in 1.x and 2.x;
-     * non-positive rows are skipped.
-     */
     internal fun averageFps(csv: String): Int? {
         // PresentMon writes a UTF-8 BOM on stdout, and a warning line can
         // precede the header; find the real header by its column name instead

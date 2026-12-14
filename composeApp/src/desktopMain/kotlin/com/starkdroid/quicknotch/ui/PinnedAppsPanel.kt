@@ -431,10 +431,6 @@ internal fun PinnedAppsTab(
     }
 }
 
-/**
- * Reads the shared icon cache synchronously; only a cold miss loads in the
- * background.
- */
 @Composable
 internal fun rememberAppIcon(app: AppItem): ImageBitmap? {
     var iconBitmap by remember(app.id) { mutableStateOf(AppIconLoader.getCachedIcon(app.id)) }
@@ -446,11 +442,6 @@ internal fun rememberAppIcon(app: AppItem): ImageBitmap? {
     return iconBitmap
 }
 
-/**
- * The icon slot both list rows share: an elevated rounded box that crossfades
- * from the loading shimmer to the resolved bitmap. `key(id)` keeps LazyColumn
- * slot reuse from animating the previous row's icon into the new one.
- */
 @Composable
 internal fun AppIconSlot(
     id: String,

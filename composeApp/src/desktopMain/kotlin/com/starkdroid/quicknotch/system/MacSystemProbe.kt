@@ -3,11 +3,6 @@ package com.starkdroid.quicknotch.system
 import java.io.File
 import kotlin.math.roundToInt
 
-/**
- * One macOS probe, already parsed: CPU and GPU load, memory in use, boot-volume
- * fill and the *cumulative* interface byte counters (the poller turns those into
- * a rate by subtracting the previous tick).
- */
 internal data class MacProbe(
     val cpuPercent: Int? = null,
     val gpuPercent: Int? = null,
@@ -29,13 +24,8 @@ private val RamUsedKeys = listOf(
 
 private val GpuUtilisation = Regex("\"Device Utilization %\"=(\\d+)")
 
-/**
- * One /bin/sh per tick for CPU, memory, data-volume fill and GPU, about
- * 40 ms. netstat must be -n, or DNS resolution stalls the probe.
- */
 internal object MacSystemProbe {
 
-    /** Runs the combined probe and parses every section it printed. */
     fun read(): MacProbe? {
         val raw = SystemMetrics.runProcess(listOf("/bin/sh", "-c", probeScript)) ?: return null
         val blocks = sections(raw)
@@ -54,7 +44,6 @@ internal object MacSystemProbe {
         )
     }
 
-    /** Primary GPU name, read once per run: `system_profiler` costs ~300 ms. */
     fun gpuName(): String? =
         SystemMetrics.runProcess(
             listOf("system_profiler", "SPDisplaysDataType", "-detailLevel", "mini"),

@@ -98,12 +98,6 @@ import kotlin.math.abs
 
 internal enum class WidgetPage { Apps, Music, Agents, Calendar, Weather, System, Notifications }
 
-/**
- * The active page and its near neighbours stay composed so the pager never measures the music
- * page mid-animation; pages further out are not composed at all (alpha would be 0 anyway), so
- * expanding composes only the page being revealed instead of every page's tree at once. Only the
- * page under the pointer gets input.
- */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun WidgetPages(
@@ -128,19 +122,11 @@ internal fun WidgetPages(
     weatherState: WeatherState?,
     weatherFetching: Boolean,
     fahrenheit: Boolean,
-    /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
     aiAgents: List<AiAgentSnapshot>,
-    /** Transient notification preview, present only while a banner is held. */
     notice: com.starkdroid.quicknotch.media.IslandNotice? = null,
-    /**
-     * Per-page expanded island sizes for pages that outgrow the shared size.
-     * A sized page lays out at exactly its island size (top-centred, matching
-     * the island clip); pages without an entry fill the dock box as before.
-     */
     pageSizes: Map<WidgetPage, DpSize> = emptyMap(),
     onRefreshWeather: () -> Unit,
-    /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
     onLaunch: (AppItem) -> Unit
 ) {

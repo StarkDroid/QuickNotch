@@ -45,12 +45,6 @@ private class WeatherParticle(
     val phase: Float
 )
 
-/**
- * One-shot weather flourish drawn behind the outlook page: a sunburst, drifting
- * cloud, fog, rain (with a lightning flash in a storm), snow, or a starlit moon
- * glow. [playing] is the arrival trigger; it replays whenever it rises again,
- * which is exactly when the pager lands on this page in the expanded notch.
- */
 @Composable
 internal fun WeatherEffectOverlay(
     condition: WeatherCondition,

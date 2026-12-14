@@ -4,7 +4,6 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** Stderr is invisible in a packaged app, so diagnostics also land in quicknotch.log in the config dir. */
 object AppLog {
 
     private const val FILE_NAME = "quicknotch.log"

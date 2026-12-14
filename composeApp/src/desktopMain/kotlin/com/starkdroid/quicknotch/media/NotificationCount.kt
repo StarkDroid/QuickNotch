@@ -25,16 +25,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
-/**
- * Counts unread notifications from usernoted's store. Full Disk Access is
- * required; without it, or on Windows, the count is null and the bell hides.
- *
- * Event-driven, not polled: a [WatchService] on the store directory blocks
- * until usernoted actually writes (db/db-wal/db-shm), then one query runs.
- * The only periodic wakeup is a 30 s backstop re-read in case an event is
- * ever missed; while the directory is unreachable (no permission yet) the
- * loop sleeps on that same slow cadence retrying registration.
- */
 internal object NotificationCount {
 
     private const val ProcTimeoutMs = 3_000L
@@ -44,7 +34,6 @@ internal object NotificationCount {
     private val WatchedNames = setOf("db", "db-wal", "db-shm")
 
     private val _count = MutableStateFlow<Int?>(null)
-    /** Latest notification count from the OS store; null while unreadable. */
     val count: StateFlow<Int?> = _count.asStateFlow()
 
     // Banner mirror state: the highest record id already shown (or primed
@@ -98,10 +87,6 @@ internal object NotificationCount {
         watcher = null
     }
 
-    /**
-     * Re-reads the store at once so a Full Disk Access grant is picked up
-     * without waiting for the backstop (and re-arms the watch if needed).
-     */
     fun poke() {
         if (!HostPlatform.isMac) return
         // No new scope here: NotificationCount.start/stop own the only one, and
@@ -115,9 +100,6 @@ internal object NotificationCount {
         }
     }
 
-    /**
-     * Deep-links the Full Disk Access pane; no-op off macOS.
-     */
     fun openPermissionSettings() {
         if (HostPlatform.isMac) {
             runCatching {

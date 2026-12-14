@@ -17,19 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * The frame budget for the continuous, decorative animations (vinyl, marquee,
- * faux waveform, shimmer). Springs and layout animations are driven by Compose
- * at display rate; these loops are deliberately `delay`-ticks because a
- * frame-clock subscription keeps the whole overlay at display rate forever.
- *
- * On AC the budget is 60 fps while the CPU has headroom, and drops to the old
- * 30 fps when the machine is busy. On battery it stays at 30 unless the CPU is
- * genuinely quiet. The thresholds have hysteresis so a load hovering at the
- * line cannot flap between rates, and every failure path (no battery probe, no
- * CPU sample) falls back to the safe 30/AC-or-battery choice rather than a
- * stutter. A 30 fps tick is the floor: the loops never become sluggish.
- */
 internal object AnimationBudget {
 
     private const val HighFps = 60
@@ -98,6 +85,5 @@ internal object AnimationBudget {
     }
 }
 
-/** The current [AnimationBudget] tick, read inside a coroutine loop. */
 @Composable
 internal fun rememberAnimationStep(): State<Long> = AnimationBudget.stepMillis.collectAsState()

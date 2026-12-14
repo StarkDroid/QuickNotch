@@ -7,11 +7,6 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * Windows now playing from SMTC through Windows PowerShell 5.1. The
- * status poll passes the held art id so a track's thumbnail is fetched
- * once, and a three-valued gate stops artless sources being asked again.
- */
 internal class WindowsSmtcController : MediaControllerBase() {
 
     override val supportsSeek = true
@@ -74,11 +69,6 @@ internal class WindowsSmtcController : MediaControllerBase() {
     override fun next() = invokeUnit(listOf("next"))
     override fun previous() = invokeUnit(listOf("previous"))
 
-    /**
-     * Coalesced seek: rapid calls (a scrub in flight) keep only the latest
-     * target, and one drain loop executes it — never a PowerShell spawn per
-     * call, which could swamp the machine and the media app.
-     */
     override fun seekTo(positionMs: Long) {
         val start = synchronized(seekGate) {
             pendingSeekMs = positionMs

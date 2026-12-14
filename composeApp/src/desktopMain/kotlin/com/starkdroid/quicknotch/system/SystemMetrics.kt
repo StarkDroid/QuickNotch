@@ -19,13 +19,8 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-/**
- * One system reading. Nullable fields mean the OS did not answer; the
- * poller merges over the last sample instead of blanking the page.
- */
 data class SystemSnapshot(
     val cpuPercent: Int? = null,
-    /** Human name of the primary GPU, e.g. "Apple M1" / "NVIDIA GeForce RTX 3060". */
     val gpuName: String? = null,
     val gpuPercent: Int? = null,
     val ramUsedBytes: Long? = null,
@@ -33,13 +28,8 @@ data class SystemSnapshot(
     val storagePercent: Int? = null,
     val downBytesPerSec: Long = 0L,
     val upBytesPerSec: Long = 0L,
-    /**
-     * TCP handshake round trip for the HUD; null until the first probe or
-     * with no route.
-     */
     val pingMs: Int? = null
 ) {
-    /** Memory in use as 0-100, or null until both sides of the ratio are known. */
     val ramPercent: Int?
         get() {
             val used = ramUsedBytes ?: return null
@@ -48,27 +38,13 @@ data class SystemSnapshot(
             return ((used.toDouble() / total) * 100.0).roundToInt().coerceIn(0, 100)
         }
 
-    /**
-     * Whether a graphics engine is actually reporting. A GPU name alone is not
-     * enough on a machine with a display adapter the OS has no counters for, so
-     * the page only claims a GPU when a utilization reading exists.
-     */
     val gpuAvailable: Boolean get() = gpuPercent != null
 
-    /**
-     * Whether the snapshot carries any reading; an all-null sample must not
-     * put an empty System page on the wheel.
-     */
     val hasAnyReading: Boolean
         get() = cpuPercent != null || gpuPercent != null || ramUsedBytes != null ||
             storagePercent != null
 }
 
-/**
- * The dynamic half of a probe: only what the OS reported *this* tick. Null
- * fields mean "no reading now" (or "not available on this platform"), which the
- * poller fills in from the previous snapshot.
- */
 internal data class SystemSample(
     val cpuPercent: Int? = null,
     val gpuPercent: Int? = null,
@@ -80,10 +56,6 @@ internal data class SystemSample(
     val pingMs: Int? = null
 )
 
-/**
- * Polls one batched probe per tick and reads static facts once. Disabled
- * means no process is spawned.
- */
 object SystemMetrics {
 
     private val pollMs: Long = if (HostPlatform.isWindows) 4_000L else 2_000L
@@ -144,11 +116,6 @@ object SystemMetrics {
         _state.value = null
     }
 
-    /**
-     * Turns polling on or off with the widget toggle. Enabling takes a sample
-     * immediately so the page is populated the moment it joins the wheel;
-     * disabling clears the readout so a toggled-off widget can never page.
-     */
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
         enabled = value
@@ -160,7 +127,6 @@ object SystemMetrics {
         }
     }
 
-    /** Forces an immediate sample, e.g. when the dock opens. */
     fun poke() {
         val active = scope ?: return
         if (!enabled) return
@@ -239,10 +205,6 @@ object SystemMetrics {
         if (HostPlatform.isWindows) WindowsSystemProbe.readStatic(windowsScript)
         else MacSystemProbe.gpuName()
 
-    /**
-     * One-shot helper with a timeout and merged stderr; destroyForcibly on
-     * timeout.
-     */
     internal fun runProcess(command: List<String>, timeoutMs: Long = ProbeTimeoutMs): String? =
         runCatching {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()

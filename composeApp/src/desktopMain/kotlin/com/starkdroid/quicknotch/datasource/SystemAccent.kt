@@ -7,15 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Reads the OS accent colour (macOS `defaults` index, Windows DWM DWORD via
- * `accent.ps1`); a failed probe yields null. */
 object SystemAccent {
 
     private val _accent = MutableStateFlow<Color?>(null)
-    /** Live accent colour; [refresh] publishes new OS values as they are read. */
     val accent: StateFlow<Color?> = _accent.asStateFlow()
 
-    /** Re-reads the OS accent; a failed probe keeps the previous value. */
     fun refresh() {
         val fresh = if (HostPlatform.isMac) readFromMacOS() else readFromWindows()
         if (fresh != null) _accent.value = fresh

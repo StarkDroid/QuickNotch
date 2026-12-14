@@ -24,13 +24,10 @@ import kotlinx.serialization.json.intOrNull
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** A connected audio device reporting a battery percentage (0-100); [isAudio] picks the ring glyph. */
 data class AudioDeviceBattery(
-    /** Device name as reported by the OS; null when unknown. */
     val name: String?,
     val levelPercent: Int,
     val isAudio: Boolean = true,
-    /** Bluetooth devices the OS reports connected right now, including this one. */
     val connectedCount: Int = 1
 )
 
@@ -41,7 +38,6 @@ private data class BatteryProbe(
     @SerialName("name") val name: String? = null,
     @SerialName("level") val level: Int? = null,
     @SerialName("audio") val audio: Boolean = false,
-    /** Connected-device count (mode A only); null when the script didn't say. */
     @SerialName("count") val count: Int? = null
 )
 
@@ -57,10 +53,6 @@ private val batteryJson: Json = Json {
     isLenient = true
 }
 
-/**
- * Battery percentage of the connected Bluetooth audio device for the quickview chip.
- * Windows must read presence from live WinRT connection state; the PnP battery property caches a dead device.
- */
 internal object AudioBattery {
 
     private const val PresencePollMs = 1_000L
@@ -144,10 +136,6 @@ internal object AudioBattery {
         scope = null
     }
 
-    /**
-     * Forces an immediate re-probe (notch opened, music went live).
-     * Coalesced on a 4 s cooldown: each probe is a process launch, ~150 ms of system CPU on macOS.
-     */
     fun poke() {
         val active = scope ?: return
         val now = System.nanoTime()

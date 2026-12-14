@@ -31,15 +31,6 @@ import com.starkdroid.quicknotch.theme.SettingsBorder
 import kotlin.math.PI
 import kotlin.math.sin
 
-/**
- * Material 3 wavy slider for the settings rows: a sine track in the accent
- * colour up to the thumb, faded behind it, with a round thumb. Drawn in the
- * same language as the notch's playhead, so the island and the settings read
- * as one app. A press or drag updates the value continuously. Only while a
- * press/drag is in flight (the thumb is grabbed) does the wave ease into a
- * straight lane so the thumb is easy to aim; releasing restores it. Mere
- * hover leaves the wave untouched.
- */
 @Composable
 internal fun WavySlider(
     value: Float,

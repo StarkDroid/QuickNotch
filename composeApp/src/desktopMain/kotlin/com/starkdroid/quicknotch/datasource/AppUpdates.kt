@@ -36,10 +36,6 @@ sealed interface UpdateState {
     data class Failed(val version: String?, val message: String) : UpdateState
 }
 
-/**
- * Checks GitHub, downloads the right package and hands it to [AppInstaller].
- * It never restarts on its own: the user presses Restart & update.
- */
 object AppUpdates {
 
     private const val START_DELAY_MS = 5_000L
@@ -68,7 +64,6 @@ object AppUpdates {
     private val _quitting = MutableStateFlow(false)
     val quitting: StateFlow<Boolean> = _quitting
 
-    /** Call once from `main()`. Subsequent calls are no-ops. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         Changelog.loadCache()
@@ -82,7 +77,6 @@ object AppUpdates {
         }
     }
 
-    /** Asks GitHub for the latest release; [force] bypasses the debounce the changelog panel uses. */
     @Suppress("TooGenericExceptionCaught")
     fun check(force: Boolean = false) {
         val mayCheck = !busy() &&
@@ -118,7 +112,6 @@ object AppUpdates {
         }
     }
 
-    /** Install the downloaded package and let `main()` quit the process. */
     fun install() {
         val ready = _state.value as? UpdateState.Ready ?: return
         _state.value = UpdateState.Installing(ready.version)

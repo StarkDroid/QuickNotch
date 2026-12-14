@@ -91,10 +91,6 @@ internal val VinylDiscFill = Color(0xFF14161C)
 internal val VinylRing = Color(0xFF343A45)
 
 
-/**
- * A live-activity surface needs its feature on and a style that is not the drag handle,
- * which is excluded from every one of them, collapsed and expanded.
- */
 internal fun isStyleEligibleForLiveActivity(config: NotchConfig): Boolean =
     config.style != NotchStyle.DRAG_HANDLE
 
@@ -117,11 +113,6 @@ internal fun islandTint(surface: NotchSurface): Color =
     else Color.White
 
 
-/**
- * The album art clipped to a disc that turns while playing and freezes on pause: turns are
- * pushed at the [AnimationBudget] rate, since an InfiniteTransition would redraw a paused
- * track forever.
- */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun VinylDisc(
@@ -248,10 +239,6 @@ internal fun VinylDisc(
 }
 
 
-/**
- * Marquees when the text is wider than the space, at a rate scaled to the overflow.
- * The transition exists only while it overflows, so a fitting title keeps no loop alive.
- */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun MarqueeText(
@@ -360,13 +347,6 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
     }
 }
 
-/**
- * Material 3 wavy playhead: a sine track in the accent colour up to the thumb,
- * faded behind it, with a round thumb when seeking is available; macOS stays
- * display-only, matching MediaRemote. Dragging scrubs locally and seeks once
- * on release — seeking per drag event spawned a PowerShell per event and
- * could swamp the media app.
- */
 @Composable
 internal fun TrackProgress(
     fraction: Float,
@@ -468,10 +448,6 @@ internal fun TransportControls(
     state: PlaybackState,
     enabled: Boolean,
     media: MediaController,
-    /**
-     * Cover's dominant colour (or the live accent with no cover); a plain Color that changes
-     * per track, never per frame.
-     */
     accent: Color = LiveAccent
 ) {
     // Transport icons sit on the notch's dark glass, which ignores the app theme.
@@ -643,10 +619,6 @@ private const val WaveformFlatFraction = 0.12f
 
 private const val WaveformRampSec = 0.25f
 
-/**
- * Faux analyser: not an FFT, since the media pipeline carries metadata only, so the motion is
- * driven by playback state. One coroutine for the bar set, one state write read in the draw scope.
- */
 @Composable
 internal fun MusicWaveform(
     playing: Boolean,
@@ -776,7 +748,6 @@ private class WaveformBands(private val count: Int) {
         }
     }
 
-    /** Instantaneous bar height for [index] at time [t] (seconds), pre-envelope. */
     fun level(index: Int, t: Float): Float {
         val sum = sin(freqA[index] * t + phaseA[index]) * 0.62f +
             sin(freqB[index] * t + phaseB[index]) * 0.38f
@@ -784,7 +755,6 @@ private class WaveformBands(private val count: Int) {
         return (abs(sum) * 0.94f + 0.06f) * weight[index]
     }
 
-    /** Shared fast wander: the whole row rises and falls like loudness does. */
     fun envelope(t: Float): Float =
         0.62f + 0.38f * sin(TAU * 0.42f * t + 0.9f) * sin(TAU * 0.13f * t + 0.3f)
 

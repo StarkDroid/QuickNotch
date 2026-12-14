@@ -22,15 +22,9 @@ import java.util.Base64
 import kotlin.math.abs
 import javax.imageio.ImageIO
 
-/**
- * One system-wide "now playing" feed for the whole app. Exactly one instance
- * exists (created by [MediaControllerFactory]) and only ever polls in the
- * background; the UI observes [session] and issues transport commands.
- */
 interface MediaController {
     val session: StateFlow<MediaSession?>
 
-    /** Whether the current backend supports arbitrary seeking. */
     val supportsSeek: Boolean
 
     fun start()
@@ -65,10 +59,6 @@ internal object MediaJson {
 
 private const val EMPTY_GRACE_MS = 4_000L
 
-/**
- * JSON parsing, monotonic stamping and per-id art decoding shared by every
- * backend.
- */
 internal abstract class MediaControllerBase : MediaController {
     protected val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _session = MutableStateFlow<MediaSession?>(null)
@@ -139,10 +129,6 @@ internal abstract class MediaControllerBase : MediaController {
         lastSnapshot = null
     }
 
-    /**
-     * Writes one snapshot under publishLock so the reap cannot fall between
-     * the hold check and the write; returns it when a session was produced.
-     */
     protected fun publish(jsonLine: String): MediaSnapshot? = synchronized(publishLock) {
         val snapshot = playableSnapshot(jsonLine)
         if (snapshot == null) return null
@@ -198,10 +184,6 @@ internal abstract class MediaControllerBase : MediaController {
         return positionMs
     }
 
-    /**
-     * Fills in late cover art, dropping bytes when the track already moved on
-     * or another source supplied art.
-     */
     protected fun publishArtwork(contentId: String, base64: String) {
         if (base64.isBlank() || contentId.isBlank()) return
         val art = decodeArtworkBytes(base64, contentId)

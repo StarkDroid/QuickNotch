@@ -34,12 +34,6 @@ import com.starkdroid.quicknotch.generated.resources.sacramento
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.Font
 
-/**
- * Launch greeting in the spirit of the iPhone's first-boot "hello": a script
- * word written on from left to right at a constant pen speed, with a glowing
- * pen tip riding the ink edge. Shown only while the overlay first composes;
- * the QuickView takes the pill when it leaves.
- */
 @Composable
 internal fun WelcomeGreeting(
     text: String,

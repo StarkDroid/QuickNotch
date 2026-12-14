@@ -73,7 +73,6 @@ object AppIconLoader {
     }
 }
 
-/** Shrinks a decoded icon before it is cached; halving progressively keeps small sizes sharp. */
 internal fun ImageBitmap.downscaleForCache(): ImageBitmap {
     if (width <= AppIconLoader.cachedIconMaxPx && height <= AppIconLoader.cachedIconMaxPx) return this
 

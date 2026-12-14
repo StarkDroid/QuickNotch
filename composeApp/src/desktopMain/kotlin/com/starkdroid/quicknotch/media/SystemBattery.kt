@@ -23,7 +23,6 @@ private data class SystemBatteryProbe(
     @SerialName("present") val present: Boolean = false,
     @SerialName("level") val level: Int? = null,
     @SerialName("charging") val charging: Boolean = false,
-    /** On wall power, including a full/idle battery (BatteryStatus 2/3). */
     @SerialName("ac") val onAc: Boolean = false
 )
 
@@ -32,14 +31,9 @@ private val systemBatteryJson: Json = Json {
     isLenient = true
 }
 
-/**
- * The machine's battery level and charging state, polled from pmset or
- * Win32_Battery. Null on desktops and on a failed read.
- */
 data class SystemBattery(
     val levelPercent: Int,
     val charging: Boolean,
-    /** On wall power, including a full or idle battery. */
     val onAc: Boolean = charging
 ) {
     companion object {
@@ -83,7 +77,6 @@ data class SystemBattery(
             scope = null
         }
 
-        /** Forces an immediate probe so the ring is fresh the moment the notch opens. */
         fun poke() {
             val active = scope ?: return
             active.launch { probe() }

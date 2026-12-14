@@ -18,10 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
-/**
- * The changelog published by the release workflow, read from GitHub rather than bundled so
- * the history is the real published one. [releases] is newest-first; the UI hides newer versions.
- */
 @Serializable
 data class ChangelogFeed(
     val latest: String? = null,
@@ -53,10 +49,6 @@ sealed interface ChangelogStatus {
     data object Offline : ChangelogStatus
 }
 
-/**
- * Reads the published changelog and keeps a last-known-good copy on disk.
- * A failed refresh keeps the cache and reports Offline only when nothing is cached.
- */
 object Changelog {
 
     private const val FEED_URL =
@@ -93,9 +85,6 @@ object Changelog {
         }
     }
 
-    /**
-     * Fetch the feed; a failure keeps the cached history and only surfaces Offline when nothing is cached.
-     */
     suspend fun refresh(feedUrl: String? = null): Boolean = refreshMutex.withLock {
         withContext(Dispatchers.IO) {
         _status.value = ChangelogStatus.Loading

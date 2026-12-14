@@ -54,12 +54,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * Notices in the island: the collapsed banner (sender's mark + headline +
- * one-line message) and the expanded preview the hover opens (app icon and
- * label on top, headline, then the message truncated to fit — the preview
- * rides at the default expanded size, so its text budget is fixed).
- */
 
 @Composable
 private fun noticeHeadline(notice: IslandNotice): String = when {
@@ -134,13 +128,6 @@ private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
     return bitmap
 }
 
-/**
- * Collapsed banner: the sender's mark and headline lead, the message trails
- * truncated to one line. The island always opens to a fixed banner width, so
- * the row fills it and long text truncates rather than squeezing the pill;
- * hovering opens the full preview. Text follows the surface tint like the
- * idle clock row.
- */
 @Composable
 internal fun IslandNoticeBanner(
     notice: IslandNotice,
@@ -177,11 +164,6 @@ internal fun IslandNoticeBanner(
     }
 }
 
-/**
- * Expanded preview, held open while the pointer is over the island during
- * the banner: app icon + label header, headline, and the message below
- * truncated to two lines so the page keeps the default expanded size.
- */
 @Composable
 internal fun IslandNoticePreviewPage(
     notice: IslandNotice,

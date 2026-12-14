@@ -24,13 +24,6 @@ import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-/**
- * Backdrop blur: a macOS helper panel; on Windows a captured and blurred strip
- * clipped by Compose to the island shape. The native acrylic-accent helper was
- * removed: on current Windows builds the accent ignores the window region, so
- * its blur spilled square past the rounded silhouette. Missing bridge keeps
- * the last frame or painted glass.
- */
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
     private val scale: Float
@@ -45,9 +38,6 @@ internal class WindowsBackdropBlur private constructor(
     @Volatile
     private var lastRect: Rectangle? = null
 
-    /** Extra area the overlay may paint while the island animates (the dock
-     *  layer spans the expanded footprint during a collapse). Never part of
-     *  the touch target; only kept out of the backdrop capture. */
     @Volatile
     var paintCover: Rectangle? = null
 
@@ -70,7 +60,6 @@ internal class WindowsBackdropBlur private constructor(
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
     }
 
-    /** Feeds the latest island rect (window-client px) to the capture thread. */
     fun updateIsland(rect: Rectangle?) {
         lastRect = rect?.clone() as Rectangle?
     }
@@ -424,26 +413,20 @@ private const val FrostInflateMarginDp = 6f
 
 private const val FrostHolePadDp = 5f
 
-/** Island size, corner mask and intensity for the macOS helper window. */
 internal data class BlurFrame(
     val w: Double,
     val h: Double,
     val cornerRadius: Double,
     val roundTop: Boolean,
     val intensity: Double,
-    /** Distance from the window's top edge down to the island (points). */
     val top: Double = 0.0
 )
 
-/**
- * Drives the bridge's helper blur window, which tracks the animated island.
- */
 internal class MacContentBlur(window: Window?) {
 
     private val ptr: Long =
         if (HostPlatform.isMac && window != null) resolveMacWindowPtr(window) ?: 0L else 0L
 
-    /** True once the bridge answers for this window; gates the blur scrim. */
     val available: Boolean
         get() = HostPlatform.isMac && ptr != 0L && MacAppKit.windowResponds(ptr)
 
@@ -482,6 +465,5 @@ internal class MacContentBlur(window: Window?) {
     }
 }
 
-/** Blur intensity slider bounds, shared by the settings tab and both bridges. */
 internal const val BlurRadiusMin = 0
 internal const val BlurRadiusMax = 40

@@ -10,27 +10,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/**
- * Pager state shared with the Windows AWT wheel listener, which runs on
- * the render thread. One gesture flips one page and swallows momentum
- * until gestureGapNs.
- *
- * At the first/last page a further scroll is denied with a short sideways
- * shake of the island ([shake]) — a nod that says there is nowhere further
- * to go. This replaces the old rubber-band overscroll, which read as the
- * page stuck half-scrolled while it slowly settled back.
- */
 internal class OverlayPager(
-    /** Scroll pixels required to flip one page. */
     val stepPx: Float,
     private val scope: CoroutineScope,
     private val shakePx: Float
 ) {
 
-    /** Index of the page currently on screen; clamped when the page set shrinks. */
     val pageIndex = mutableIntStateOf(0)
 
-    /** Holds Compose's `showDock` so wheel input can be gated on it outside composition. */
     val dockVisible = mutableStateOf(false)
 
     private val shakeAnim = Animatable(0f)
@@ -44,13 +31,8 @@ internal class OverlayPager(
     private var lastEventNanos = 0L
     private var burstFlipped = false
 
-    /** Current number of widget pages (Apps, Music, …). Synced by the overlay. */
     var pageCount: Int = 1
 
-    /**
-     * Accumulates wheel deltas; one step flips one page, then locks the burst
-     * and swallows the tail. At an edge the delta triggers the denial shake.
-     */
     fun consumeWheel(deltaPx: Float) {
         if (!dockVisible.value || deltaPx == 0f) return
         val now = System.nanoTime()
@@ -101,7 +83,6 @@ internal class OverlayPager(
         }
     }
 
-    /** Resets accumulated wheel travel, e.g. after a page change via UI. */
     fun resetAccum() {
         scrollAccum = 0f
         burstFlipped = false

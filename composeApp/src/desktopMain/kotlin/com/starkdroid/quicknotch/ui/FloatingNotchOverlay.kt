@@ -108,7 +108,6 @@ private fun hugCollapsedWidth(
         ?: formula.width
 }
 
-/** Root of the overlay: state and choreography; drawing lives in the sibling files. */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun FloatingNotchOverlay(
@@ -117,24 +116,12 @@ internal fun FloatingNotchOverlay(
     isExpanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    /** System master-volume percentage (0-100); null hides the volume chip. */
     volumePercent: Int? = null,
-    /** Device mute flag; null when unreadable (no mute affordance). */
     volumeMuted: Boolean? = null,
-    /** Connected audio device battery (0-100); null hides the battery chip. */
     battery: AudioDeviceBattery? = null,
-    /** The machine's own (laptop) battery; null hides the quickview device ring. */
     deviceBattery: SystemBattery? = null,
-    /** Shared widget-pager state (also driven by the Windows AWT wheel listener). */
     pager: OverlayPager,
-    /**
-     * Reports the touch target in window-client pixels so the window's transparent
-     * margin stays click-through; null until measured.
-     */
     onTouchTargetChange: (java.awt.Rectangle?) -> Unit = {},
-    /**
-     * Host AWT window; on macOS used to reconcile the above-menu-bar screen-origin drift.
-     */
     awtWindow: java.awt.Window? = null
 ) {
     val config by repository.config.collectAsState()

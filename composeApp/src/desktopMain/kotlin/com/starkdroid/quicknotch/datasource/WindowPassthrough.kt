@@ -17,12 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * Clips input to the drawn island: both platforms cursor-gate the whole window
- * (`WS_EX_TRANSPARENT` on Windows, `setIgnoresMouseEvents` on macOS). The
- * overlay is one fixed rectangle, so without this the transparent margin
- * swallows clicks meant for the app underneath.
- */
 internal class WindowPassthrough private constructor(
     private val impl: WindowPassthroughPlatform
 ) : AutoCloseable {
@@ -75,7 +69,6 @@ internal class WindowPassthrough private constructor(
     }
 
     companion object {
-        /** Attaches the platform implementation, or null when none is available; never throws. */
         fun install(window: Window): WindowPassthrough? {
             return try {
                 when {
@@ -91,19 +84,13 @@ internal class WindowPassthrough private constructor(
     }
 }
 
-/** Per-OS strategy for clipping the window to [rect] (window pixels); null means the whole window. */
 internal interface WindowPassthroughPlatform {
-    /** True when the platform must re-check the real pointer instead of clipping the window. */
     val pollsCursor: Boolean get() = false
 
     fun apply(rect: Rectangle?)
     fun close()
 }
 
-/**
- * The AWT peer is behind module encapsulation; read it by reflection so the real type never
- * leaks into compilation.
- */
 internal fun windowPeer(window: Window): Any? {
     return try {
         // Component.getPeer() is package-private; read the private `peer` field (needs --add-opens).
@@ -115,7 +102,6 @@ internal fun windowPeer(window: Window): Any? {
     }
 }
 
-/** Walks a peer class hierarchy for the given native-handle accessor. */
 internal fun resolvePeerLong(peer: Any?, methodName: String): Long? {
     var ptr: Long? = null
     try {
@@ -136,10 +122,6 @@ internal fun resolvePeerLong(peer: Any?, methodName: String): Long? {
     return ptr
 }
 
-/**
- * macOS `CPlatformWindow` keeps its NSWindow in the protected `CFRetainedResource.ptr` field,
- * with no getter on JDK 17; resolve it via `getPlatformWindow` and reflection.
- */
 internal fun resolveMacWindowPtr(window: Window): Long? {
     val peer = windowPeer(window) ?: return null
     val platform = try {

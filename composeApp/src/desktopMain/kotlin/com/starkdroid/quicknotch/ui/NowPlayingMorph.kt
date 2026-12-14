@@ -17,10 +17,6 @@ internal const val NowPlayingTitleKey = "nowPlayingTitle"
 internal const val NowPlayingVolumeKey = "nowPlayingVolume"
 internal const val NowPlayingBatteryKey = "nowPlayingBattery"
 
-/**
- * Must be sharedElement, not sharedBounds: sharedBounds keeps both copies
- * visible, so the pill and page double-draw during the morph.
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun SharedTransitionScope.nowPlayingSharedElement(

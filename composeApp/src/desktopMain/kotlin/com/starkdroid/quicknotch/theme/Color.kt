@@ -19,7 +19,6 @@ val AccentRed = Color(0xFFEF4444)
 private var lightMode by mutableStateOf(false)
 private var accentOverride by mutableStateOf<Color?>(null)
 
-/** Applies the stored theme choice; call from a SideEffect at the app root. */
 internal fun applyThemePreferences(darkTheme: Boolean, systemAccent: Color?) {
     lightMode = !darkTheme
     accentOverride = systemAccent

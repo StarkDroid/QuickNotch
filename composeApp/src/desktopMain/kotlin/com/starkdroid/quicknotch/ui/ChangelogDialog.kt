@@ -95,10 +95,6 @@ import java.util.Locale
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The changelog stops at the running version; offline it shows the
- * cached history rather than inventing an empty release.
- */
 @Composable
 internal fun ChangelogDialog(onDismiss: () -> Unit) {
     val feed by Changelog.feed.collectAsState()

@@ -19,11 +19,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
-/**
- * One IP-located forecast on a half-hourly loop with a disk cache. A
- * failed fetch keeps the last day; only a launch with no cache reports
- * Failed.
- */
 sealed interface WeatherState {
     data object Loading : WeatherState
     data class Ready(val data: WeatherData) : WeatherState
@@ -82,21 +77,12 @@ object Weather {
         pollJob = null
     }
 
-    /**
-     * One immediate fetch (settings refresh). Serialized by a mutex because
-     * the button outruns the round trip and overlapping refreshes would race
-     * the cache file.
-     */
     fun refresh() {
         scope.launch {
             refreshMutex.withLock { refreshBlocking() }
         }
     }
 
-    /**
-     * Applies a place change at runtime; null returns to IP location. One
-     * immediate fetch follows under the mutex.
-     */
     fun setManualPlace(place: WeatherPlace?) {
         scope.launch {
             refreshMutex.withLock {
@@ -108,11 +94,6 @@ object Weather {
         }
     }
 
-    /**
-     * City/state search for the settings picker. Empty query or any failure
-     * answers with no places rather than an error — the picker just shows
-     * "no places found".
-     */
     suspend fun searchPlaces(query: String): List<WeatherPlace> =
         when (val found = api.searchPlaces(query.trim())) {
             is GeocodeResult.Ok -> found.places

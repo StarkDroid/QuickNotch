@@ -24,17 +24,6 @@ import androidx.compose.ui.unit.dp
 private val ShimmerBase = Color(0xFF262830)
 private val ShimmerHighlight = Color(0xFF3A3F4C)
 
-/**
- * The shared sweep clock for a field of placeholders. Drive the band by a
- * real-time, rate-capped tick (the other pill animations share the
- * AnimationBudget), not an InfiniteTransition: a frame-clock subscription
- * forces every placeholder to read display rate even when nothing else is
- * animating. One ticker per field instead of one per placeholder, so a row
- * of loading icons starting together costs a single loop. [active] parks the
- * band offscreen (base colour only) and stops the loop when nothing is
- * loading. The value is read in drawWithContent by [Modifier.shimmer], so
- * only the draw phase invalidates.
- */
 @Composable
 fun rememberShimmerProgress(active: Boolean = true): State<Float> {
     val progress = remember { mutableFloatStateOf(-1f) }
@@ -55,7 +44,6 @@ fun rememberShimmerProgress(active: Boolean = true): State<Float> {
     return progress
 }
 
-/** Sweeping skeleton highlight driven by [progress]; see [rememberShimmerProgress]. */
 @Composable
 fun Modifier.shimmer(
     progress: State<Float>,
@@ -73,15 +61,10 @@ fun Modifier.shimmer(
     drawContent()
 }
 
-/**
- * Icon-sized shimmer slot; the band paints the base colour, so no
- * background is applied.
- */
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,
     shape: CornerBasedShape = RoundedCornerShape(6.dp),
-    /** Shared sweep clock from [rememberShimmerProgress]; null owns a private ticker. */
     progress: State<Float>? = null
 ) {
     // Always called so the slot never moves; parked while a shared clock drives.

@@ -10,14 +10,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.roundToInt
 
-/**
- * Reads the plan limits each agent service keeps on this Mac, one binding
- * percentage per agent. Claude's desktop app records its plan percentages;
- * Codex writes its rate-limit windows into each session log. OpenCode, Cursor
- * and Gemini only report usage server-side, so they answer null rather than
- * inventing a limit. Everything here is best-effort file reading: a missing,
- * stale or unknown file just means no ring.
- */
 internal object AgentPlanLimits {
 
     private const val ScanIntervalMs = 60_000L
@@ -33,7 +25,6 @@ internal object AgentPlanLimits {
     private var codexModified = Long.MIN_VALUE
     private var codexPercent: Int? = null
 
-    /** The binding used percent of the agent's own windows, or null when unknown. */
     fun percent(kind: AiAgentKind): Int? = when (kind) {
         AiAgentKind.CLAUDE_CODE -> claudePercent()
         AiAgentKind.CODEX -> codexPercent()

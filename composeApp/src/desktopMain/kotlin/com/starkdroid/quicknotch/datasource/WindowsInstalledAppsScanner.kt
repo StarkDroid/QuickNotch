@@ -6,20 +6,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * A deliberately curated Windows application list.
- *
- * The old scanner walked every Start Menu shortcut, desktop shortcut and
- * uninstall registry key. That surfaces launchers, uninstallers, redistributables,
- * documentation and administrative MMCs next to real apps. `Get-StartApps` is
- * the shell's own Start Menu index: it already knows Win32 apps and Store/UWP
- * apps (Settings, Xbox, Store) and excludes most of the installer debris.
- *
- * We still keep a small curated system-tool set, because a few tools are not
- * Start Menu entries, and a strict Start-Menu fallback for old/blocked
- * PowerShell hosts. The fallback is intentionally shallow; it is not the old
- * registry walk.
- */
 object WindowsInstalledAppsScanner {
 
     private val NOISE_NAME_TERMS = listOf(

@@ -49,15 +49,10 @@ import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.weather.WeatherData
-import com.starkdroid.quicknotch.model.WaveformTint
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.media.IslandNotice
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Collapsed island: live media, idle clock with optional rings. The drag
- * style shows a grabber.
- */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun QuickView(
@@ -65,7 +60,6 @@ internal fun QuickView(
     surface: NotchSurface,
     media: MediaSession?,
     volumePercent: Int?,
-    /** Master mute flag; null when unreadable, which reads as "not muted". */
     volumeMuted: Boolean? = null,
     battery: AudioDeviceBattery?,
     deviceBattery: SystemBattery?,
@@ -73,54 +67,23 @@ internal fun QuickView(
     showVolume: Boolean,
     showBattery: Boolean,
     showDeviceBattery: Boolean,
-    /**
-     * Equalizer bars under the title (live media only, collapsed only). The
-     * caller also hides the outside progress border while this is on, so the
-     * bars get the pill's full attention.
-     */
     showWaveform: Boolean = false,
-    /** Album-art-derived or white; see [WaveformTint]. */
     waveformColor: Color = WaveformWhite,
-    /** Which bar geometry the collapsed visualiser draws; see [VisualiserStyle]. */
     visualiserStyle: VisualiserStyle = VisualiserStyle.WAVEFORM,
-    /**
-     * Waveform-only layout: the song name is dropped and the analyser takes the
-     * whole title frame, so the live pill reads as disc + bars + level rings.
-     */
     waveformHidesTitle: Boolean = false,
-    /**
-     * Live event title for the ticker and the day's count for the badge; both
-     * are optional.
-     */
     showCalendar: Boolean = false,
     calendarEvent: String? = null,
     calendarEventCount: Int = 0,
-    /**
-     * Current-conditions chip (collapsed idle pill only): condition glyph +
-     * temperature left of the date. Null until a forecast loads, which hides
-     * the chip rather than showing a false reading.
-     */
     showWeather: Boolean = false,
     weather: WeatherData? = null,
     fahrenheit: Boolean = false,
-    /** Shared-element morph modifiers for the live-activity disc/title/rings. */
     discModifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     volumeRingModifier: Modifier = Modifier,
     batteryRingModifier: Modifier = Modifier,
-    /** Last-used AI agent for the collapsed ring; null when none is known. */
     aiAgent: AiAgentSnapshot? = null,
-    /**
-     * Transient notification banner (agent finished, mirrored OS notice).
-     * While present it owns the pill, ahead of media, the calendar ticker
-     * and the drag handle; hovering expands into its preview page.
-     */
     notice: IslandNotice? = null,
     clock: ClockPrefs,
-    /**
-     * Reports the width of wrapping branches only; measuring the fill branches
-     * would read the island into itself.
-     */
     onWrapWidthChange: (Dp?) -> Unit = {},
 ) {
     Box(modifier = Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
@@ -277,10 +240,6 @@ private fun WrapWidthReporter(
     }
 }
 
-/**
- * Local 250 ms clock; keeping it here stops the 4 Hz tick from recomposing
- * the overlay.
- */
 @Composable
 internal fun rememberMediaNowMs(playing: Boolean): Long {
     var nowMs by remember { mutableStateOf(System.nanoTime() / 1_000_000L) }
@@ -293,17 +252,9 @@ internal fun rememberMediaNowMs(playing: Boolean): Long {
     return nowMs
 }
 
-/** Island corner rule plus the wrapper margin the progress ring straddles. */
 internal data class NotchOutlineSpec(
-    /** Bottom-corner radius of the island shape; mirrors [notchShape]. */
     val radius: Dp,
-    /** Capsule styles round the top corners too; the flush style keeps them square. */
     val roundTop: Boolean,
-    /**
-     * Transparent margin around the island the ring's canvas sits in: the ring
-     * straddles the island's edge — half over the island, half over the margin
-     * — instead of insetting inside the clip.
-     */
     val outerPad: Dp = 0.dp
 )
 
@@ -313,13 +264,10 @@ private val ProgressOutlineSpring = spring(
     visibilityThreshold = 0.0005f
 )
 
-/** Playback progress tracing the island's own outline, owning its 250 ms clock. */
 @Composable
 internal fun NotchProgressOutlineForSession(
     session: MediaSession,
-    /** Album-art color (or the live accent with no cover); the border's ink. */
     accent: Color,
-    /** Island corner rule + the wrapper margin the ring straddles. */
     spec: NotchOutlineSpec,
     modifier: Modifier = Modifier
 ) {

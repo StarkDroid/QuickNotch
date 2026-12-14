@@ -52,11 +52,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The user-tunable pieces of the quickview idle clock. Derived from
- * [com.starkdroid.quicknotch.model.NotchConfig] at the overlay call site so
- * the pill and the settings tab stay in lock-step.
- */
 @Immutable
 internal data class ClockPrefs(
     val showDate: Boolean = true,
@@ -65,7 +60,6 @@ internal data class ClockPrefs(
     val dateFormat: ClockDateFormat = ClockDateFormat.DD_MMM
 )
 
-/** Shared 22dp frame for collapsed-pill indicators. */
 internal val IndicatorFrame = 22.dp
 
 internal fun formatClockDate(format: ClockDateFormat, now: LocalDateTime = LocalDateTime.now()): String =
@@ -74,9 +68,6 @@ internal fun formatClockDate(format: ClockDateFormat, now: LocalDateTime = Local
 internal fun formatClockTime(clock24Hour: Boolean, now: LocalDateTime = LocalDateTime.now()): String =
     now.toLocalTime().format(DateTimeFormatter.ofPattern(if (clock24Hour) "HH:mm" else "h:mm a", Locale.getDefault()))
 
-/**
- * Idle date/time, refreshed on the minute boundary so it does not drift.
- */
 @Composable
 internal fun IdleClockRow(
     clock: ClockPrefs,
@@ -195,18 +186,6 @@ private fun <T> rememberLastNonNull(value: T?): T? {
     return last
 }
 
-/**
- * An indicator that turns into particles on disappearance and reassembles
- * from them on appearance. The element dissolves early on the way out while
- * its own area breaks into sparks that scatter and fade; on the way in,
- * sparks converge into the element and it materializes once they have
- * gathered.
- *
- * Width is the only thing the layout slot animates ([expandHorizontally] /
- * [shrinkHorizontally], the latter held until the dissolve has finished).
- * That keeps the row's true width equal to what is drawn: the island hug
- * tracks it frame by frame, so trailing icons are never clipped mid-change.
- */
 @Composable
 internal fun BurstIndicator(
     visible: Boolean,
@@ -371,10 +350,6 @@ private const val MountBurstGraceMs = 1_200L
 private const val TwoPi = 6.2831855f
 private const val ClockTickMs = 420
 
-/**
- * Bell with an unread badge capped at 99+; hidden while the store is
- * unreadable.
- */
 @Composable
 internal fun NotificationIndicator(
     count: Int,

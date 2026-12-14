@@ -36,33 +36,22 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.TimeUnit
 
 sealed interface CalendarState {
-    /** No tokens on disk: the user has never connected. */
     data object Disconnected : CalendarState
 
-    /** A browser round-trip is in flight (waiting for the consent screen). */
     data object Connecting : CalendarState
 
-    /** Connected; [events] is the last successful or cached list, [staleError] marks a failed refresh. */
     data class Connected(
         val account: String,
         val events: List<CalendarEvent>,
         val fetchedAtMillis: Long,
         val staleError: String? = null
     ) : CalendarState {
-        /** The timed event to put on the ticker at [nowMillis], if any. */
         fun tickerEventAt(nowMillis: Long): CalendarEvent? = events.firstOrNull { it.isTickerLiveAt(nowMillis) }
     }
 
-    /**
-     * [reason] is a stable key the UI localises; a raw server message would leak internals into settings.
-     */
     data class Error(val reason: String) : CalendarState
 }
 
-/**
- * Google Calendar, read-only, via OAuth with PKCE. Tokens and the last event list are cached on
- * disk, and a revoked grant drops back to [CalendarState.Disconnected] instead of looping failures.
- */
 object GoogleCalendar {
     // Web application client, injected at build time (the id is not committed). A Desktop client
     // cannot register an https redirect URI at all.
@@ -97,23 +86,14 @@ object GoogleCalendar {
 
     private const val VERBOSE = true
 
-    /** Reason keys; the UI maps them to localized strings. */
     const val REASON_AUTH = "auth"
     const val REASON_NETWORK = "network"
     const val REASON_REVOKED = "revoked"
-    /** The user closed the consent screen or declined the app. */
     const val REASON_CANCELLED = "cancelled"
-    /**
-     * The consent screen is still in Testing and this account is not a test user; Google sends
-     * `access_denied`, same as a plain decline, so the two are told apart by the description.
-     */
     const val REASON_NOT_VERIFIED = "not_verified"
-    /** Google refused the token exchange over the client credential: a missing, rotated, or unpropagated secret. */
     const val REASON_CLIENT_CREDENTIALS = "client_credentials"
 
-    /** This build has no Google client secret, so no code can be exchanged. */
     const val REASON_NOT_CONFIGURED = "not_configured"
-    /** Tokens work but the Calendar API is not enabled for the project, so every read gets a 403. */
     const val REASON_API_DISABLED = "api_disabled"
 
     private val api = CalendarApi(CLIENT_ID, CLIENT_SECRET)
@@ -134,7 +114,6 @@ object GoogleCalendar {
     // Session-scoped on purpose: after a restart an in-progress event re-announces itself.
     private val seenTickerEventIds = mutableSetOf<String>()
 
-    /** Consume the ticker on the pill; it stays dismissed until a different event starts. */
     fun dismissTicker() {
         _ticker.value?.let { seenTickerEventIds += it.id }
         _ticker.value = null
@@ -153,7 +132,6 @@ object GoogleCalendar {
     private var tickerJob: Job? = null
     private var pollJob: Job? = null
 
-    /** Start the poller. Idempotent; called once from the app. */
     fun start() {
         if (pollJob != null) return
 
@@ -191,7 +169,6 @@ object GoogleCalendar {
         }
     }
 
-    /** Open the web-hosted consent page and wait for the site to bounce the code back. */
     fun connect() {
         if (_state.value is CalendarState.Connecting) return
         if (!hasClient) {
@@ -244,7 +221,6 @@ object GoogleCalendar {
         }
     }
 
-    /** Give up on a sign-in in progress, instead of spinning out the full five-minute budget. */
     fun cancelConnect() {
         if (_state.value !is CalendarState.Connecting) return
         cancelledByUser = true
@@ -254,7 +230,6 @@ object GoogleCalendar {
         _state.value = CalendarState.Disconnected
     }
 
-    /** Forget the tokens and stop showing anything. */
     fun disconnect() {
         cached = null
         cancelledByUser = true
@@ -271,7 +246,6 @@ object GoogleCalendar {
         _ticker.value = null
     }
 
-    /** The settings widget's "Refresh now". */
     fun refresh() {
         scope.launch { refreshBlocking() }
     }
@@ -693,9 +667,5 @@ object GoogleCalendar {
             "<p>You can close this tab and go back to the app.</p>"
 }
 
-/**
- * Today's still-upcoming events: a running one counts, a finished one
- * does not.
- */
 fun calendarUpcomingCount(state: CalendarState, nowMillis: Long): Int =
     (state as? CalendarState.Connected)?.events?.todayUpcomingCount(nowMillis = nowMillis) ?: 0

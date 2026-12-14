@@ -14,10 +14,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/**
- * In-memory state is the source of truth; one background writer
- * coalesces disk writes so a slider drag persists once.
- */
 class FavoritesRepository(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {

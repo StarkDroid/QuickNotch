@@ -44,11 +44,6 @@ import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.theme.AccentRed
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Shared palette for the level rings: a soft white glyph/arc over a faint
- * track, flipping to a warm amber when a level (e.g. a draining battery) drops
- * to [BatteryLowThreshold] or below.
- */
 internal val LevelRingGlyph = Color.White.copy(alpha = 0.95f)
 internal val LevelRingTrack = Color.White.copy(alpha = 0.16f)
 internal val BatteryLowTint = Color(0xFFF59E0B)
@@ -68,12 +63,6 @@ private const val RingStartDegrees = 126f // right edge of the bottom gap ([54°
 private const val RingSweepDegrees = 288f
 private const val RingSweepAnimationMs = 260
 
-/**
- * Reusable ring with a glyph inside and a 20% gap at the bottom.
- * lowTint/lowThreshold flags a draining battery; sizing is the caller's.
- * The default glyph fraction is sized for stroke icons: a 2dp Lucide stroke
- * thins to under a pixel inside the 22dp pill rings at a smaller fraction.
- */
 @Composable
 internal fun LevelRing(
     level: Int,
@@ -87,14 +76,7 @@ internal fun LevelRing(
     iconFraction: Float = 0.56f,
     lowTint: Color? = null,
     lowThreshold: Int = BatteryLowThreshold,
-    /**
-     * Load-metric alert tint above highThreshold; null keeps the normal
-     * colour, and a low warning wins.
-     */
     highTint: Color? = null,
-    /**
-     * Count badge on the ring; null or <= 1 draws nothing.
-     */
     badgeCount: Int? = null
 ) {
     val clamped = level.coerceIn(0, 100)
@@ -159,10 +141,6 @@ internal fun LevelRing(
 internal fun batteryIcon(isAudio: Boolean): ImageVector =
     if (isAudio) AppIcons.Headphones else AppIcons.Bluetooth
 
-/**
- * Volume ring; a muted system reads as level 0 with a dimmed glyph and ring,
- * identically on the collapsed pill and the music page.
- */
 @Composable
 internal fun VolumeLevelRing(
     volumePercent: Int,
@@ -180,7 +158,6 @@ internal fun VolumeLevelRing(
     )
 }
 
-/** Battery ring for a connected audio/Bluetooth device; shared by every surface that shows it. */
 @Composable
 internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
     LevelRing(
@@ -196,7 +173,6 @@ internal fun AudioBatteryRing(battery: AudioDeviceBattery, modifier: Modifier) {
     )
 }
 
-/** Ring/tile glyph per agent kind: the agent's real brand mark; customs share the bot. */
 internal fun agentGlyph(kind: AiAgentKind): ImageVector = when (kind) {
     AiAgentKind.CLAUDE_CODE -> AgentBrandIcons.BrandAnthropic
     AiAgentKind.CODEX -> AgentBrandIcons.BrandOpenAi
@@ -206,7 +182,6 @@ internal fun agentGlyph(kind: AiAgentKind): ImageVector = when (kind) {
     AiAgentKind.CUSTOM -> AppIcons.Bot
 }
 
-/** Brand-ish accent per agent kind; tints the working ring/tile. */
 internal fun agentAccent(kind: AiAgentKind): Color = when (kind) {
     AiAgentKind.CLAUDE_CODE -> Color(0xFFD97757)
     AiAgentKind.CODEX -> Color(0xFF10A37F)
@@ -216,13 +191,8 @@ internal fun agentAccent(kind: AiAgentKind): Color = when (kind) {
     AiAgentKind.CUSTOM -> Color(0xFF22D3EE)
 }
 
-/** Bright green used only while an agent is actively working. */
 internal val AgentWorkingColor = Color(0xFF4ADE80)
 
-/**
- * Collapsed-pill ring for the last-used agent; the expanded page uses tiles instead.
- * While the agent works the ring breathes in green so it reads as live at a glance.
- */
 @Composable
 internal fun AgentLevelRing(snap: AiAgentSnapshot, modifier: Modifier) {
     var bright by remember(snap.id, snap.working) { mutableStateOf(true) }
@@ -268,11 +238,6 @@ internal fun systemBatteryIcon(level: Int, charging: Boolean): ImageVector =
         else -> AppIcons.BatteryLow
     }
 
-/**
- * The small count pill: shape, colour and type ramp only, so the ring badge and
- * the notification badge are literally the same component. Placement is the
- * caller's job via [modifier].
- */
 @Composable
 internal fun CountBadge(
     count: Int,

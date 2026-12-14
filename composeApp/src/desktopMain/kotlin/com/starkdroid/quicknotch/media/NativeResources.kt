@@ -6,10 +6,6 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/**
- * Extracts a packaged helper from the jar to a temp file. A missing macOS
- * resource is normal on other hosts.
- */
 internal object NativeResources {
 
     private val extractedCache = ConcurrentHashMap<String, File?>()
@@ -28,11 +24,6 @@ internal object NativeResources {
             }
         }
 
-    /**
-     * Kills bridge processes with ppid 1 left by earlier runs; a leaked
-     * nowplaying bridge polls MediaRemote forever. Only /quicknotch- paths
-     * are touched.
-     */
     fun sweepOrphanedBridges() {
         if (!HostPlatform.isMac) return
         try {

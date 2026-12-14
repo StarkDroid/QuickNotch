@@ -17,10 +17,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * Every Google Calendar request, over Ktor CIO because the jlink runtime
- * has no java.net.http and a missing module is a NoClassDefFoundError.
- */
 class CalendarApi(
     private val clientId: String,
     private val clientSecret: String,
@@ -30,11 +26,6 @@ class CalendarApi(
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
 
-    /**
-     * Trades the loopback code for tokens. Google now requires the client
-     * secret on every code grant, Desktop clients included; PKCE still binds
-     * the exchange to this request.
-     */
     suspend fun exchangeCode(code: String, redirect: String, verifier: String): OAuthResult {
         val response = postForm(
             TOKEN_ENDPOINT,
@@ -50,7 +41,6 @@ class CalendarApi(
         return response?.toOAuth() ?: OAuthResult.Unreachable
     }
 
-    /** Renew an access token. A null refresh token means we cannot. */
     suspend fun refresh(refreshToken: String): OAuthResult {
         val response = postForm(
             TOKEN_ENDPOINT,
@@ -64,7 +54,6 @@ class CalendarApi(
         return response?.toOAuth() ?: OAuthResult.Unreachable
     }
 
-    /** The signed-in address, for the settings card. */
     suspend fun accountEmail(accessToken: String): String? {
         val body = runCatching {
             client.get(USERINFO_ENDPOINT) { header("Authorization", "Bearer $accessToken") }.bodyAsText()
@@ -73,10 +62,6 @@ class CalendarApi(
     }
 
 
-    /**
-     * Today's events with cancelled and unnamed entries removed. A failed
-     * fetch returns a named failure, never an empty day.
-     */
     suspend fun events(accessToken: String, fromMillis: Long): EventsResult {
         val timeMin = fromMillis
         // Instant.toString() is RFC3339 in UTC, which is the same instant as
@@ -159,11 +144,6 @@ class CalendarApi(
         const val USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v3/userinfo"
         const val EVENTS_ENDPOINT = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
-        /**
-         * Timeouts live here rather than being set per call, and are generous:
-         * these run on a half-hourly poll, so a request that needs a second try
-         * is cheaper than a day that silently fails to update.
-         */
         fun defaultClient(): HttpClient = HttpClient(CIO) {
             expectSuccess = false
             install(HttpTimeout) {
@@ -175,24 +155,16 @@ class CalendarApi(
     }
 }
 
-/** The four outcomes of a day fetch, each diagnosable at the caller. */
 sealed interface EventsResult {
     data class Ok(val events: List<CalendarEvent>) : EventsResult
 
-    /**
-     * Google's own message from the body: a 403 naming a disabled Calendar
-     * API is a project setting, not a token problem.
-     */
     data class Http(val status: Int, val detail: String? = null) : EventsResult
 
-    /** No usable answer at all: offline, timeout, TLS. */
     data object Unreachable : EventsResult
 
-    /** An answer that was not the JSON we know how to read. */
     data object Malformed : EventsResult
 }
 
-/** The three outcomes a token request can have, kept apart on purpose. */
 sealed interface OAuthResult {
     data class Tokens(
         val accessToken: String,
@@ -201,10 +173,8 @@ sealed interface OAuthResult {
         val accountHint: String
     ) : OAuthResult
 
-    /** Google said no, and said why. */
     data class Refused(val error: String, val description: String?) : OAuthResult
 
-    /** No usable answer at all: offline, or a body that was not JSON. */
     data object Unreachable : OAuthResult
 }
 

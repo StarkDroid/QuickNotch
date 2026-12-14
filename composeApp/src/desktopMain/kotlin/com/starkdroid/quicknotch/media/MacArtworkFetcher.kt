@@ -9,11 +9,6 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/**
- * Scripted media contexts get metadata but never artwork, so one
- * entitled perl helper query runs per artless track. A late reply is
- * dropped by content id; a missing helper is a silent no-op.
- */
 internal class MacArtworkFetcher(
     private val ioScope: CoroutineScope,
     private val currentId: () -> String?,
@@ -57,10 +52,6 @@ internal class MacArtworkFetcher(
     private val ready: Boolean
         get() = driver != null && helper != null
 
-    /**
-     * Requests art for contentId: one run in flight, failures back off, empty
-     * answers retry on a budget.
-     */
     fun fetch(contentId: String) {
         if (!shouldFetch(contentId)) return
         inFlight = true

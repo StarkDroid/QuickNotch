@@ -29,10 +29,8 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
-/** How an agent's token usage is read. Process detection always applies. */
 internal enum class AiAgentKind { CLAUDE_CODE, CODEX, OPENCODE, GEMINI, CURSOR, CUSTOM }
 
-/** One agent's live readout for this poll tick. */
 internal data class AiAgentSnapshot(
     val id: String,
     val name: String,
@@ -47,20 +45,11 @@ internal data class AiAgentSnapshot(
     val creditsUnit: String? = null,
     val spentCost: Double? = null,
     val lastActivityMillis: Long = 0,
-    /** True when the agent's own transcript says it stopped at a turn boundary awaiting the user. */
     val awaitingUser: Boolean? = null,
-    /**
-     * Highest used percent across the agent's own limit windows, when the
-     * service exposes them locally (Claude's plan history, Codex's session
-     * rate limits). Null when the service reports nothing.
-     */
     val limitUsedPercent: Int? = null,
-    /** Whether this agent has a live transcript source the poller actually reads. */
     val hasTranscript: Boolean = true,
-    /** Cumulative time this agent's process ran today, persisted across restarts. */
     val usedTodayMs: Long = 0
 ) {
-    /** Ring fill: the service's own limit window when exposed, else a credits quota. */
     fun ringPercent(): Int = limitUsedPercent ?: creditsUsedPercent() ?: 0
 
     fun creditsUsedPercent(): Int? {
@@ -73,12 +62,10 @@ internal data class AiAgentSnapshot(
         }
     }
 
-    /** The one agent the collapsed pill shows: currently working first, then most recent activity. */
     val isLastUsedCandidate: Boolean
         get() = working || running || tokensToday > 0
 }
 
-/** Whether the collapsed pill should claim an agent slot right now. */
 internal fun hasVisibleLastAgent(snapshots: List<AiAgentSnapshot>, enabled: Boolean): Boolean =
     enabled && lastUsedAgent(snapshots) != null
 
@@ -86,7 +73,6 @@ internal fun lastUsedAgent(snapshots: List<AiAgentSnapshot>): AiAgentSnapshot? =
     snapshots.filter { it.isLastUsedCandidate }
         .maxWithOrNull(compareBy<AiAgentSnapshot> { it.working }.thenBy { it.lastActivityMillis })
 
-/** Built-in agent definitions; users disable by id or add custom agents in settings. */
 internal data class AiAgentDef(
     val id: String,
     val name: String,
@@ -102,11 +88,6 @@ internal val BuiltInAiAgents = listOf(
     AiAgentDef("cursor", "Cursor", AiAgentKind.CURSOR, listOf("cursor-agent"))
 )
 
-/**
- * Live AI-agent readout: polls agent processes and their local transcripts,
- * publishing one snapshot per configured agent. All work happens on IO;
- * parse failures degrade to process-only detection for that agent.
- */
 internal object AiAgents {
 
     private const val PollMs = 2_500L
@@ -154,7 +135,6 @@ internal object AiAgents {
     private val lastNotifyAt = mutableMapOf<String, Long>()
     private val lastWorkingAt = mutableMapOf<String, Long>()
 
-    /** Latest widget config; detection and notifications follow it live. */
     fun configure(widgets: WidgetsConfig) {
         this.widgets = widgets
     }
@@ -406,9 +386,7 @@ internal object AiAgents {
     private data class Proc(
         val pid: Long,
         val elapsedMs: Long?,
-        /** Instantaneous CPU % between polls once [applyInstantCpu] has run; null on first sighting. */
         var cpuPercent: Float?,
-        /** Cumulative CPU time in seconds this poll (ps `time=` / CIM ticks), the delta source. */
         val cpuSeconds: Double?,
         val comm: String,
         val args: String
@@ -626,7 +604,6 @@ internal object AiAgents {
         val lastAppendMillis: Long
         val awaitingUser: Boolean?
             get() = null
-        /** False only when no transcript source is read at all (custom agent without a folder). */
         val hasTranscript: Boolean
             get() = true
         fun poll(nowMillis: Long): AgentTokens
@@ -1035,12 +1012,6 @@ internal object AiAgents {
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 }
 
-/**
- * Raises the "agent finished" island notice (outside the poll loop): the
- * pill itself banners the finish with the agent's mark, so no OS toast is
- * posted — a toast would only mirror back through usernoted as a second,
- * generic banner. The sound preference still plays its cue.
- */
 internal object AiAgentNotifier {
 
     fun notifyDone(snap: AiAgentSnapshot, sound: Boolean, episodeMs: Long) {
@@ -1077,14 +1048,12 @@ internal object AiAgentNotifier {
     }
 }
 
-/** Compact token counts: 950, 12K, 1.2M. */
 internal fun formatTokenCount(tokens: Long): String = when {
     tokens < 1_000 -> tokens.toString()
     tokens < 1_000_000 -> "${tokens / 1000}.${(tokens % 1000) / 100}K".replace(".0K", "K")
     else -> "${tokens / 1_000_000}.${(tokens % 1_000_000) / 100_000}M".replace(".0M", "M")
 }
 
-/** Compact durations: "45s", "12m", "2h 05m", "3d 4h". */
 internal fun formatElapsed(ms: Long): String {
     val totalMin = ms / 60_000L
     val days = totalMin / (24 * 60)

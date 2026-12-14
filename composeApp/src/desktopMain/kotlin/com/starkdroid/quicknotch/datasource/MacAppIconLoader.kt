@@ -11,10 +11,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
-/**
- * Loads macOS app icons in-process from the `.icns` in each bundle, so a list refresh spawns no sips/qlmanage.
- * Modern icons are bare PNG chunks [ImageIO] decodes; the shell tools remain a last resort.
- */
 object MacAppIconLoader {
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
     private val iconCacheDir: File by lazy {

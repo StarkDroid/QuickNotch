@@ -19,19 +19,13 @@ data class UpdateAsset(
     val sha256: String? = null
 )
 
-/** A release the updater is allowed to act on. */
 data class LatestRelease(
     val version: String,
     val pageUrl: String,
     val assets: List<UpdateAsset>,
-    /** The release's own `changelog.json`, so the feed URL never has to guess. */
     val changelogUrl: String? = null
 )
 
-/**
- * Everything that talks to the GitHub releases API, kept out of [AppUpdates].
- * A release is managed only when it carries `changelog.json`, which stops a pre-changelog tag from looking newer.
- */
 object ReleaseApi {
 
     const val OWNER = "StarkDroid"
@@ -106,10 +100,6 @@ object ReleaseApi {
             ?: images.first()
     }
 
-    /**
-     * Reads the SHA-256 for [assetName] from the release's checksum file; a missing file is not fatal,
-     * a present one is always enforced.
-     */
     suspend fun checksumFor(release: LatestRelease, assetName: String): String? = runCatching {
         val checksums = release.assets.firstOrNull { it.name == CHECKSUMS } ?: return@runCatching null
         val response = client.get(checksums.url) {
@@ -142,10 +132,6 @@ object ReleaseApi {
     )
 }
 
-/**
- * Semver comparison for x.y.z tags; a malformed component counts as zero, since the updater must
- * never take the app down over a tag it does not understand.
- */
 object AppVersions {
 
     fun isNewer(candidate: String, current: String): Boolean =

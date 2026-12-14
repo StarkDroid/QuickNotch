@@ -90,11 +90,6 @@ internal fun Modifier.trackHoverPress(state: HoverPressState): Modifier = this
     .onPointerEvent(PointerEventType.Press) { state.pressed = true }
     .onPointerEvent(PointerEventType.Release) { state.pressed = false }
 
-/**
- * Clickable without a ripple — settings/onboarding signal interaction through
- * background/border/scale animation instead, so a Material ripple would
- * double-announce every press.
- */
 @Composable
 internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this
     .pointerHoverIcon(PointerIcon.Hand)
@@ -104,10 +99,6 @@ internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this
     onClick = onClick
 )
 
-/**
- * Footer link with GhostButton chrome, so it reads as a link rather than a
- * second Cancel.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
@@ -151,7 +142,6 @@ internal fun hoverPressScale(
     return scale
 }
 
-/** The hairline between settings rows/cards. */
 @Composable
 internal fun SettingsDivider() {
     HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
@@ -642,10 +632,6 @@ internal fun IndicatorToggleBox(
     }
 }
 
-/**
- * Notifications tile in the indicators grid. No badge here: a hardcoded
- * count would misstate the live Notification Center value.
- */
 @Composable
 internal fun NotificationToggleBox(
     title: String,
@@ -767,11 +753,6 @@ internal fun NotificationGrantRow(
     }
 }
 
-/**
- * The notification sample's inline action: a small muted note with a plain
- * text button under it, both starting flush with the card's content edge (no
- * button fill or horizontal padding to indent them).
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun NotificationTestRow(
@@ -812,10 +793,6 @@ internal fun NotificationTestRow(
     }
 }
 
-/**
- * Start inset aligning full-width text with [BehaviorSwitchRow] titles
- * (row padding 6 + icon 26 + gap 9).
- */
 internal val SwitchTitleIndent = 41.dp
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -887,10 +864,6 @@ internal fun BehaviorSwitchRow(
     }
 }
 
-/**
- * Collapsible widget section: a header row (icon, title, enable switch,
- * chevron) that expands [content] below it.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WidgetAccordion(
@@ -984,10 +957,6 @@ internal fun WidgetAccordion(
     }
 }
 
-/**
- * Staggered entrance for tab sections: fade + vertical expand with a
- * per-index delay, so a tab lands as a cascade instead of a flat pop.
- */
 @Composable
 internal fun TabEntrance(
     index: Int,

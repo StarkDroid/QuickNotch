@@ -86,10 +86,6 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/**
- * Calendar glyph with the day's event count; hidden when empty, so it
- * claims no indicator slot.
- */
 @Composable
 internal fun CalendarDayIndicator(
     count: Int,
@@ -191,7 +187,6 @@ internal fun CalendarConnectRow(
     }
 }
 
-/** The one inline spinner: accent arc, 2dp stroke. */
 @Composable
 internal fun AccentSpinner(size: Dp = 15.dp) {
     CircularProgressIndicator(
@@ -223,7 +218,6 @@ internal fun CalendarActionChip(
     }
 }
 
-/** "just now" / "12 min ago" / a clock time once it is old enough to be a time. */
 internal fun relativeTime(millis: Long): String {
     val elapsed = System.currentTimeMillis() - millis
     val minutes = elapsed / 60_000L
@@ -249,10 +243,6 @@ private fun String.localized(): StringResource = when (this) {
 }
     
 
-/**
- * Upcoming days as a row of tiles, each a link into Google Calendar.
- * Tiles take the pointer chain only when the page is interactive.
- */
 @Composable
 internal fun CalendarNotchPage(
     state: CalendarState?,

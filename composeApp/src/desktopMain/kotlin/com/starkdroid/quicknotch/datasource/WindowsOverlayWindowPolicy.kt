@@ -14,10 +14,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * Re-asserts `HWND_TOPMOST` on a reconcile tick: AWT sets `WS_EX_TOPMOST` once and a fullscreen
- * game re-raises into that band, leaving the notch underneath. Exclusive fullscreen cannot be overlaid.
- */
 internal class WindowsOverlayWindowPolicy private constructor(
     private val window: Window
 ) : AutoCloseable {
@@ -56,7 +52,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
         }
     }
 
-    /** Re-targets the policy; [gaming] only changes how often the band is re-asserted. */
     fun update(alwaysOnTop: Boolean, gaming: Boolean) {
         wantedAlwaysOnTop = alwaysOnTop
         this.gaming = gaming

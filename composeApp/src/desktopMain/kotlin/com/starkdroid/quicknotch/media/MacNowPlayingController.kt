@@ -5,11 +5,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * macOS now playing from MediaRemote through an osascript helper, the
- * only context the daemon entitles since 15.4. Cover art comes from
- * MacArtworkFetcher; without the helpers no session is published.
- */
 internal class MacNowPlayingController : MediaControllerBase() {
 
     override val supportsSeek = false

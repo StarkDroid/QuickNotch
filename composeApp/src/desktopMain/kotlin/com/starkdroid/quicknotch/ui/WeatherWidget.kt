@@ -96,10 +96,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * WMO groups to condition glyphs; clear and partly resolve to the moon
- * variant after dark.
- */
 internal enum class WeatherCondition {
     CLEAR, PARTLY, CLOUDY, FOG, RAIN, SNOW, STORM;
 
@@ -116,7 +112,6 @@ internal enum class WeatherCondition {
     }
 }
 
-/** Lucide condition glyph; clear/partly resolve to the moon variant after dark. */
 internal fun WeatherCondition.icon(isDay: Boolean = true): ImageVector = when (this) {
     WeatherCondition.CLEAR -> if (isDay) AppIcons.WbSunny else AppIcons.Moon
     WeatherCondition.PARTLY -> if (isDay) AppIcons.CloudSun else AppIcons.CloudMoon
@@ -143,22 +138,13 @@ internal fun WeatherCondition.label(isDay: Boolean = true): String = stringResou
 )
 
 
-/** Display temperature: the feed is always metric, Fahrenheit is a render conversion. */
 internal fun weatherTemp(celsius: Double, fahrenheit: Boolean): String {
     val value = if (fahrenheit) celsius * 9.0 / 5.0 + 32.0 else celsius
     return "${value.roundToInt()}°"
 }
 
-/**
- * Scale letter appended after [weatherTemp] (which already carries the degree
- * mark): "21°" + "F", never "°F", or the mark prints twice.
- */
 internal fun weatherTempUnitLetter(fahrenheit: Boolean): String = if (fahrenheit) "F" else "C"
 
-/**
- * Condition glyph and temperature, left of the date; hidden until a
- * forecast loads.
- */
 @Composable
 internal fun WeatherQuickChip(
     data: WeatherData,
@@ -192,7 +178,6 @@ internal fun WeatherQuickChip(
     }
 }
 
-/** Accessibility label for the chip: "21°, Clear sky". */
 @Composable
 internal fun weatherChipDescription(data: WeatherData, fahrenheit: Boolean): String =
     stringResource(
@@ -201,10 +186,6 @@ internal fun weatherChipDescription(data: WeatherData, fahrenheit: Boolean): Str
         WeatherCondition.of(data.now.code).label(data.now.isDay)
     )
 
-/**
- * Current conditions plus one tile per outlook day, mirroring the
- * calendar page. Loading and failure never block the page.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WeatherNotchPage(
@@ -443,10 +424,6 @@ private fun weatherDow(dateIso: String): String = runCatching {
     LocalDate.parse(dateIso).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 }.getOrNull() ?: dateIso
 
-/**
- * Live status, refresh, location picker and unit. The widget toggle lives
- * on the accordion header.
- */
 @Composable
 internal fun WeatherSettings(
     state: WeatherState,

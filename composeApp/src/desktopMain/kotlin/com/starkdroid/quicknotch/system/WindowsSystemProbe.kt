@@ -26,16 +26,11 @@ private val windowsJson: Json = Json {
     isLenient = true
 }
 
-/**
- * One system-metrics.ps1 per tick over PDH, plus DriveInfo for the disk.
- * GPU is the summed 3D-engine utilization; no counters means no tile.
- */
 internal object WindowsSystemProbe {
 
     @Volatile
     private var totalRamBytes: Long = 0L
 
-    /** Static facts once per run; returns the primary GPU name when one exists. */
     fun readStatic(script: File?): String? {
         val info = runScript(script, static = true)
             ?.decode(WindowsStaticInfo.serializer())
