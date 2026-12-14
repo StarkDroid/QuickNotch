@@ -133,7 +133,6 @@ object AppLauncher {
 
     private fun spawnAndReap(vararg command: String): Boolean = runCatching {
         val process = ProcessBuilder(*command).start()
-        // Drain the child's pipes so a chatty one cannot fill them and wedge.
         process.inputStream.close()
         process.errorStream.close()
         if (!process.waitFor(10, TimeUnit.SECONDS)) {

@@ -46,7 +46,6 @@ object MacInstalledAppsScanner {
     }
 
     private fun addBundle(bundle: File, map: MutableMap<String, AppItem>) {
-        // Read the plist once and share it across the DisplayName / Name / IconFile / Identifier lookups.
         val plistText = readPlistText(bundle)
         val displayName = plistString(plistText, "CFBundleDisplayName")
             ?: plistString(plistText, "CFBundleName")

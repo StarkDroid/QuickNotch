@@ -96,8 +96,6 @@ fun SettingsScreen(
     repository: FavoritesRepository,
     media: MediaController
 ) {
-    // No screen-level state collects: each tab collects only what it renders,
-    // so a media tick touches one row.
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf(
         stringResource(Res.string.tab_dock_sizing),
@@ -117,9 +115,6 @@ fun SettingsScreen(
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
     val rendererLabel by RendererInfo.label.collectAsState()
 
-    // Setters record the latest value under a lock that guards only the
-    // assignment; one writer drains the snapshots into a single disk write, so
-    // no JSON is torn.
     val onResetDefaults: () -> Unit = {
         val defaults = NotchConfig()
         repository.updateConfig {
@@ -142,18 +137,11 @@ fun SettingsScreen(
     var isScanning by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // With a warm cache the scan returns without suspending, so skip the
-        // spinner entirely instead of flashing it for a frame.
         if (InstalledAppsScanner.isScanPending) isScanning = true
         scannedApps = InstalledAppsScanner.scanAllInstalledApps()
         isScanning = false
     }
 
-    // Warm the shared icon cache in the background as soon as the scan lands, so
-    // a row scrolling into view reads a ready bitmap synchronously instead of
-    // starting a load (and visibly popping) mid-scroll. Deliberately sequential:
-    // each item holds at most one of the loader's permits, so loads demanded by
-    // rows the user is actually looking at always jump ahead of the backlog.
     LaunchedEffect(scannedApps) {
         if (scannedApps.isEmpty()) return@LaunchedEffect
         delay(350)
@@ -286,8 +274,6 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Tab body with a gentle directional slide so switching tabs
-                // feels like moving through the sidebar, not swapping cards.
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
@@ -361,8 +347,6 @@ private fun ContentHeaderReset(onReset: () -> Unit) {
     }
 }
 
-// Enum labels resolve from composeResources at the UI layer, keeping the model
-// enums free of user-facing text.
 @Composable
 internal fun NotchStyle.label(): String = stringResource(
     when (this) {

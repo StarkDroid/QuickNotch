@@ -13,9 +13,6 @@ internal data class MacProbe(
     val netOutBytes: Long? = null
 )
 
-// The virtual-memory buckets that count as "in use" for the ring: active +
-// wired + compressed. Free/inactive/speculative pages are reclaimable, so
-// including them would report a machine that is always at 90%.
 private val RamUsedKeys = listOf(
     "Pages active:",
     "Pages wired down:",

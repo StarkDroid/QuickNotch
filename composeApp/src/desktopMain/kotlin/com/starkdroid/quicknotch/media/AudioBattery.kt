@@ -56,7 +56,6 @@ private val batteryJson: Json = Json {
 internal object AudioBattery {
 
     private const val PresencePollMs = 1_000L
-    // system_profiler costs more than the WinRT probe, so macOS polls slower.
     private const val MacPresencePollMs = 10_000L
     private const val LiveProbeTimeoutMs = 8_000L
     private const val BatteryRefreshMs = 30_000L
@@ -70,7 +69,6 @@ internal object AudioBattery {
     @Volatile
     private var script: File? = null
 
-    // Level is kept across disconnects so reconnecting the same device restores instantly.
     @Volatile
     private var activeInstance: String? = null
     @Volatile
@@ -80,12 +78,10 @@ internal object AudioBattery {
     @Volatile
     private var cachedName: String? = null
 
-    // Whether the active device is part of a Bluetooth audio stack; drives the ring glyph.
     @Volatile
     private var cachedAudio = false
     private var cachedCount = 1
 
-    // Last mode-A probe saw an audio device connected; mode B's battery answer outlives a disconnect.
     @Volatile
     private var isPresent = false
 
@@ -115,12 +111,10 @@ internal object AudioBattery {
             batteryJob = active.launch {
                 while (isActive) {
                     refreshBattery()
-                    // Retry fast until a level is known, then settle on the slow refresh cadence.
                     delay(if (cachedLevel == null) BatteryFirstRetryMs else BatteryRefreshMs)
                 }
             }
         } else {
-            // Events bridge connect/disconnect; the poll is only a backstop.
             startMacWatch()
         }
     }
@@ -174,7 +168,6 @@ internal object AudioBattery {
             LiveProbeTimeoutMs
         )
         if (raw == null) {
-            // Spawn failed or was killed: no opinion, keep the current display.
             return
         }
         val line = raw.lineSequence().firstOrNull { it.startsWith("{") } ?: return
@@ -189,7 +182,6 @@ internal object AudioBattery {
             isPresent = true
             cachedName = snap.name?.takeIf { it.isNotBlank() } ?: cachedName
             cachedAudio = snap.audio
-            // A device that just appeared kicks an immediate refresh so the percentage shows up.
             if (appeared || cachedLevel == null) kickRefresh()
             val level = if (cachedInstance == instance) cachedLevel else null
             if (snap.count != null) cachedCount = snap.count
@@ -199,7 +191,6 @@ internal object AudioBattery {
                 null
             }
         } else {
-            // WinRT connected set is empty: hide now, keep the cached level for an instant restore.
             isPresent = false
             activeInstance = null
             cachedCount = 1
@@ -210,7 +201,6 @@ internal object AudioBattery {
     private fun refreshBattery() {
         if (!HostPlatform.isWindows) return
         val file = script ?: return
-        // Only a known instance is refreshed; the probe's mode A owns identity and presence.
         val instance = activeInstance ?: return
         val raw = runProcess(
             listOf(
@@ -225,11 +215,9 @@ internal object AudioBattery {
             batteryJson.decodeFromString(BatteryProbe.serializer(), line)
         }.getOrNull() ?: return
 
-        // Mode B's own `present` only reflects PnP presence and its battery can be cached, so
-        // nothing publishes once mode A says the device is gone.
         if (!isPresent || instance != activeInstance) return
 
-        val level = snap.level ?: return // connected but no data yet: keep display
+        val level = snap.level ?: return
         cachedInstance = instance
         cachedLevel = level
         cachedName = snap.name?.takeIf { it.isNotBlank() } ?: cachedName
@@ -239,12 +227,9 @@ internal object AudioBattery {
     }
 
     private fun probeMac(): Boolean {
-        // macOS keeps recently used earphones listed as Connected even when audio plays through
-        // other speakers, so the candidate must match the active output. Returns true when published.
         val raw = runProcess(listOf("system_profiler", "SPBluetoothDataType"), MacProbeTimeoutMs)
         val candidate = raw?.let { parseSystemProfiler(it) }
         if (candidate != null && candidate.name != null) {
-            // A probe failure leaves the last value alone; a mismatch hides the ring right away.
             val activeOutput = macActiveOutputName() ?: return false
             if (activeOutput.isNotEmpty() && macNamesMatch(activeOutput, candidate.name!!)) {
                 _info.value = candidate
@@ -266,7 +251,7 @@ internal object AudioBattery {
             _info.value = null
             return false
         }
-        val parsed = parseMacPlist(plistRaw) // null when nothing / parse fails
+        val parsed = parseMacPlist(plistRaw)
         _info.value = parsed
         return parsed != null
     }
@@ -317,8 +302,6 @@ internal object AudioBattery {
         return x == y || x.contains(y) || y.contains(x)
     }
 
-    // system_profiler marks a headset as audio via its service list (A2DP music, HFP/AVRCP/AACP
-    // voice) or a headphone-style Minor Type; both are honoured.
     private val macAudioServices = setOf("HFP", "AVRCP", "A2DP", "AACP")
     private val macAudioMinorTypes = setOf("Headphones", "Headset", "Earbuds", "Audio")
 
@@ -332,8 +315,6 @@ internal object AudioBattery {
             if (notConnected > sectionStart) notConnected else raw.length
         )
 
-        // Device names are indented N+4 with no value, attributes N+8 as "Key: value",
-        // so indentation alone splits them regardless of the header's own indent.
         val headerIndent = countIndent(raw, header)
         val nameRegex = Regex("^\\s{${headerIndent + 4}}\\S.*:$")
         val attrRegex = Regex("^\\s+([^:]+):\\s+(.+)$")
@@ -351,14 +332,11 @@ internal object AudioBattery {
             }
         }
 
-        // Only a device classified as audio is published; idle BLE links read as a ghost device.
         val candidates = devices.mapNotNull { device ->
             macDeviceLevel(device)?.let { (level, audio) -> Triple(device, level, audio) }
         }
         val pick = candidates.firstOrNull { it.third } ?: return null
         val name = pick.first.name.takeIf { it.isNotBlank() }
-        // The badge counts every entry under Connected, audio or not: it answers "how many
-        // Bluetooth devices are around", not which one this ring reads.
         return AudioDeviceBattery(name, pick.second, pick.third, devices.size)
     }
 
@@ -461,9 +439,6 @@ internal object AudioBattery {
     private fun runProcess(command: List<String>, timeoutMs: Long): String? {
         return runCatching {
             val process = ProcessBuilder(command).redirectErrorStream(true).start()
-            // Wait before reading so a genuinely hung child is killed instead
-            // of blocking the poller forever (a battery read can stall for
-            // many seconds while the OS talks to the headset).
             if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly()
                 process.waitFor(2, TimeUnit.SECONDS)

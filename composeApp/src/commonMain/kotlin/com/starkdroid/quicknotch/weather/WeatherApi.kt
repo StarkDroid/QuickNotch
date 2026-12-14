@@ -48,10 +48,6 @@ class WeatherApi(
         }.getOrNull() ?: return WeatherResult.Unreachable
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return WeatherResult.Malformed
-        // An error payload carries no `current` key — same trap as the
-        // calendar's refusal body with no `items`: parsing alone would turn a
-        // refusal into a blank-but-valid day, so check the status first and
-        // treat "could not fetch" and "nothing to show" as different answers.
         val current = root["current"]?.jsonObject ?: return WeatherResult.Malformed
         val daily = root["daily"]?.jsonObject ?: return WeatherResult.Malformed
         val now = WeatherNow(
@@ -59,7 +55,6 @@ class WeatherApi(
                 ?: return WeatherResult.Malformed,
             humidity = current["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
             code = current["weather_code"]?.jsonPrimitive?.intOrNull ?: 0,
-            // Open-Meteo answers 1/0; absent (older cache shape) means day.
             isDay = current["is_day"]?.jsonPrimitive?.intOrNull != 0
         )
         val dates = daily["time"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }

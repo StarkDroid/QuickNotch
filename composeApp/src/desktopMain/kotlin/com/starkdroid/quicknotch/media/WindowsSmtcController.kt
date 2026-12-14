@@ -34,11 +34,6 @@ internal class WindowsSmtcController : MediaControllerBase() {
                 if (!json.isNullOrBlank()) publish(json)
                 val current = session.value
                 if (current != null) {
-                    // Art landed → skip transfers. Still missing on a *repeat*
-                    // poll of the same id → the fetch just ran and came back
-                    // empty, so escalate to '2' and stop asking; a fresh id
-                    // starts over at '0' (one retry covers sources whose
-                    // thumbnail lands a beat behind their metadata).
                     statusHaveArt = when {
                         current.artwork != null -> "1"
                         statusId == current.contentId -> "2"
@@ -49,9 +44,6 @@ internal class WindowsSmtcController : MediaControllerBase() {
                     statusId = ""
                     statusHaveArt = "0"
                 }
-                // Adaptive cadence: position extrapolates locally between polls, so
-                // playing needs 1s freshness while paused/idle can poll far less
-                // often instead of spawning PowerShell every second forever.
                 val pollDelayMs = when (current?.state) {
                     PlaybackState.PLAYING -> PollPlayingMs
                     PlaybackState.PAUSED -> PollPausedMs
@@ -119,18 +111,11 @@ internal class WindowsSmtcController : MediaControllerBase() {
             add("-File"); add(file.absolutePath)
             addAll(arguments)
         }
-        // stderr merges into stdout because the reader drains exactly one
-        // stream: a child blocked on a full stderr pipe would otherwise hang
-        // until the timeout on every poll that emits a warning.
         val process = ProcessBuilder(command).redirectErrorStream(true).start()
         val read = reader.submit(Callable {
             process.inputStream.bufferedReader().use { it.readText() }
         })
         val output = runCatching { read.get(BRIDGE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
-        // A null output is the give-up path: the killed child closes its own
-        // stdout pipe, which in turn frees the shared reader thread for the
-        // next spawn (a `waitFor` here would park on the very read that
-        // already outlived its deadline).
         if (output == null) {
             process.destroyForcibly()
         }

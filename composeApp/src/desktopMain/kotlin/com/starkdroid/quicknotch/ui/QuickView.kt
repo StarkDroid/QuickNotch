@@ -90,8 +90,6 @@ internal fun QuickView(
         if (notice != null) {
             IslandNoticeBanner(notice = notice, surface = surface)
         } else if (style == NotchStyle.DRAG_HANDLE) {
-            // A single slim grabber line — the whole point of the handle is to
-            // stay out of the way until it is pulled open.
             Box(
                 modifier = Modifier
                     .size(width = 36.dp, height = 4.dp)
@@ -104,13 +102,8 @@ internal fun QuickView(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 6dp of edge air: at 2dp the disc and the right-hand
-                    // rings sat visually welded to the pill's outline.
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                // Same vinyl treatment as the expanded page's disc — art on a
-                // grooved disc with a spindle hub, gently rotating while
-                // playing — so the two morph without a style change mid-flight.
                 VinylDisc(
                     art = media.artwork,
                     playing = media.state == PlaybackState.PLAYING,
@@ -124,11 +117,6 @@ internal fun QuickView(
                     contentAlignment = Alignment.Center
                 ) {
                     if (showWaveform && waveformHidesTitle) {
-                        // No title, no band split: the analyser owns the frame,
-                        // 18dp of it (a hair under the full 22 so the capsules
-                        // still breathe inside the pill). The Box centre-aligns
-                        // it, so the bars sit on the same centreline as the disc
-                        // and the rings.
                         MusicWaveform(
                             playing = media.state == PlaybackState.PLAYING,
                             color = waveformColor,
@@ -189,11 +177,6 @@ internal fun QuickView(
                 }
             }
         } else if (calendarEvent != null) {
-            // A calendar event takes the middle slot while it is live, so an
-            // idle pill still reads as the clock row it always was —
-            // just with the meeting's name scrolling in the space the clock
-            // used. Sits below the media branch deliberately: music playing
-            // always wins the pill, and the ticker waits its turn.
             MarqueeText(
                 text = calendarEvent,
                 color = LevelRingGlyph,
@@ -205,8 +188,6 @@ internal fun QuickView(
                     .padding(horizontal = 2.dp)
             )
         } else {
-            // Idle row: date/time render only when enabled; with both
-            // off the row is indicators only, no dot placeholders.
             WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
                 IdleClockRow(
                     clock = clock,
@@ -273,17 +254,11 @@ internal fun NotchProgressOutlineForSession(
 ) {
     val nowMs = rememberMediaNowMs(session.state == PlaybackState.PLAYING)
     val target = session.progressFraction(nowMs).coerceIn(0f, 1f)
-    // Gradual sweep: the 250 ms clock steps discretely, so a soft spring eases
-    // each step into the next. Read ONLY inside the draw lambda below, so the
-    // animation schedules redraws of this one Canvas and never recomposes
-    // anything — not even this leaf.
     val eased by animateFloatAsState(
         targetValue = target,
         animationSpec = ProgressOutlineSpring,
         label = "progressOutline"
     )
-    // Plain overlay, no pointer modifiers: contributes no hit node (pitfall 24),
-    // and draws nothing of its own besides the outline stroke.
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawNotchProgress(spec, eased, accent)
@@ -299,9 +274,6 @@ private fun DrawScope.drawNotchProgress(
 ) {
     val f = fraction
     if (f <= 0f) return
-    // The stroke rides centred on the island's edge: the island's own clip
-    // would cut the outer half, so this canvas lives in the padded wrapper as
-    // the island's sibling, with the island's top-left at (pad, 0).
     val strokePx = 2.dp.toPx()
     val padPx = spec.outerPad.toPx()
     val w = size.width - padPx * 2f
@@ -309,18 +281,12 @@ private fun DrawScope.drawNotchProgress(
     if (w <= 0f || h <= 0f) return
     val ox = padPx
     val capsule = spec.roundTop
-    // The flush notch keeps its top corners square and rounds only the bottom
-    // corners, proportionally to the island, exactly as in notchShape; capsule
-    // styles use their fixed shape radius.
     val r = if (capsule) {
         spec.radius.toPx().coerceAtLeast(0f)
     } else {
         (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtLeast(0f)
     }
     val top = if (capsule) r else 0f
-    // Perimeter from the island's top-left clockwise; bottom quarters sweep
-    // negative. The flush style starts and ends at the top corners, so the
-    // ring traces the visible silhouette instead of the screen edge.
     val path = Path().apply {
         moveTo(ox, top)
         lineTo(ox, h - r)
@@ -339,8 +305,6 @@ private fun DrawScope.drawNotchProgress(
         )
         lineTo(ox + w, top)
     }
-    // Analytic length for the dash: straights plus the two bottom corner arcs
-    // (a half circle), plus the top straight for capsules.
     val straights = 2f * (h - top - r) + (w - 2f * r)
     val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
     drawPath(

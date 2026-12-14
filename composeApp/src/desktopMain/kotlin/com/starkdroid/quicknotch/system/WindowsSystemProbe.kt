@@ -64,8 +64,6 @@ internal object WindowsSystemProbe {
         script?.let { file ->
             SystemMetrics.runProcess(powershell(file, static))
                 ?.lineSequence()
-                // Get-Counter warnings ride stderr (merged into stdout); the
-                // payload is the one line that opens a JSON object.
                 ?.firstOrNull { it.trimStart().startsWith("{") }
         }
 }

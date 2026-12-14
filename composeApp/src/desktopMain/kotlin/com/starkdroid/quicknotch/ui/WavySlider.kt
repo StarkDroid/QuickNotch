@@ -44,9 +44,6 @@ internal fun WavySlider(
     val activeColor = AccentSolid
     val inactiveColor = SettingsBorder
     var pressed by remember { mutableStateOf(false) }
-    // 1 = full wave, 0 = straight lane. Animated so the track visibly glides
-    // between the two instead of snapping under the pointer. Straight only
-    // while pressed/dragging; hover keeps the wave.
     val waveStrength = animateFloatAsState(
         targetValue = if (pressed) 0f else 1f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),

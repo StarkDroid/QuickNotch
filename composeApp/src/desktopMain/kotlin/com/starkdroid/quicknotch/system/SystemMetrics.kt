@@ -95,9 +95,6 @@ object SystemMetrics {
         }
         val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = active
-        // Static facts are read once, off the poll loop: on macOS the GPU name
-        // comes from `system_profiler` (~300 ms), which is far too slow to pay
-        // on every tick.
         active.launch { gpuName = staticGpuName() }
         pollJob = active.launch {
             while (isActive) {
@@ -133,14 +130,9 @@ object SystemMetrics {
         active.launch { sample() }
     }
 
-    // Serialized: the poll loop and [poke] must not corrupt the net-counter delta.
     @Synchronized
     private fun sample() {
         if (!enabled) return
-        // Latency is one TCP handshake, not a per-tick cost worth paying: a
-        // round trip does not change every two seconds, and the HUD only needs
-        // to catch a connection going bad. Every other tick keeps it fresh
-        // enough (4 s on macOS, 8 s on Windows) while halving the sockets.
         sampleTick++
         val ping = if (sampleTick % PingEveryTicks == 1L) probePingMs() else null
         val fresh = if (HostPlatform.isWindows) WindowsSystemProbe.sample(windowsScript) else macSample()
@@ -180,9 +172,6 @@ object SystemMetrics {
     }
 
     private fun emit(sample: SystemSample) {
-        // A probe that was already running when the widget was switched off must
-        // not resurrect the readout the toggle just cleared: the settings row
-        // would then show a frozen sample that never ticks again.
         if (!enabled) return
         val previous = _state.value
         val merged = SystemSnapshot(
@@ -196,8 +185,6 @@ object SystemMetrics {
             upBytesPerSec = sample.upBytesPerSec ?: previous?.upBytesPerSec ?: 0L,
             pingMs = sample.pingMs ?: previous?.pingMs
         )
-        // Nothing at all means the probe answered with an empty payload (every
-        // counter failed): publishing it would put a page of dashes on the wheel.
         if (merged.hasAnyReading) _state.value = merged
     }
 

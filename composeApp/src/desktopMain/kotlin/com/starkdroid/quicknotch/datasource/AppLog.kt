@@ -19,7 +19,6 @@ object AppLog {
         runCatching {
             val target = file
             target.parentFile?.mkdirs()
-            // Truncate rather than rotate: the interesting line is always the most recent.
             if (target.length() > MAX_BYTES) target.writeText("")
             target.appendText("${LocalDateTime.now().format(stamp)} $text\n")
         }

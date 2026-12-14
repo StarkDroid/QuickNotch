@@ -64,10 +64,6 @@ internal class MacArtworkFetcher(
             val missed = live && (!outcome.finished || outcome.trackId != wanted)
             val empty = live && !missed && outcome.base64.isNullOrBlank()
             if (missed) {
-                // Timeout/crash, or the daemon was still on another track (it
-                // lags behind on switches): back off briefly and let a later
-                // poll retry instead of settling. A timeout waits longer than
-                // a mere identity miss, which usually resolves within a poll.
                 failedId = wanted
                 failedAtMs = nowMs
                 failedRetryMs = if (!outcome.finished) FAILED_RETRY_MS else MISMATCH_RETRY_MS
@@ -84,8 +80,6 @@ internal class MacArtworkFetcher(
                 settledId = wanted
                 if (!outcome.base64.isNullOrBlank()) onArtwork(wanted, outcome.base64)
             }
-            // A track change mid-flight settles nothing: the new track's own
-            // polls trigger its fetch once this one lands.
         }
     }
 

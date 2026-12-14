@@ -66,11 +66,7 @@ internal abstract class MediaControllerBase : MediaController {
 
     private var artworkKey: String? = null
     private var artworkCache: ImageBitmap? = null
-    // The waveform tint rides the artwork cache: one histogram pass per track,
-    // on the poller's worker thread, never again until the cover changes.
     private var artworkTintCache: Color? = null
-    // The poller and the detached artwork fetcher share the cache above from
-    // different IO coroutines; every read/write below takes this lock.
     private val artLock = Any()
 
     private var previousPlayingRawPosition: Long? = null
@@ -134,13 +130,9 @@ internal abstract class MediaControllerBase : MediaController {
         if (snapshot == null) return null
         val state = stateOf(snapshot)
 
-        // Chrome and Edge pin Position while playing, so a repeated raw value
-        // for the same content is extrapolated instead of snapping the playhead
-        // back to the start.
         val sampledAt = System.nanoTime() / 1_000_000
         val positionMs = extrapolatedPosition(state, snapshot, sampledAt)
 
-        // Bridges may omit artwork for an unchanged track id; the cache carries it.
         val art = decodeArtworkBytes(snapshot.artworkBase64, snapshot.contentId)
         _session.value = MediaSession(
             source = snapshot.source,
@@ -188,8 +180,6 @@ internal abstract class MediaControllerBase : MediaController {
         if (base64.isBlank() || contentId.isBlank()) return
         val art = decodeArtworkBytes(base64, contentId)
         if (art.bitmap == null) return
-        // Read-check-write under the publish lock: a late cover that raced the
-        // hold-expiry reap must not graft art onto a session that just cleared.
         synchronized(publishLock) {
             val current = _session.value
             if (current != null && current.contentId == contentId && current.artwork == null) {
@@ -200,7 +190,6 @@ internal abstract class MediaControllerBase : MediaController {
 
     private fun decodeArtworkBytes(base64: String?, contentId: String): DecodedArtwork {
         if (base64.isNullOrBlank()) return cachedArtwork(contentId)
-        // Cache read fast-path, shared by the poller and the artwork fetcher.
         val cached = synchronized(artLock) {
             if (artworkKey == contentId && artworkCache != null) {
                 DecodedArtwork(artworkCache, artworkTintCache)
@@ -214,10 +203,6 @@ internal abstract class MediaControllerBase : MediaController {
     private fun decodeAndStore(base64: String, contentId: String): DecodedArtwork? {
         val decoded = runCatching {
             decodeArtBytes(Base64.getMimeDecoder().decode(base64))?.let { img ->
-                // The histogram reads the *downscaled* image we are about to
-                // ship, so the tint is sampled from exactly the pixels the pill
-                // draws rather than from a 1200px original that is thrown away
-                // a moment later.
                 val small = scaleToMax(img, MediaJson.artworkMaxPx)
                 small.toComposeImageBitmap() to dominantArtTint(small)
             }
@@ -300,7 +285,6 @@ private fun dominantArtTint(img: BufferedImage): Color? {
     if (bestBin < 0) return null
 
     val n = population[bestBin]
-    // `java.awt.Color` is spelled out: the imported `Color` is the Compose one.
     val hsb = FloatArray(3)
     java.awt.Color.RGBtoHSB(sumRed[bestBin] / n, sumGreen[bestBin] / n, sumBlue[bestBin] / n, hsb)
     hsb[1] = hsb[1].coerceAtLeast(0.5f)
@@ -326,8 +310,6 @@ private fun decodeArtBytes(bytes: ByteArray): BufferedImage? {
             val height = reader.getHeight(0)
             val longest = maxOf(width, height)
             if (longest > MediaJson.artworkMaxPx) {
-                // Integer subsampling keeps the result an exact fraction of the
-                // source, which is what the DCT-scaling JPEG path wants.
                 val factor = (longest + MediaJson.artworkMaxPx - 1) / MediaJson.artworkMaxPx
                 val param = reader.defaultReadParam.apply {
                     setSourceSubsampling(factor.coerceIn(1, 8).toInt(), factor.coerceIn(1, 8).toInt(), 0, 0)

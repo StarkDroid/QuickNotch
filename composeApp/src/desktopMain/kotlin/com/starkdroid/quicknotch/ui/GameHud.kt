@@ -66,9 +66,6 @@ internal fun GameHud(
     val netLabel = stringResource(Res.string.game_hud_net)
     val pingText = system?.pingMs?.let { stringResource(Res.string.game_hud_ping_value, it) }
 
-    // Only the cells the user asked for, and only where the OS has a real
-    // number: a selected metric with no reading still drops its cell rather
-    // than inventing one.
     val cells = listOfNotNull(
         if (metrics.fps) fpsCell(fps, fpsLabel) else null,
         if (metrics.cpu) cpuCell(system, cpuLabel) else null,
@@ -89,7 +86,6 @@ internal fun GameHud(
         verticalAlignment = Alignment.CenterVertically
     ) {
         cells.forEachIndexed { index, cell ->
-            // Transparent mode is metrics only: no hairlines at all.
             if (index > 0 && !transparent) HudDivider()
             HudCellView(cell, transparent, Modifier.weight(1f))
         }
@@ -166,9 +162,6 @@ private fun HudText(
     style: TextStyle
 ) {
     Box {
-        // Outline first, fill last: at these small sizes a 1 px stroke drawn on
-        // top would swallow the glyph stems, so the fill gets the final word
-        // and the visible border is the outer half of the stroke.
         Text(
             text = text,
             color = Color.Black,

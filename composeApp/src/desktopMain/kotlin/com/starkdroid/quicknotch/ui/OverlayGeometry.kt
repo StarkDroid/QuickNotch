@@ -117,8 +117,6 @@ internal fun computeNotchMetrics(
 
     val islandDepth = DockLayout.ExpandedHeightDp.dp + DockLayout.ExpandedDepthMargin
 
-    // A drag handle collapses to a slim, unobtrusive bar rather than the taller
-    // pill, so it recedes into the edge when idle.
     val collapsedHeightDp =
         if (config.style == NotchStyle.DRAG_HANDLE) DockLayout.DragHandleHeightDp
         else config.quickViewHeightDp
@@ -150,9 +148,6 @@ private fun pageSizes(
     islandDepth: Dp,
     aiAgentCount: Int
 ): PageSizes {
-    // One agent fills the ordinary expanded rectangle (the same box the
-    // notification preview uses) instead of a lone narrow tile; several keep
-    // the tile strip and its extra depth.
     val agentsWidth = when {
         aiAgentCount <= 0 -> 0.dp
         aiAgentCount == 1 -> maxOf(alongExpanded, DockLayout.NotificationsPageWidth)
@@ -161,10 +156,6 @@ private fun pageSizes(
             DockLayout.ContentPadding * 2
     }
     val agentsHeight = if (aiAgentCount > 1) DockLayout.AgentsPageHeight else 0.dp
-    // The notification preview rides at the default expanded size: the shared
-    // island width whenever pages claim one, floored at the usual page width
-    // so a widget-less config still previews readably. Reserved in the window
-    // always (like the game HUD), so a banner never resizes the window.
     val notificationsWidth = maxOf(alongExpanded, DockLayout.NotificationsPageWidth)
     val pageIsland = mutableMapOf(
         WidgetPage.Notifications to DpSize(notificationsWidth, islandDepth)
@@ -181,8 +172,6 @@ private fun pageSizes(
             maxOf(alongExpanded, agentsWidth, notificationsWidth),
             maxOf(islandDepth, agentsHeight)
         ),
-        // The extra margin is transparent: it lets the size spring overshoot without
-        // the island being clipped by its own window.
         window = DpSize(
             maxOf(alongExpanded, agentsWidth, notificationsWidth, DockLayout.GameHudWidth) +
                 DockLayout.SpringOvershootWidth,
@@ -213,20 +202,12 @@ fun quickViewIndicatorSlots(
     val agentSlots = if (aiAgentVisible && config.style != NotchStyle.DRAG_HANDLE) 1 else 0
     val notificationSlots =
         if (notificationCount != null && config.widgets.showCollapsedNotifications) 1 else 0
-    // The mail badge claims a slot only when it actually draws: a connected
-    // calendar with an empty day shows nothing, so it must not widen the pill.
     val calendarSlots = calendarSlotsFor(config, calendarEventCount)
-    // The weather chip (glyph + temperature) is ~48dp wide, so it claims two
-    // slots — but only while a forecast is loaded; an unlocated feed draws
-    // nothing and must not widen the pill (pitfall 15, again).
     val weatherSlots = weatherSlotsFor(config, weatherVisible)
     val batterySlots = listOfNotNull(
         battery.takeIf { config.widgets.showCollapsedBattery },
         deviceBattery.takeIf { config.widgets.showCollapsedDeviceBattery }
     ).size
-    // Idle branch: indicators draw whether or not the clock pieces do.
-    // The media pill carries no agent ring (agents belong to the QuickView),
-    // and the slim drag handle keeps its own narrow sizing.
     return when {
         musicLive -> 0
         config.style == NotchStyle.DRAG_HANDLE -> agentSlots
@@ -260,8 +241,6 @@ fun overlayScreenLocation(
 
 internal fun notchShape(expanded: Boolean, style: NotchStyle): Shape {
     if (style.capsule) {
-        // Round all four corners; a generous radius clamps to a stadium at the
-        // slim collapsed height and a soft pill when expanded.
         val corner = if (expanded) 18.dp else 14.dp
         return RoundedCornerShape(corner)
     }

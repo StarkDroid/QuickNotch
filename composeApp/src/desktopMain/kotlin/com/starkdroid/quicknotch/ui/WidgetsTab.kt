@@ -101,8 +101,6 @@ import com.starkdroid.quicknotch.weather.Weather
 import java.util.Locale
 import org.jetbrains.compose.resources.stringResource
 
-// Fisheye magnification range (moved here from Appearance: it only ever
-// applied to the pinned-apps dock, so it lives with that widget now).
 private const val DockScaleMin = 1.10f
 private const val DockScaleMax = 1.45f
 private const val BaseIconMinDp = 32
@@ -124,9 +122,6 @@ internal fun WidgetsTab(
     onDisconnectCalendar: () -> Unit,
     onRefreshCalendar: () -> Unit
 ) {
-    // The tab owns its state subscriptions: config drives the accordions and
-    // the label switch; favorites drive the pinned list. Neither the settings
-    // screen nor the other tabs recompose for these.
     val config by repository.config.collectAsState()
     val favorites by repository.favorites.collectAsState()
     val hasBattery by SystemBattery.hasBattery.collectAsState()
@@ -240,10 +235,6 @@ internal fun WidgetsTab(
 
                         SettingsDivider()
 
-                        // Visualiser lives inside Now Playing: it is the
-                        // collapsed face of this widget, not a widget of its
-                        // own — the toggle, shape, colour, preview and title
-                        // switch all sit together here.
                         BehaviorSwitchRow(
                             icon = AppIcons.BarChart,
                             title = stringResource(Res.string.visualiser_section_title),
@@ -254,8 +245,6 @@ internal fun WidgetsTab(
                         )
 
                         if (config.widgets.showCollapsedWaveform) {
-                            // Mini-pill preview of the real bars at a frozen phase, parked left so the
-                            // picker matches the pill.
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.CenterStart
@@ -311,9 +300,6 @@ internal fun WidgetsTab(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            // Hiding the title only means something while the bars
-                            // are on screen, so it lives with them rather than as a
-                            // dead switch elsewhere.
                             BehaviorSwitchRow(
                                 icon = AppIcons.VisibilityOff,
                                 title = stringResource(Res.string.waveform_hide_title),
@@ -441,9 +427,6 @@ internal fun WidgetsTab(
             }
         }
         item(key = "system") {
-            // No live readout here on purpose: the readings belong to the notch
-            // page, not to the settings card. A settings tab that ticked with
-            // every sample also re-wrote itself for data it cannot act on.
             TabEntrance(index = 5) {
                 Column {
                     WidgetAccordion(
@@ -536,11 +519,6 @@ internal fun WidgetsTab(
                                 )
                             }
 
-                            // The gaming HUD is fed by the same poller (a game
-                            // force-enables it even when the System page is
-                            // off), so its switches live in this widget rather
-                            // than in the Behavior tab. Windows only: the
-                            // detector and PresentMon have no macOS twin.
                             if (HostPlatform.isWindows) {
                                 GamingWidgetRows(config = config, onUpdate = onUpdate)
                             }
@@ -585,16 +563,12 @@ private fun GamingWidgetRows(
         }
     )
 
-    // The one thing the HUD cannot do belongs directly under its switch: a
-    // true exclusive-fullscreen swap chain bypasses DWM, so no ordinary window
-    // can draw over it. Kept inside the accordion with the switch it qualifies.
     Text(
         text = stringResource(Res.string.game_hud_fullscreen_note),
         style = AppTypography.bodySmall,
         color = TextMuted,
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        // Aligned with the switch titles above (see SwitchTitleIndent).
         modifier = Modifier.padding(start = SwitchTitleIndent, end = 8.dp)
     )
 
@@ -691,7 +665,6 @@ internal fun NowPlayingStatus(
     media: MediaController
 ) {
     val liveSession by media.session.collectAsState()
-    // Local copy so the smart cast below compiles (delegated state can't).
     val session = liveSession
     val live = isMusicLive(config, session)
     androidx.compose.foundation.layout.Row(
@@ -703,7 +676,6 @@ internal fun NowPlayingStatus(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Solid green dot with a soft outer ring when live, flat grey otherwise.
         Box(
             modifier = Modifier
                 .size(8.dp)

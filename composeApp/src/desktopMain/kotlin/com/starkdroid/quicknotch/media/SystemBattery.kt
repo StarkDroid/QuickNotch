@@ -118,13 +118,11 @@ data class SystemBattery(
 
         private fun parseMacBattery(raw: String): SystemBattery? {
             val lines = raw.lineSequence().toList()
-            // "No batteries available." carries no percentage.
             if (lines.none { it.contains('%') }) return null
             val onAc = lines.any { it.contains("AC Power") }
             val batteryLine = lines.firstOrNull { it.contains('%') } ?: return null
             val level = Regex("(\\d+)%").find(batteryLine)?.groupValues?.get(1)?.toIntOrNull() ?: return null
             if (level !in 0..100) return null
-            // "charged" (full, on AC) is not charging; "charging"/"finishing charge" is.
             val charging = onAc && (batteryLine.contains("charging") || batteryLine.contains("finishing charge"))
             return SystemBattery(level, charging, onAc)
         }

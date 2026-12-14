@@ -42,12 +42,10 @@ object Weather {
 
     private var pollJob: Job? = null
     private var position: GeoPosition? = null
-    // Last manual place applied (dedupes config re-emits). Null = automatic.
     private var lastManualPlace: WeatherPlace? = null
 
     private val cacheFile: File get() = File(AppPaths.configDir, "weather.json")
 
-    // Paint the cached day first, but only when it belongs to the active position.
     fun start(manualPlace: WeatherPlace? = null) {
         if (pollJob != null) return
         lastManualPlace = manualPlace
@@ -111,8 +109,6 @@ object Weather {
         position = fix
         _fetching.value = true
         try {
-            // Always fetched metric; Fahrenheit is a display conversion, so a
-            // unit toggle never costs a round trip.
             when (val outcome = api.forecast(fix.latitude, fix.longitude)) {
                 is WeatherResult.Ok -> {
                     val data = outcome.data.copy(place = fix.city)

@@ -67,12 +67,8 @@ fun List<CalendarEvent>.upcomingDateGroups(
 
 fun parseEventMillis(value: String, allDay: Boolean): Long? = runCatching {
     if (allDay) {
-        // An all-day start is a bare date; it means midnight local time.
         LocalDate.parse(value).atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()
     } else {
-        // Google always includes seconds, but a value like `10:00+05:30` (no
-        // seconds) is valid ISO-8601 that this parser rejects -- normalise
-        // rather than silently dropping the event.
         val normalised = if (value.length >= 19 || !Regex("""T\d{2}:\d{2}[+-Z]""").containsMatchIn(value)) {
             value
         } else {

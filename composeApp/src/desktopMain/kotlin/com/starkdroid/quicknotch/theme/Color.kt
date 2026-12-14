@@ -5,8 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-// The notch body is glass over the desktop and stays dark in every theme;
-// these are its own tokens, never swapped by the app's light mode.
 val NotchDeepBlack = Color(0xFF07090E)
 val NotchSurface = Color(0xFF0F141F)
 val NotchCard = Color(0xFF161C2B)
@@ -30,9 +28,6 @@ val TextPrimary: Color get() = themed(Color(0xFFF8FAFC), Color(0xFF0F172A))
 val TextSecondary: Color get() = themed(Color(0xFF94A3B8), Color(0xFF475569))
 val TextMuted: Color get() = themed(Color(0xFF64748B), Color(0xFF64748B))
 
-// Settings and onboarding surfaces. Every token is a flat solid: deep app
-// background, a slightly lifted sidebar, cards one step above, hairline
-// borders, and the accent reserved for selection and the primary action.
 val SettingsBg: Color get() = themed(Color(0xFF0B0D13), Color(0xFFF6F7FB))
 val SettingsSidebar: Color get() = themed(Color(0xFF0E121B), Color(0xFFFFFFFF))
 val SettingsCard: Color get() = themed(Color(0xFF141926), Color(0xFFFFFFFF))

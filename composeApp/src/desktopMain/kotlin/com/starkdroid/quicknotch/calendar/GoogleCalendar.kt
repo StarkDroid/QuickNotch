@@ -53,8 +53,6 @@ sealed interface CalendarState {
 }
 
 object GoogleCalendar {
-    // Web application client, injected at build time (the id is not committed). A Desktop client
-    // cannot register an https redirect URI at all.
     private const val CLIENT_ID = OAuthConfig.CLIENT_ID
 
     private const val CLIENT_SECRET = OAuthConfig.CLIENT_SECRET
@@ -62,8 +60,6 @@ object GoogleCalendar {
     private val hasClient: Boolean
         get() = CLIENT_ID.isNotBlank() && CLIENT_SECRET.isNotBlank()
 
-    // Shipped builds use the verified production site. A local run can point at
-    // the dev server by setting QUICKNOTCH_WEB_BASE=http://localhost:5173.
     private const val WEB_BASE_ENV = "QUICKNOTCH_WEB_BASE"
     private const val PRODUCTION_WEB_BASE = "https://quicknotch.app"
 
@@ -111,7 +107,6 @@ object GoogleCalendar {
     private val _minuteTick = MutableStateFlow(System.currentTimeMillis() / 60_000L * 60_000L)
     val minuteTick: StateFlow<Long> = _minuteTick.asStateFlow()
 
-    // Session-scoped on purpose: after a restart an in-progress event re-announces itself.
     private val seenTickerEventIds = mutableSetOf<String>()
 
     fun dismissTicker() {
@@ -135,8 +130,6 @@ object GoogleCalendar {
     fun start() {
         if (pollJob != null) return
 
-        // Armed before the token check: connecting happens later from settings, so starting only on
-        // the already-connected path would leave the ticker permanently empty.
         startTicker()
 
         cached = readTokens()
@@ -144,7 +137,6 @@ object GoogleCalendar {
             _state.value = CalendarState.Disconnected
             return
         }
-        // Show the cached day immediately, then refresh in the background.
         _state.value = CalendarState.Connected(
             account = cached!!.account,
             events = readCachedEvents(),
@@ -172,24 +164,17 @@ object GoogleCalendar {
     fun connect() {
         if (_state.value is CalendarState.Connecting) return
         if (!hasClient) {
-            // A build made without the injected client, not a user mistake: say
-            // what is missing before opening a browser that could never finish.
             connectFailure = REASON_NOT_CONFIGURED
             _state.value = CalendarState.Error(REASON_NOT_CONFIGURED)
             AppLog.line("Google sign-in skipped: this build has no Google client")
             return
         }
         cancelledByUser = false
-        // Start each attempt from the generic reason: a path that returns null without setting one
-        // used to leave the previous attempt's failure on screen.
         connectFailure = REASON_AUTH
         connectJob = scope.launch {
             _state.value = CalendarState.Connecting
             val tokens = authorize()
             if (tokens == null) {
-                // Walking away from the consent screen is not a failure, so it
-                // lands back on Disconnected rather than an error the user has
-                // to think about.
                 _state.value =
                     if (cancelledByUser) CalendarState.Disconnected
                     else CalendarState.Error(connectFailure)
@@ -198,14 +183,11 @@ object GoogleCalendar {
             cached = tokens
             writeTokens(tokens)
             log("token exchange succeeded")
-            // Connected the moment tokens exist: a slow or failing first fetch must not read as a
-            // sign-in that did not finish.
             _state.value = CalendarState.Connected(
                 account = tokens.account.ifBlank { "Google" },
                 events = emptyList(),
                 fetchedAtMillis = 0L
             )
-            // Consent succeeding proves nothing; the first fetch is the real test.
             startPolling()
         }
     }
@@ -241,7 +223,6 @@ object GoogleCalendar {
         runCatching { tokenFile.delete() }
         runCatching { eventsFile.delete() }
         _state.value = CalendarState.Disconnected
-        // Without this the pill keeps scrolling an event from the calendar just unhooked.
         seenTickerEventIds.clear()
         _ticker.value = null
     }
@@ -260,21 +241,16 @@ object GoogleCalendar {
         var listenerThread: Thread? = null
         val redirect = webCallbackUrl
         return try {
-            // The site's callback page jumps the browser here with a top-level navigation, and the
-            // code is exchanged in this process because the client secret lives here.
             val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
             server.soTimeout = CONNECT_TIMEOUT_MS.toInt()
             listener = server
 
-            // The loopback port rides inside `state`, the only echo Google returns.
             val state = base64Url(
                 "{\"p\":${server.localPort},\"s\":\"${randomUrlToken(16)}\"}"
                     .toByteArray(Charsets.UTF_8)
             )
             expectedState = state
 
-            // One request, one answer, then done: the jump is a single GET
-            // carrying the callback's code and the echoed state in the query.
             listenerThread = Thread({
                 runCatching { serveCallback(server) }
                     .onFailure { received.completeExceptionally(it) }
@@ -286,8 +262,6 @@ object GoogleCalendar {
             log("consent landing on 127.0.0.1:${server.localPort}")
             log("consent UI served from $webBase")
 
-            // Consent UI lives on the website now; this URL is everything the
-            // page needs to run the flow and bring the browser back here.
             AppLauncher.browse(
                 webConnectUrl + "?" + listOf(
                     "client_id" to CLIENT_ID,
@@ -295,8 +269,6 @@ object GoogleCalendar {
                     "port" to server.localPort.toString(),
                     "state" to state,
                     "scope" to SCOPE,
-                    // Offline for a refresh token at all, plus prompt=consent: without it Google
-                    // withholds the refresh token for an already-authorised app.
                     "access_type" to "offline",
                     "prompt" to "consent",
                     "code_challenge" to challenge,
@@ -309,14 +281,10 @@ object GoogleCalendar {
             log("callback carried a code after ${(System.currentTimeMillis() - started) / 1000}s")
             exchangeCode(code, redirect, verifier)
         } catch (e: CancellationException) {
-            // The user walking away is not an error: rethrow so connect() can
-            // put the widget back to Disconnected instead of Error.
             throw e
         } catch (e: ExecutionException) {
             val cause = e.cause
             if (cause is GoogleAuthException) {
-                // access_denied is the user closing the tab or picking "Cancel";
-                // anything else is Google's refusal and needs a real reason shown.
                 connectFailure = classifyConsentRefusal(cause)
                 log("consent refused: ${cause.error} ${cause.description.orEmpty()}".trim())
                 AppLog.line("Google consent failed (${cause.error}): ${cause.description.orEmpty()}")
@@ -337,7 +305,6 @@ object GoogleCalendar {
             AppLog.line("Google sign-in failed: $e")
             null
         } catch (e: Error) {
-            // NoClassDefFoundError is an Error, not an Exception, so the clause above misses it entirely.
             connectFailure = REASON_AUTH
             log("consent died: $e")
             AppLog.line("Google sign-in died: $e")
@@ -356,8 +323,6 @@ object GoogleCalendar {
             val reader = socket.getInputStream().bufferedReader()
             val requestLine = reader.readLine() ?: return
             val target = requestLine.split(" ").getOrNull(1).orEmpty()
-            // Read the headers off so the browser never writes into a full
-            // buffer while we are composing the reply.
             while (true) {
                 val line = reader.readLine() ?: break
                 if (line.isEmpty()) break
@@ -378,8 +343,6 @@ object GoogleCalendar {
 
             val query = queryParams(target.substringAfter('?', ""))
             when {
-                // Google answers with `error=...` on a decline; read it instead of sitting out the
-                // whole timeout on a callback that can never carry a code.
                 query["error"] != null -> {
                     log("callback carried ${query.getValue("error")}")
                     pendingCallback?.completeExceptionally(
@@ -391,7 +354,6 @@ object GoogleCalendar {
                     pendingCallback?.complete(query.getValue("code"))
                 }
                 query["code"] != null -> {
-                    // A stale or forged jump: refuse a code that does not belong to this attempt.
                     log("callback carried a code but a mismatched state; refusing")
                     pendingCallback?.completeExceptionally(
                         GoogleAuthException("state_mismatch", "callback state did not match this attempt")
@@ -412,8 +374,6 @@ object GoogleCalendar {
             )
             is OAuthResult.Refused -> {
                 connectFailure = classifyTokenRefusal(result)
-                // The client id goes into the log: two consoles can show a "Desktop" client while
-                // the id in the binary belongs to another one.
                 AppLog.line(
                     "Google token exchange rejected the code for client ${resultForLog()} : " +
                         "${result.error} ${result.description.orEmpty()}".trim()
@@ -428,8 +388,6 @@ object GoogleCalendar {
         }
 
     private suspend fun refreshed(previous: Tokens): Tokens? {
-        // Nothing to send without the build's secret; `revoked()` turns that into
-        // the "no client configured" message and keeps the stored grant.
         val refresh = previous.refreshToken?.takeIf { hasClient } ?: return null
         return when (val result = api.refresh(refresh)) {
             is OAuthResult.Tokens -> previous.copy(
@@ -454,8 +412,6 @@ object GoogleCalendar {
                 FetchOutcome.Ok(result.events)
             }
             is EventsResult.Http -> {
-                // Google's body is the diagnosis; print it verbatim so the log
-                // says "enable the API at <url>" instead of a bare status code.
                 AppLog.line(
                     "Google events request answered HTTP ${result.status}" +
                         (result.detail?.let { ": $it" } ?: "")
@@ -513,16 +469,12 @@ object GoogleCalendar {
 
         var outcome = fetchDay(tokens)
         if (outcome is FetchOutcome.Failed && tokens.refreshToken != null) {
-            // Most likely an access token revoked server-side since we cached
-            // it: refresh once and retry before giving up.
             tokens = refreshed(tokens) ?: run { revoked(); return }
             cached = tokens
             writeTokens(tokens)
             outcome = fetchDay(tokens)
         }
         if (outcome is FetchOutcome.Failed) {
-            // The caller may be mid-connect: the tokens are real and on disk, so the honest state
-            // is Connected with a stale day, not an error that reads as "sign-in failed".
             val previous = _state.value as? CalendarState.Connected
             _state.value = previous?.copy(staleError = outcome.reason) ?: CalendarState.Connected(
                 account = tokens.account.ifBlank { "Google" },
@@ -550,8 +502,6 @@ object GoogleCalendar {
 
     private fun revoked() {
         if (!hasClient) {
-            // Not a revoked grant: this build cannot renew at all, so keep the
-            // stored tokens for a build that can.
             _state.value = CalendarState.Error(REASON_NOT_CONFIGURED)
             return
         }
@@ -590,7 +540,6 @@ object GoogleCalendar {
         runCatching {
             if (!tokenFile.parentFile.exists()) tokenFile.parentFile.mkdirs()
             tokenFile.writeText(json.encodeToString(Tokens.serializer(), tokens))
-            // Holds a bearer token: keep it to the owner.
             Files.setPosixFilePermissions(
                 tokenFile.toPath(),
                 EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)

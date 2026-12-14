@@ -32,8 +32,8 @@ object Win32ShellIconLoader {
     private val fsv: FileSystemView by lazy { FileSystemView.getFileSystemView() }
 
     private val IID_IImageList = Guid.GUID.fromString("{46EB5926-582E-4017-9FDF-E8998DAA0950}")
-    private const val SHIL_JUMBO = 4       // 256x256
-    private const val SHIL_EXTRALARGE = 2  // 48x48
+    private const val SHIL_JUMBO = 4
+    private const val SHIL_EXTRALARGE = 2
     private const val SHGFI_SYSICONINDEX = 0x000004000
     private const val SHGFI_ICON = 0x000000100
     private const val SHGFI_PIDL = 0x000000008
@@ -140,11 +140,7 @@ object Win32ShellIconLoader {
         if (cached != null) return@withContext cached
 
         val iconBitmap = try {
-            // DisplayIcon strings are often junk or stale, so always fall back to the executable's own file.
             val file = app.iconPath?.let { cleanPath(it) } ?: cleanPath(app.executablePath)
-            // Packaged apps have no file path; the shell's AppsFolder namespace
-            // is the only place their icon exists. Real executables keep the
-            // richer image-list path below.
             val shellPath = app.uwpAppUserModelId
                 ?.takeIf { app.isUwp && it.isNotBlank() }
                 ?.let { "shell:AppsFolder\\$it" }
@@ -175,8 +171,6 @@ object Win32ShellIconLoader {
 
     private object PidlIconExtractor {
         fun extract(shellPath: String): ImageBitmap? {
-            // The shell namespace needs COM on this thread before it will parse
-            // a `shell:` path; the icon loads run on shared IO threads.
             val initResult = Ole32.INSTANCE.CoInitializeEx(null, COINIT_APARTMENTTHREADED)
             val ownsCom = initResult.toInt() >= 0
             return try {
@@ -324,7 +318,7 @@ object Win32ShellIconLoader {
     private fun extractShellIcon(filePath: String): ImageBitmap? {
         return try {
             val sfi = SHFILEINFOW()
-            val flags = SHGFI_ICON // SHGFI_LARGEICON == 0, so this is already 32x32
+            val flags = SHGFI_ICON
             val ret = Shell32Extra.INSTANCE.SHGetFileInfoW(filePath, 0, sfi, sfi.size(), flags)
             val hIcon = sfi.hIcon
             if (ret == null || hIcon == null) return null
@@ -363,7 +357,7 @@ object Win32ShellIconLoader {
             val bmi = WinGDI.BITMAPINFO()
             bmi.bmiHeader.biSize = bmi.bmiHeader.size()
             bmi.bmiHeader.biWidth = width
-            bmi.bmiHeader.biHeight = -height // top-down DIB
+            bmi.bmiHeader.biHeight = -height
             bmi.bmiHeader.biPlanes = 1
             bmi.bmiHeader.biBitCount = 32
             bmi.bmiHeader.biCompression = WinGDI.BI_RGB

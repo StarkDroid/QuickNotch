@@ -537,8 +537,6 @@ internal fun MinimalistSwitch(
             .plainClickable(onClick = { onCheckedChange(!checked) }),
         contentAlignment = Alignment.CenterStart
     ) {
-        // No track padding: the thumb's 3dp inset comes from its own offsets,
-        // so the checked thumb ends 3dp short of the edge instead of touching it.
         MinimalistSwitchThumb(thumbOffset, thumb, checkAlpha)
     }
 }
@@ -566,7 +564,6 @@ private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
 }
 
 
-// Shared section chrome (used by multiple tabs).
 
 @Composable
 internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? = null) {

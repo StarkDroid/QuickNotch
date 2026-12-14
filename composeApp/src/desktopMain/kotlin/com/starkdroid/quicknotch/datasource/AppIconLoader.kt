@@ -13,11 +13,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 object AppIconLoader {
-    // Cached bitmaps are capped here: on the software renderer a row sampling a full-res icon pays
-    // the resample cost every frame, which is the main cause of scroll jank.
     internal const val cachedIconMaxPx = 128
 
-    // Scan fires one load per row at once; cap the concurrent native calls so they do not pile up and time out.
     private val iconLoadGate = Semaphore(
         permits = minOf(8, maxOf(4, Runtime.getRuntime().availableProcessors() / 2))
     )

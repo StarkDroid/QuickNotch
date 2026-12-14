@@ -23,7 +23,6 @@ internal object MacGameWatch {
         bridge?.let { lib -> runCatching { lib.getFunction(it) }.getOrNull() }
     }
 
-    // One reused buffer: the poller is single-threaded, so a steady-state poll allocates nothing.
     private val ownerBuffer: Memory by lazy { Memory(OwnerBufferBytes.toLong()) }
 
     fun fullscreenOwner(): String? = try {

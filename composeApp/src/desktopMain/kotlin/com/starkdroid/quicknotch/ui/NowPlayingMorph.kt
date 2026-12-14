@@ -8,9 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 
-// The collapsed live-activity elements and their detailed now-playing page
-// counterparts share these keys, so Compose morphs each pair's bounds instead
-// of cutting between the two surfaces when the notch opens or closes.
 
 internal const val NowPlayingDiscKey = "nowPlayingDisc"
 internal const val NowPlayingTitleKey = "nowPlayingTitle"

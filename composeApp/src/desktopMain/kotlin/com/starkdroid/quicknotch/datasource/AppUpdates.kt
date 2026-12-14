@@ -130,7 +130,6 @@ object AppUpdates {
 
     private suspend fun refresh() {
         _state.value = UpdateState.Checking
-        // The release's exact changelog URL beats the `/releases/latest` guess.
         val release = ReleaseApi.latest()
         Changelog.refresh(release?.changelogUrl)
 
@@ -151,15 +150,12 @@ object AppUpdates {
             asset = asset?.copy(sha256 = checksum),
             releaseUrl = release?.pageUrl ?: ReleaseApi.RELEASES_PAGE
         )
-        // Fetch in the background; `download()` no-ops when this build cannot replace itself,
-        // in which case the banner offers the release page instead.
         download()
     }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun runDownload(version: String, asset: UpdateAsset) {
         val directory = File(AppPaths.configDir, "updates").apply { mkdirs() }
-        // One package at a time: a stale download would only waste disk and confuse a later install.
         directory.listFiles()?.forEach { it.delete() }
         val target = File(directory, asset.name)
 

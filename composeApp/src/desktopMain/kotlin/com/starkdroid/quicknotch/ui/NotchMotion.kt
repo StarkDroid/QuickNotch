@@ -14,18 +14,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 
-// Near-critically-damped springs mirror AppKit's default view animation: a
-// fast, confident response that settles without a rubbery bounce, so the notch
-// never overshoots its window footprint (which would clip) yet still feels
-// organic rather than linear.
 
 internal fun notchSizeSpring(
     expanded: Boolean,
     style: NotchStyle
 ) = spring(
-    // The default flush notch gets a visibly springy character: it overshoots
-    // a little on the way out and settles with a small rebound on the way in.
-    // Capsule styles keep the calmer near-critical spring.
     dampingRatio = if (style == NotchStyle.NOTCH) {
         if (expanded) 0.62f else 0.72f
     } else {
@@ -36,30 +29,20 @@ internal fun notchSizeSpring(
 )
 
 internal fun iconSpring() = spring(
-    // The fisheye is the one place a little bounce reads as "alive" rather
-    // than as lag; the pointer still drives the target every frame.
     dampingRatio = 0.75f,
     stiffness = 850f,
     visibilityThreshold = 0.001f
 )
 
 internal fun pageSpring() = spring(
-    // Snappy paging with a small settle. The page is clipped by the island, so
-    // the overshoot reads as weight, not as a page left hanging.
     dampingRatio = 0.8f,
     stiffness = 1100f,
     visibilityThreshold = 0.001f
 )
 
-// The dock reveal is a pure layer animation (alpha + scale) over an
-// always-composed, always-expanded-size dock — nothing is measured or laid out
-// while the window is growing, which is what removed the open-time frame drops.
 internal val DockFadeIn = tween<Float>(170, easing = FastOutSlowInEasing)
 internal val DockFadeOut = tween<Float>(90)
 
-// Idle expansion slides the quickview down while the dock rises behind
-// it. Live music skips this because the shared-element morph carries the
-// content.
 internal val QuickViewSlideIn = spring<IntOffset>(
     dampingRatio = 0.68f,
     stiffness = 300f,

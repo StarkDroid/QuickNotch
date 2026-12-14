@@ -132,15 +132,12 @@ internal fun OnboardingScreen(
     val favorites by repository.favorites.collectAsState()
     val calendarState by GoogleCalendar.state.collectAsState()
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
-    // Null count on macOS = Full Disk Access missing (the store is unreadable).
     val notificationCount by NotificationCount.count.collectAsState()
     val needsNotificationPermission = HostPlatform.isMac && notificationCount == null
     val steps = remember { onboardingSteps() }
 
     var step by remember { mutableStateOf(OnboardingStep.Welcome) }
 
-    // The apps list is only needed on the last screen, so the (sometimes slow)
-    // installed-apps scan starts when the user gets there, not at launch.
     var scannedApps by remember { mutableStateOf<List<AppItem>>(emptyList()) }
     var isScanning by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -150,8 +147,6 @@ internal fun OnboardingScreen(
             scannedApps = InstalledAppsScanner.scanAllInstalledApps()
             isScanning = false
         }
-        // Coming back from the grant pane: re-read the store at once so a
-        // just-granted Full Disk Access flips this step to its granted state.
         if (step == OnboardingStep.Permissions) NotificationCount.poke()
     }
 
@@ -161,7 +156,7 @@ internal fun OnboardingScreen(
 
     fun advance() {
         val next = steps.getOrNull(steps.indexOf(step) + 1)
-        if (next != null) step = next // Apps is finished via [finish]
+        if (next != null) step = next
     }
 
     Column(
@@ -174,11 +169,6 @@ internal fun OnboardingScreen(
         OnboardingProgress(current = step, steps = steps)
         Spacer(modifier = Modifier.height(16.dp))
 
-        // The notch lives OUTSIDE the step transition inside a solid stage
-        // card, so it is one always-composed element that springs in size and
-        // position as the steps change. A shared element between two fading
-        // screens reads as a dissolve; a single element travelling under its
-        // own spring reads as the carry this flow is about.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,9 +219,6 @@ internal fun OnboardingScreen(
         AnimatedContent(
             targetState = step,
             transitionSpec = {
-                // Directional: forward enters from the right, back
-                // enters from the left, so walking backwards through
-                // the flow feels like unwinding it.
                 val forward = targetState.index > initialState.index
                 if (forward) {
                     (slideInHorizontally(tween(360)) { it / 3 } + fadeIn(tween(360))) togetherWith
@@ -301,11 +288,6 @@ internal fun OnboardingScreen(
                                     }
                                 }
                             }
-                            // Gaming gets a wide banner rather than a fifth
-                            // tile: it is automatic (a fullscreen game is the
-                            // trigger), so the first-run story is "this exists
-                            // and you do not have to switch it on", which reads
-                            // better as one line than as another square.
                             TabEntrance(index = 4) {
                                 FeatureCard(
                                     AppIcons.SportsEsports,
@@ -629,8 +611,6 @@ private fun StyleCards(
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // The pill itself in this style, with a sample quickview row.
-                    // The drag handle previews as the slim grabber QuickView draws.
                     Box(
                         modifier = Modifier
                             .height(34.dp),

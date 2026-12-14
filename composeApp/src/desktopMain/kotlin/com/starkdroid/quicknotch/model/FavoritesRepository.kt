@@ -21,15 +21,9 @@ class FavoritesRepository(
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
-        // Legacy configs may reference removed fields (e.g. the old screen-edge
-        // position); ignore unknown keys and coerce surviving enums to their
-        // defaults instead of discarding the whole config.
         coerceInputValues = true
     }
 
-    // Resolved centrally in [AppPaths] so anything that needs the directory
-    // before this repository exists (the render-backend marker) reads the same
-    // path this writer uses.
     private val storageDir: File get() = AppPaths.configDir
 
     private val configFile: File by lazy { File(storageDir, "config.json") }
@@ -41,8 +35,6 @@ class FavoritesRepository(
     private val _favorites = MutableStateFlow(loadFavorites())
     val favorites: StateFlow<List<AppItem>> = _favorites.asStateFlow()
 
-    // Drag state renders from a local snapshot; one repository write commits
-    // the final position when the drag ends.
     private sealed interface PersistRequest {
         data class Config(val value: NotchConfig) : PersistRequest
         data class Favorites(val value: List<AppItem>) : PersistRequest
@@ -173,9 +165,6 @@ class FavoritesRepository(
         val defaults = getDefaultFavorites()
         synchronized(stateLock) {
             _favorites.value = defaults
-            // A deliberate reset restores the notch's look, not the product: the
-            // user has already been onboarded, and re-running the first-run flow
-            // because they reset their sizes would be a punishment.
             _config.value = NotchConfig().copy(onboardingDone = _config.value.onboardingDone)
             persist(PersistRequest.Favorites(defaults))
             persist(PersistRequest.Config(_config.value))

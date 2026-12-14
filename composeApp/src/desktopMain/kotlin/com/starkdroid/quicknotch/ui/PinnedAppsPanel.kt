@@ -121,13 +121,9 @@ internal fun PinnedAppsTab(
     val filteredApps = remember(scannedApps, searchQuery) {
         if (searchQuery.isBlank()) scannedApps else scannedApps.filter { it.name.contains(searchQuery, ignoreCase = true) }
     }
-    // Precomputed once per favorites change so each row's "already pinned" check
-    // is O(1) during scrolling instead of rescanning the list.
     val pinnedPaths = remember(favorites) {
         favorites.mapTo(HashSet()) { it.executablePath.lowercase() }
     }
-    // Swing's file chooser is not a composable surface, so its strings are
-    // resolved here and captured as plain values.
     val pickMacTitle = stringResource(Res.string.pick_mac_title)
     val pickMacFilter = stringResource(Res.string.pick_mac_filter)
     val pickWindowsFilter = stringResource(Res.string.pick_win_filter)
@@ -141,7 +137,6 @@ internal fun PinnedAppsTab(
         mutableStateListOf<AppItem>().apply { addAll(favorites) }
     }
     LaunchedEffect(favorites) {
-        // Never clobber an in-flight drag; resync once it has committed.
         if (draggingId == null) {
             ordered.clear()
             ordered.addAll(favorites)
@@ -149,8 +144,6 @@ internal fun PinnedAppsTab(
     }
     val reorderGapPx = with(LocalDensity.current) { 6.dp.toPx() }
 
-    // Embedded in the widgets accordion the content gets a fixed height so the
-    // inner LazyColumns are never measured against an unbounded constraint.
     Row(
         modifier = (if (fixedHeight) {
             Modifier.fillMaxWidth().height(430.dp)
@@ -248,9 +241,6 @@ internal fun PinnedAppsTab(
                                     if (current < 0) return@PinnedAppRow
                                     val slot = (rowHeights[draggingId] ?: 0) + reorderGapPx
                                     if (slot <= reorderGapPx) return@PinnedAppRow
-                                    // Swap once the dragged row has travelled past half the
-                                    // neighbour it is entering; loop so one large coalesced
-                                    // delta crosses every slot it passed, not just one.
                                     while (dragOffset > slot / 2f && current < ordered.lastIndex) {
                                         ordered.add(current + 1, ordered.removeAt(current))
                                         dragOffset -= slot
@@ -308,9 +298,6 @@ internal fun PinnedAppsTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Hand-rolled compact search field: Material's OutlinedTextField
-                    // enforces a 56dp minimum height, so pinning it to 44dp clipped
-                    // the placeholder. BasicTextField has no such floor.
                     val searchFocus = remember { FocusRequester() }
                     Box(
                         modifier = Modifier
@@ -415,8 +402,6 @@ internal fun PinnedAppsTab(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Stable keys let LazyColumn recycle rows without
-                        // discarding their (already loaded) icon state on scroll.
                         items(filteredApps, key = { it.executablePath }, contentType = { "availableRow" }) { app ->
                             AvailableAppRow(
                                 app = app,

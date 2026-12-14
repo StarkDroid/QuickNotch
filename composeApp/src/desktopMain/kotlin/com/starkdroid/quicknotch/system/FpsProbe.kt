@@ -70,16 +70,7 @@ object FpsProbe {
     }
 
     private fun readWith(exe: File, pid: Int): Int? {
-        // The bundled/tested PresentMon is 2.6.0, which uses the double-dash
-        // options. Do not retry with the 1.x single-dash spelling on "no
-        // frames": a valid CSV with no frames means the game is not presenting,
-        // and an alternate run could capture every process and show a bogus FPS.
         val p = "--"
-        // Redirect to a file, not a pipe: a 2 s capture at a high frame rate
-        // easily exceeds the pipe buffer, and SystemMetrics.runProcess reads
-        // stdout only after waitFor — PresentMon would block on write and the
-        // capture would time out with no FPS. The file also keeps the stderr
-        // diagnostic when PresentMon refuses the session.
         val outputFile = runCatching {
             File.createTempFile("quicknotch-presentmon-", ".csv")
         }.getOrNull() ?: return null
@@ -157,9 +148,6 @@ object FpsProbe {
     }
 
     internal fun averageFps(csv: String): Int? {
-        // PresentMon writes a UTF-8 BOM on stdout, and a warning line can
-        // precede the header; find the real header by its column name instead
-        // of assuming the first comma-bearing line is it.
         val lines = csv.lineSequence()
             .map { it.removePrefix("\uFEFF") }
             .filter { it.isNotBlank() }
@@ -175,7 +163,6 @@ object FpsProbe {
         } else {
             emptyList()
         }
-        // Two rows minimum: one frame time is a point, not a rate.
         val mean = if (frameTimes.size >= 2) frameTimes.average() else null
         return mean?.takeIf { it > 0.0 }?.let { (1_000.0 / it).roundToInt().coerceIn(1, 1_000) }
     }

@@ -146,9 +146,6 @@ data class NotchConfig(
     val showTooltips: Boolean = true,
     val hideOnAppLaunch: Boolean = false,
     val collapseDelayMs: Long = 400L,
-    // Idle clock in the quickview: replaces the idle dots whenever either
-    // piece is on. Old config files load fine (missing fields take these
-    // defaults via kotlinx.serialization).
     val clockDate: Boolean = true,
     val clockTime: Boolean = true,
     val clock24Hour: Boolean = false,

@@ -205,18 +205,12 @@ internal fun WeatherNotchPage(
             AccentSpinner()
         }
         data == null -> {
-            // Failed with nothing cached: an honest error plus a retry that
-            // only exists while the page is the one under the cursor (an
-            // alpha-0 clickable would steal hits from the page beneath it).
             WeatherErrorPage(
                 interactive = interactive,
                 onRefresh = onRefresh
             )
         }
         else -> Box(modifier = Modifier.fillMaxSize()) {
-            // One-shot flourish behind the content whenever this page is the
-            // one under the pager in the expanded notch (interactive is exactly
-            // that: dock open and this page centred).
             WeatherEffectOverlay(
                 condition = WeatherCondition.of(data.now.code),
                 isDay = data.now.isDay,
@@ -527,8 +521,6 @@ private fun WeatherLocationSection(
     var results by remember { mutableStateOf<List<WeatherPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
-    // Restarting on every keystroke cancels the in-flight wait, so only a
-    // pause actually queries.
     LaunchedEffect(query) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {

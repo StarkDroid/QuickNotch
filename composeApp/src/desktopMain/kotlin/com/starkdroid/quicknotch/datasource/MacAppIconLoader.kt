@@ -71,7 +71,6 @@ object MacAppIconLoader {
             (bytes[2].toInt() and 0xFF) != 0x6E || (bytes[3].toInt() and 0xFF) != 0x73
         ) return null
 
-        // Chunks appear in no order: scan once, keeping the smallest chunk that meets the cap and the largest.
         var idealSize = Int.MAX_VALUE
         var idealStart = -1
         var idealEnd = -1
@@ -121,7 +120,6 @@ object MacAppIconLoader {
     }
 
     private fun convertWithSips(icns: File, size: Int = 128): ImageBitmap? {
-        // Include the source path: many apps ship an identical "AppIcon.icns" with the same timestamp.
         val out = File(iconCacheDir, "${icns.absolutePath.hashCode()}-${icns.name}-${icns.lastModified()}-$size.png")
         if (out.isFile && out.length() > 0) {
             return ImageIO.read(out)?.toComposeImageBitmap()

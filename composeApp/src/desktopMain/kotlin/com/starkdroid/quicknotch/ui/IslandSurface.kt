@@ -95,10 +95,6 @@ internal object IslandSurface {
         return (MaxGrainAlpha * amplitude).coerceIn(0f, 1f)
     }
 
-    // The accent style is a function of the OS accent, so it can't live in the
-    // static map above; it is rebuilt only when the accent value changes (a
-    // rare, user-driven event) and cached per value so steady-state rendering
-    // never reallocates brushes between polls.
     @Volatile private var accented: Style? = null
     @Volatile private var accentedFor: Color? = null
 

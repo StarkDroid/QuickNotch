@@ -25,9 +25,7 @@ internal class SharingHoverNode(
         }
     }
 
-    override fun onCancelPointerInput() {
-        // Callback-only hover tracking holds no gesture state to reset.
-    }
+    override fun onCancelPointerInput() = Unit
 
     override fun sharePointerInputWithSiblings(): Boolean = true
 }
@@ -55,7 +53,6 @@ internal fun cursorInWindowRect(
     awtDrift: Point?,
     density: Float
 ): Boolean {
-    // An unreadable pointer reads as inside: collapse must never fire on a guess.
     val pointer = MouseInfo.getPointerInfo()?.location
     return if (pointer == null) {
         true

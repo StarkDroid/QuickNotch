@@ -55,15 +55,12 @@ object ReleaseApi {
         }
         if (!response.status.isSuccess()) return@runCatching null
 
-        // The list, not `/releases/latest`: a pre-changelog tag can sort
-        // above the managed releases, so take the first managed entry.
         val payload = json.decodeFromString<List<GitHubRelease>>(response.bodyAsText())
         payload.firstNotNullOfOrNull { it.toLatest() }
     }.getOrNull()
 
     private fun GitHubRelease.toLatest(): LatestRelease? {
         val mapped = assets.map { UpdateAsset(it.name, it.downloadUrl, it.size) }
-        // The changelog asset is the "managed by the workflow" marker.
         val changelog = mapped.firstOrNull { it.name == CHANGELOG }
         return if (draft || prerelease || changelog == null) {
             null

@@ -1,44 +1,11 @@
-//
-//  artwork_bridge.m
-//
-//  Entitled-context album-art fetcher for macOS. The now-playing poll loop
-//  (`nowplaying_bridge.m`) runs MediaRemote through `osascript -l JavaScript`,
-//  which answers metadata but never yields the `ArtworkData` bytes — scripted
-//  contexts only ever see the metadata half of the daemon's reply. The full
-//  C API (`MRMediaRemoteGetNowPlayingInfo`), called from a process whose
-//  bundle identity starts with "com.apple.", gets the artwork too.
-//
-//  This file is therefore not a standalone executable: it is built as a dylib
-//  exposing one plain C entry point, `qn_artwork_get`, and it is loaded into
-//  `/usr/bin/perl` (bundle identity `com.apple.perl*`) by the tiny
-//  `artwork-driver.pl` script via DynaLoader. Running inside the entitled
-//  host is the entire trick — the code itself is just one MediaRemote query
-//  with a deadline, printing a single JSON line:
-//
-//    {"id":"title|artist|album","art":"<base64>"}   — cover bytes + whose they are
-//    {"id":"title|artist|album","art":null}         — that track publishes no art
-//    {"id":null,"art":null}                        — nothing playing / query failed
-//
-//  Only artwork is fetched here — title/artist/state keep flowing through the
-//  existing poll loop, and the Kotlin side merges the bytes only when `id`
-//  matches the track that requested them (a lagging daemon photographs the
-//  wrong song, and that reply must retry, never merge), so this runs strictly
-//  once per track that is missing art.
-//
 
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 
-// `MRMediaRemoteGetNowPlayingInfo(queue, completion)` — resolved at runtime
-// from the private framework (which itself resolves out of the dyld shared
-// cache), so nothing here links against MediaRemote at build time.
 typedef void (^MRInfoCompletion)(CFDictionaryRef);
 typedef void (*MRGetInfoFn)(dispatch_queue_t, MRInfoCompletion);
 typedef void (*MRGetPidFn)(dispatch_queue_t, void (^)(int));
 
-// The daemon answers artwork reliably only once the caller's XPC channel is
-// warm; a throwaway PID probe first (same as other adapter implementations)
-// keeps the first real query from coming back empty.
 static void WarmConnection(MRGetPidFn getPid) {
     if (!getPid) return;
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
@@ -53,9 +20,6 @@ static NSString *StringOrEmpty(id value) {
     return [value isKindOfClass:[NSString class]] ? value : @"";
 }
 
-// One synchronous daemon round-trip, 2s cap (nil on timeout). The waiter below
-// calls this roughly every 300ms, so a slow answer delays one tick rather than
-// the whole fetch.
 static NSDictionary *QueryInfo(MRGetInfoFn getInfo) {
     __block NSDictionary *info = nil;
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
@@ -73,19 +37,6 @@ static NSDictionary *QueryInfo(MRGetInfoFn getInfo) {
 
 void qn_artwork_get(void) {
     @autoreleasepool {
-        // `id` mirrors the poll loop's content id (`title|artist|album`) so the
-        // Kotlin side can tell whether the daemon was actually on the track it
-        // asked about — during a switch the daemon lags behind, and merging
-        // that reply would paste the old cover (or settle artlessness) onto
-        // the new song. Serialized properly: titles can hold quotes.
-        //
-        // Browsers publish the cover seconds after the metadata, so a single
-        // query usually lands before the bytes exist. Instead of answering at
-        // once, the helper lingers (bounded): it adopts the first identified
-        // track as its baseline and reports the moment art appears for it, or
-        // the moment the daemon moves on to another track — whichever comes
-        // first. The Kotlin side then either merges immediately or retries on
-        // its short cadence, instead of waiting out a fixed retry quantum.
         NSString *trackId = nil;
         NSData *art = nil;
         CFBundleRef bundle = CFBundleCreate(kCFAllocatorDefault,

@@ -68,8 +68,6 @@ object WindowsInstalledAppsScanner {
             if (name.isBlank() || appId.isBlank() || isNoise(name, appId)) return@forEach
             val item = toAppItem(name, appId) ?: return@forEach
             sawApp = true
-            // The curated PowerShell tool and the Start Menu's "Windows
-            // PowerShell" are the same app; let the curated row win.
             val key = if (name.equals("Windows PowerShell", true)) {
                 "powershell"
             } else {
@@ -237,15 +235,11 @@ private object ShellAppIdResolver {
     data class Launch(val path: String, val isUwp: Boolean)
 
     fun resolve(appId: String): Launch? = when {
-        // Packaged apps and shell-owned entries (Settings, Control Panel,
-        // Explorer, Store, Xbox, auto-generated Start entries).
         appId.contains('!') || appId.startsWith("Microsoft.", true) ||
             appId.startsWith("windows.", true) -> Launch(appId, isUwp = true)
         appId.startsWith("file:///", true) -> fileUriLaunch(appId)
         appId.startsWith("{") -> knownFolderLaunch(appId)
         appId.contains('\\') || appId.contains('/') -> executable(appId)
-        // A simple shell id (e.g. Adobe.CreativeCloud) is launchable through
-        // the AppsFolder namespace, same as a packaged app.
         else -> Launch(appId, isUwp = true)
     }
 

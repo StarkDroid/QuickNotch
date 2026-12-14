@@ -67,7 +67,6 @@ fun ShimmerBox(
     shape: CornerBasedShape = RoundedCornerShape(6.dp),
     progress: State<Float>? = null
 ) {
-    // Always called so the slot never moves; parked while a shared clock drives.
     val ownProgress = rememberShimmerProgress(active = progress == null)
     Box(
         modifier = modifier

@@ -52,9 +52,6 @@ internal class WindowsBackdropBlur private constructor(
     }
 
     fun setBlur(enabled: Boolean, intensity: Int) {
-        // Only drop the held frame when the frost is switched off. Blanking it
-        // on every intensity tick made the notch flicker while the slider was
-        // dragged; a new capture lands within one frame interval anyway.
         if (this.enabled && !enabled) _frame.value = null
         this.enabled = enabled
         this.intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax)
@@ -87,18 +84,10 @@ internal class WindowsBackdropBlur private constructor(
     private fun captureAndPublish(rect: Rectangle) {
         val origin = WinDef.RECT()
         val located = User32.INSTANCE.GetWindowRect(overlayHwnd, origin)
-        // Physical px end to end: the compose rect, the window origin
-        // (per-monitor-aware process) and the screen DC all speak the same
-        // units.
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
         val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
-        // The hole fill is the blur the eye actually sees inside the island
-        // (the filled hole is the island's backdrop), so it scales with the
-        // slider instead of staying fixed. The floor keeps the
-        // nearest-neighbour fill's seams smoothed even at the lowest setting.
         val strength = intensity / BlurRadiusMax.toFloat()
-        // Capture only as far past the island as the widest blur reaches.
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
@@ -106,11 +95,6 @@ internal class WindowsBackdropBlur private constructor(
         val wantY = islandY - inflate
         val wantW = rect.width + inflate * 2
         val wantH = rect.height + inflate * 2
-        // Clamp into the virtual screen: the island is flush at the top, so
-        // the wanted rect always pokes above y=0 and an unclamped BitBlt
-        // would fail every frame. Clamp both edges independently — shifting
-        // the origin up must also shrink the height, or the capture runs a
-        // wasted band below the island.
         val vx = User32.INSTANCE.GetSystemMetrics(SmXVirtualScreen)
         val vy = User32.INSTANCE.GetSystemMetrics(SmYVirtualScreen)
         val vw = User32.INSTANCE.GetSystemMetrics(SmCxVirtualScreen)
@@ -129,10 +113,6 @@ internal class WindowsBackdropBlur private constructor(
             }
             ) ?: return
         val cap = Rectangle(0, 0, capW, capH)
-        // Everything this window paints - scrim, content, the outline ring
-        // straddling the edge - lands in the capture and must never reach the
-        // backdrop (it would ghost the clock into the blur). The hole is the
-        // island rect plus the ring's reach, in capture-local px.
         val pad = (FrostHolePadDp * scale).roundToInt()
         val hole = Rectangle(
             islandX - capX - pad,
@@ -140,8 +120,6 @@ internal class WindowsBackdropBlur private constructor(
             rect.width + pad * 2,
             rect.height + pad * 2
         )
-        // The dock layer spans the expanded footprint while it fades, so it can
-        // paint outside the shrinking island; keep all of it out of the capture.
         paintCover?.let { cover ->
             hole.add(Rectangle(cover.x - capX, cover.y - capY, cover.width, cover.height))
         }
@@ -151,8 +129,6 @@ internal class WindowsBackdropBlur private constructor(
         inpaintHole(captured, cap, hole, (maxFillSigmaPx * fillStrength).coerceAtLeast(MinHoleSmoothPx * scale))
         blurArgb(captured, cap, sigmaDp * scale)
         addGrain(captured, cap, strength)
-        // The crop makes the published bitmap exactly island-sized — the
-        // frost leaf blits it 1:1 under the scrim.
         _frame.value = cropBuffer(
             pixels = captured,
             cap = cap,
@@ -172,13 +148,10 @@ internal class WindowsBackdropBlur private constructor(
                         screenDc, x, y,
                         Srccopy or Captureblt
                     )
-                    // GetDIBits refuses a bitmap selected into a DC — restore
-                    // first.
                     gdi32.SelectObject(memDc, previous)
                     val info = WinGDI.BITMAPINFO().apply {
                         bmiHeader.biSize = 40
                         bmiHeader.biWidth = width
-                        // Negative height = top-down rows, no mirroring needed.
                         bmiHeader.biHeight = -height
                         bmiHeader.biPlanes = 1
                         bmiHeader.biBitCount = 32
@@ -190,9 +163,6 @@ internal class WindowsBackdropBlur private constructor(
                         null
                     } else {
                         pixels.getIntArray(0, width * height).also { argb ->
-                            // 32bpp BI_RGB leaves the alpha byte undefined —
-                            // force opaque or the frost would draw
-                            // transparent.
                             for (i in argb.indices) argb[i] = argb[i] or OpaqueAlpha
                         }
                     }
@@ -319,7 +289,6 @@ internal class WindowsBackdropBlur private constructor(
                 }
                 return null
             }
-            // Dp→px at the system scale, the same density Compose draws with.
             val scale = runCatching {
                 Toolkit.getDefaultToolkit().screenResolution / 96f
             }.getOrDefault(1f).coerceAtLeast(1f)
@@ -346,7 +315,6 @@ private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
 }
 
 private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
-    // Grain fades with the blur: at a light frost it read as pixel noise.
     val amplitude = GrainFloor + (1f - GrainFloor) * strength
     for (y in 0 until cap.height) {
         val row = y * cap.width
@@ -450,8 +418,6 @@ internal class MacContentBlur(window: Window?) {
             BlurFrame(
                 w = island.width.value.toDouble(),
                 h = island.height.value.toDouble(),
-                // Must match the island silhouette exactly: a squarer mask than the island's
-                // bottom curve leaves a frost lip outside the tinted body at both corners.
                 cornerRadius = if (style.capsule) {
                     if (expanded) 18.0 else 14.0
                 } else {

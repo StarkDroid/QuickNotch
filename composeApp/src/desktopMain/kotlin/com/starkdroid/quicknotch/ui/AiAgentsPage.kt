@@ -186,10 +186,6 @@ private data class CenterMetric(val value: String, val caption: String)
 private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
     val credits = snap.creditsRemaining
     val spent = snap.spentCost
-    // The caption under the headline figure always carries a different metric
-    // (tokens when the headline is money/credits, spend when it is tokens);
-    // with nothing else available it degrades to a bare label instead of
-    // repeating the headline number.
     val tokensCaption = when {
         snap.tokensToday > 0 -> stringResource(
             Res.string.ai_agent_tokens_today, formatTokenCount(snap.tokensToday)
@@ -229,8 +225,6 @@ private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
 private fun AgentTile(snap: AiAgentSnapshot) {
     val accent = agentAccent(snap.kind)
     val metric = centerMetric(snap)
-    // Daily cumulative runtime (persisted across restarts), falling back to
-    // this process's uptime until today's accumulation has anything in it.
     val shownMs = snap.usedTodayMs.takeIf { it > 0 } ?: snap.processElapsedMs
     val timeLine = shownMs?.let {
         stringResource(Res.string.ai_agent_time_used, formatElapsed(it))
@@ -265,8 +259,6 @@ private fun AgentTile(snap: AiAgentSnapshot) {
                 imageVector = agentGlyph(snap.kind),
                 contentDescription = null,
                 tint = if (snap.running || snap.tokensToday > 0) accent else Color.White.copy(alpha = 0.35f),
-                // Filled brand marks carry more visual weight than stroke
-                // glyphs at the same size, so the logo runs small.
                 modifier = Modifier.size(14.dp)
             )
         }

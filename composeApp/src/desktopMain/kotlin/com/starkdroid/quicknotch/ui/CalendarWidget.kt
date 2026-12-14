@@ -123,7 +123,6 @@ internal fun CalendarConnectRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                // While the browser is open, say what is being waited on.
                 text = when {
                     busy -> stringResource(Res.string.calendar_connect)
                     connected != null -> stringResource(Res.string.calendar_connected_as, connected.account)
@@ -162,9 +161,6 @@ internal fun CalendarConnectRow(
             }
         } else if (connected != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The chip becomes the spinner for exactly as long as the fetch
-                // runs, so pressing Refresh is never a silent no-op and never a
-                // second concurrent request: the datasource serializes those.
                 if (refreshing) {
                     Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                         AccentSpinner()
@@ -249,9 +245,6 @@ internal fun CalendarNotchPage(
     refreshing: Boolean,
     interactive: Boolean
 ) {
-    // Sampled here rather than passed down: the page is the only drawer of the
-    // schedule, and the tick is what makes its tiles drop a spent date without
-    // waiting for the next fetch.
     val tick by GoogleCalendar.minuteTick.collectAsState()
     val groups = remember(state, tick) {
         (state as? CalendarState.Connected)?.events.orEmpty()
@@ -326,10 +319,6 @@ private fun rememberDayOpener(): (kotlinx.datetime.LocalDate) -> Unit {
 private fun Modifier.dateLink(
     interactive: Boolean,
     onClick: () -> Unit,
-    // Deliberately not named `contentDescription`: inside the semantics lambda
-    // that name would resolve against SemanticsPropertyReceiver too, and both
-    // sides are String, so a mis-resolution would compile and only ever show up
-    // as every tile announcing the wrong date.
     linkLabel: String
 ): Modifier {
     var hovered by remember { mutableStateOf(false) }
@@ -363,8 +352,6 @@ private fun Modifier.dateLink(
             }
         )
         .then(
-            // A11y only: the capsule and scale are decoration, the label is what
-            // a screen reader announces for the link.
             if (interactive) {
                 Modifier.semantics { contentDescription = linkLabel }
             } else {
@@ -378,7 +365,6 @@ private fun CalendarTodayBlock(
     interactive: Boolean,
     openDay: (kotlinx.datetime.LocalDate) -> Unit
 ) {
-    // Unremembered on purpose: the page recomposes on the minute tick, so midnight rolls over.
     val today = com.starkdroid.quicknotch.calendar.todayDate()
     val weekday = remember(today) { formatDate(today, "EEE") }
     val month = remember(today) { formatDate(today, "MMM") }
@@ -390,8 +376,6 @@ private fun CalendarTodayBlock(
                 onClick = { openDay(today) },
                 linkLabel = stringResource(Res.string.calendar_open_day, label)
             )
-            // Grows the hit area past the glyphs themselves, so the date is
-            // easy to hit without the capsule crowding the row.
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -417,8 +401,6 @@ private fun CalendarTodayBlock(
     }
 }
 
-// Resets only appearance, sizing and clock. Widgets and Behavior keep their
-// own state, so a reset never undoes a user's widget choices.
 @Composable
 private fun CalendarDateTile(
     group: CalendarDateGroup,
@@ -426,8 +408,6 @@ private fun CalendarDateTile(
     interactive: Boolean,
     openDay: (kotlinx.datetime.LocalDate) -> Unit
 ) {
-    // Today never needs a month -- the big block beside it carries the date --
-    // and it takes the accent so the schedule's "now" reads at a glance.
     val label = if (group.isToday) {
         stringResource(Res.string.calendar_today)
     } else {

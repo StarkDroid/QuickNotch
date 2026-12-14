@@ -88,7 +88,6 @@ object Changelog {
     suspend fun refresh(feedUrl: String? = null): Boolean = refreshMutex.withLock {
         withContext(Dispatchers.IO) {
         _status.value = ChangelogStatus.Loading
-        // Name the URL in the failure log: a bare "HTTP 404" cannot tell a rate limit from a missing feed.
         val url = feedUrl ?: FEED_URL
         val result = runCatching {
             val response = client.get(url) {

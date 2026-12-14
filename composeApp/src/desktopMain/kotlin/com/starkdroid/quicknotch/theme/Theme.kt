@@ -7,8 +7,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Built per composition, not cached: the accent token follows the OS accent
-// when the user opts in, and the surface tokens follow light mode.
 private fun colorScheme(darkTheme: Boolean): ColorScheme {
     val base = if (darkTheme) darkColorScheme() else lightColorScheme()
     return base.copy(

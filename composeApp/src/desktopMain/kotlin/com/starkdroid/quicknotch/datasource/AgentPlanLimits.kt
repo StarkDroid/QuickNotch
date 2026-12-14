@@ -31,7 +31,6 @@ internal object AgentPlanLimits {
         else -> null
     }
 
-    // ---------- Claude ----------
 
     private fun claudePercent(): Int? {
         val file = if (HostPlatform.isMac) {
@@ -56,7 +55,6 @@ internal object AgentPlanLimits {
         }?.jsonObject ?: return null
         val at = newest["t"]?.jsonPrimitive?.longOrNull ?: return null
         val age = System.currentTimeMillis() - at
-        // v1 kept its windows beside the time; v2 nests them under u.
         val values = newest["u"]?.jsonObject ?: newest
         val session = values["fh"]?.jsonPrimitive?.doubleOrNull?.takeIf { age < SessionWindowMs }
         val weekly = listOf("sd", "so", "sn").mapNotNull { key ->
@@ -65,7 +63,6 @@ internal object AgentPlanLimits {
         return listOfNotNull(session, weekly).maxOrNull()?.roundToInt()?.coerceIn(0, 100)
     }
 
-    // ---------- Codex ----------
 
     private fun codexPercent(): Int? {
         val now = System.currentTimeMillis()
@@ -144,7 +141,6 @@ internal object AgentPlanLimits {
         return null
     }
 
-    // ---------- files ----------
 
     private fun homeDir(): File = File(System.getProperty("user.home"))
 

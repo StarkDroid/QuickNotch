@@ -49,17 +49,10 @@ internal val LevelRingTrack = Color.White.copy(alpha = 0.16f)
 internal val BatteryLowTint = Color(0xFFF59E0B)
 internal const val BatteryLowThreshold = 20
 
-// Load indicators (CPU/GPU/memory/storage) run the same ring but warm up as
-// they approach saturation, where a battery warns as it drains. One threshold
-// for every load metric: above ~85% the machine is visibly working.
 internal val LoadHighTint = Color(0xFFF97316)
 internal const val LoadHighThreshold = 85
 
-// The ring sweeps 288° of the circle — 360° minus a 72° gap (20% of the
-// circle) held at the bottom, so the indicator never reads as a full, closed
-// ring. The level still maps the whole 0..100: at 100% the sweep closes the
-// entire 288° arc, and the swept angle is always level/100 * 288°.
-private const val RingStartDegrees = 126f // right edge of the bottom gap ([54°..126°] is open)
+private const val RingStartDegrees = 126f
 private const val RingSweepDegrees = 288f
 private const val RingSweepAnimationMs = 260
 
@@ -219,10 +212,6 @@ internal fun AgentLevelRing(snap: AiAgentSnapshot, modifier: Modifier) {
         modifier = modifier,
         tint = tint,
         ringColor = tint,
-        // Brand marks are filled silhouettes that occupy their full bounds,
-        // unlike the stroke glyphs the default fraction is tuned for, so
-        // they run smaller to match visual weight inside the ring. Custom
-        // agents keep the stroke bot at the default size.
         iconFraction = if (snap.kind == AiAgentKind.CUSTOM) 0.56f else 0.42f
     )
 }

@@ -26,8 +26,6 @@ import org.jetbrains.compose.resources.stringResource
 internal fun BehaviorTab(
     repository: FavoritesRepository
 ) {
-    // The tab owns its config subscription so toggling a switch recomposes
-    // only this tab.
     val config by repository.config.collectAsState()
     val onUpdate: ((NotchConfig) -> NotchConfig) -> Unit = { transform ->
         repository.updateConfig(transform)

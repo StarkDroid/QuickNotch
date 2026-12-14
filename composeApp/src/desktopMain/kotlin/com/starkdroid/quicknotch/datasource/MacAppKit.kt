@@ -46,7 +46,6 @@ internal object MacAppKit {
         try {
             fn(name)?.invoke(java.lang.Void::class.java, arrayOf(*args))
         } catch (_: Throwable) {
-            // Fail soft: a single bad message must never take the overlay down.
         }
     }
 
@@ -72,8 +71,6 @@ internal object MacAppKit {
     private val originXBuf: Memory by lazy { Memory(8) }
     private val originYBuf: Memory by lazy { Memory(8) }
 
-    // Synchronized: the passthrough poll (30 ms) and the drift poller share
-    // the buffers below from IO threads, and interleaved writes would mix origins.
     @Synchronized
     fun windowCgOrigin(ptr: Long): Point? {
         val getter = fn("quicknotch_get_window_cg_origin") ?: return null
@@ -165,7 +162,6 @@ internal class MacOverlayWindowPolicy private constructor(
         val ptr = nsWindowPtr
         if (ptr == 0L) return
         val onTop = wantedAlwaysOnTop
-        // Off drops the full-screen band too: an ordinary window should not ride above a game.
         MacAppKit.setCollectionBehavior(
             ptr,
             if (onTop) MacAppKit.COLLECTION_NOTCH else MacAppKit.COLLECTION_DESKTOP
@@ -174,7 +170,6 @@ internal class MacOverlayWindowPolicy private constructor(
             ptr,
             if (onTop) MacAppKit.LEVEL_STATUS_BAR else MacAppKit.LEVEL_BELOW_NORMAL
         )
-        // The frame is identical in both states: the toggle changes stacking, never position.
         MacAppKit.setFrameTopGap(ptr, wantedEdgeGapDp.toDouble())
     }
 
@@ -226,7 +221,6 @@ internal object MacDockPresence {
         if (!running) return
         MacAppKit.setActivationPolicy(if (settingsVisible) MacAppKit.ACTIVATION_REGULAR else MacAppKit.ACTIVATION_ACCESSORY)
         if (settingsVisible && pendingActivate) {
-            // Front the app once per open transition: re-firing every tick makes other apps unclickable.
             pendingActivate = false
             MacAppKit.activateApp()
         }
@@ -234,7 +228,6 @@ internal object MacDockPresence {
 
     fun setSettingsVisible(visible: Boolean) {
         settingsVisible = visible
-        // Only the transition into visible arms an activation; staying open never re-fires it.
         if (visible) pendingActivate = true
         scope?.launch { applyPolicy() }
     }

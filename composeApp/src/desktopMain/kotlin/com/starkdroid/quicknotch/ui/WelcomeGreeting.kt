@@ -39,11 +39,6 @@ internal fun WelcomeGreeting(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    // Font(Res.font...) resolves asynchronously: the placeholder typeface is
-    // emitted first and the real one swaps in when loading finishes. Starting
-    // the pen on the placeholder burned the opening strokes invisibly, so the
-    // write is gated on that swap (with a timeout in case it is ever cached
-    // from the first frame) and begins on the next vsync.
     val scriptFont = Font(Res.font.sacramento)
     val script = FontFamily(scriptFont)
     var fontEmissions by remember { mutableIntStateOf(0) }

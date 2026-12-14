@@ -28,8 +28,6 @@ internal class MacNowPlayingController : MediaControllerBase() {
         artworkFetcher.start()
 
         ioScope.launch {
-            // Restart-on-crash loop: the helper is trivial but MediaRemote is
-            // an OS service and sessions can vanish with it.
             while (isActive) {
                 runCatching {
                     val process = ProcessBuilder(binary.absolutePath)
@@ -40,9 +38,6 @@ internal class MacNowPlayingController : MediaControllerBase() {
                         var line = reader.readLine()
                         while (line != null) {
                             if (line.startsWith("{")) {
-                                // publish returns null for unplayable lines, so
-                                // a non-null artless snapshot is always a live
-                                // track still missing its cover.
                                 val snapshot = publish(line)
                                 if (snapshot != null && snapshot.artworkBase64.isNullOrBlank()) {
                                     artworkFetcher.fetch(snapshot.contentId)
@@ -73,9 +68,6 @@ internal class MacNowPlayingController : MediaControllerBase() {
         val binary = bridge ?: return
         ioScope.launch {
             runCatching {
-                // The bridge reports the command's outcome as its exit status, and
-                // the osascript it supervises needs a moment; a generous timeout
-                // plus destroyForcibly keeps a wedged helper from lingering.
                 val helper = ProcessBuilder(binary.absolutePath, "--cmd", command).start()
                 if (!helper.waitFor(4, TimeUnit.SECONDS)) helper.destroyForcibly()
             }

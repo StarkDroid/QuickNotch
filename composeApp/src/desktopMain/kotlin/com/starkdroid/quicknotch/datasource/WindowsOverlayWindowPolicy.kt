@@ -37,7 +37,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
 
     init {
         if (handle == null) {
-            // Peer is usually present by now; if not, currentHandle() retries on every tick.
             System.err.println("QuickNotch: Windows overlay z-order keeper waiting for HWND")
         }
         scope.launch {
@@ -45,7 +44,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
                 try {
                     apply()
                 } catch (_: Throwable) {
-                    // Fail soft: one bad tick must never take the overlay down.
                 }
                 delay(if (gaming) GamingTickMs else IdleTickMs)
             }
@@ -60,7 +58,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
 
     private fun apply() {
         val wanted = wantedAlwaysOnTop
-        // Only undo our own raise: re-asserting NOTOPMOST every tick would keep shoving us below other windows.
         if (!wanted && !forcedTopmost) return
         val hwnd = currentHandle() ?: return
         val flags = WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE or WinUser.SWP_NOACTIVATE or
@@ -96,8 +93,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
 
         private const val GamingTickMs = 250L
 
-        // `Pointer(-1L)`, not `Pointer.createConstant(-1)`: the latter arrives as an invalid handle
-        // (SetWindowPos fails 1400), the exact silent no-op this policy exists to prevent.
         private val HWND_TOPMOST = WinDef.HWND(Pointer(-1L))
         private val HWND_NOTOPMOST = WinDef.HWND(Pointer(-2L))
 

@@ -33,8 +33,6 @@ internal object NativeResources {
                 AppLog.line("QuickNotch: swept ${victims.size} orphaned bridge process(es)")
             }
         } catch (_: Throwable) {
-            // Fail-soft: a sweep that cannot run just leaves old orphans for
-            // the next launch; never block app startup on it.
         }
     }
 

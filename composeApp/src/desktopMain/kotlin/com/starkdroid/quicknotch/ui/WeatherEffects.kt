@@ -59,7 +59,6 @@ internal fun WeatherEffectOverlay(
         delay(WeatherEffectDelayMs)
         progress.animateTo(1f, tween(WeatherEffectMs, easing = LinearEasing))
     }
-    // Only the particle families need a set; the rest draw from the timeline alone.
     val particles = remember(condition, isDay) {
         if (usesParticles(condition, isDay)) weatherParticles(condition, isDay) else emptyList()
     }

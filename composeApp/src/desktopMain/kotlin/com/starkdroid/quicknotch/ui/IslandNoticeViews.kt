@@ -105,8 +105,6 @@ private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
 @Composable
 private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
     var bitmap by remember(notice.id) { mutableStateOf<ImageBitmap?>(null) }
-    // Keyed on appPath too: the async Spotlight resolve republishes the same
-    // notice with its path, and the real icon should replace the monogram.
     LaunchedEffect(notice.id, notice.appPath) {
         val bundleId = notice.bundleId ?: return@LaunchedEffect
         bitmap = withContext(Dispatchers.IO) {

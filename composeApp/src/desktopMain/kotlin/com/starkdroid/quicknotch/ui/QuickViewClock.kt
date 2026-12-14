@@ -86,15 +86,11 @@ internal fun IdleClockRow(
         while (true) {
             val next = LocalDateTime.now()
             now = next
-            // Sleep until the next minute boundary (+ a small fudge factor so
-            // the wake-up lands just after :00, never just before).
             val msToNextMinute = 60_000L - next.second * 1000L - next.nano / 1_000_000
             delay((msToNextMinute + 150L).coerceIn(1_000L, 60_000L))
         }
     }
 
-    // Last non-null values, so BurstIndicator exits animate the real element
-    // instead of the empty content its nullable input becomes on toggle-off.
     val shownWeather = rememberLastNonNull(weather)
     val shownBattery = rememberLastNonNull(battery)
     val shownDeviceBattery = rememberLastNonNull(deviceBattery)
@@ -102,15 +98,11 @@ internal fun IdleClockRow(
     val shownNotificationCount = rememberLastNonNull(notificationCount)
     val shownCalendarCount = rememberLastNonNull(calendarEventCount.takeIf { it > 0 })
 
-    // One fixed-height frame keeps every vertical centre identical no matter
-    // what the font's line box reports: the default typography inflates the
-    // text box and would otherwise push the glyphs below the ring's centre.
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
     ) {
-        // Hidden until a forecast loads rather than showing a false "--°".
         BurstIndicator(visible = weather != null) {
             shownWeather?.let {
                 WeatherQuickChip(
@@ -162,15 +154,9 @@ internal fun IdleClockRow(
         BurstIndicator(visible = aiAgent != null) {
             shownAgent?.let { AgentLevelRing(it, Modifier.size(IndicatorFrame)) }
         }
-        // The bell + badge mirror the macOS Dock's badge count and only render
-        // while that count is readable.
         BurstIndicator(visible = notificationCount != null) {
             shownNotificationCount?.let { NotificationIndicator(count = it, tint = tint) }
         }
-        // Draws in this branch too or the pill disagrees with its own sizer:
-        // quickViewIndicatorSlots counts the slot whenever a count exists, so a
-        // branch that does not draw it widens the notch and shows nothing --
-        // pitfall 15, again.
         BurstIndicator(visible = calendarEventCount > 0) {
             CalendarDayIndicator(count = shownCalendarCount ?: 0)
         }
@@ -194,17 +180,12 @@ internal fun BurstIndicator(
 ) {
     val dissolve = remember { Animatable(1f) }
     var previousVisible by remember { mutableStateOf(visible) }
-    // Data often lands moments after the quickview (re)mounts (agent polls,
-    // calendar fetch). Those arrivals are not user toggles and must not
-    // replay particle animations right as the notch settles back.
     var settling by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(MountBurstGraceMs)
         settling = false
     }
     LaunchedEffect(visible) {
-        // Only genuine flips animate: a remount recomposes at the current
-        // visibility, and arrivals during the settling window are skipped.
         val wasVisible = previousVisible
         previousVisible = visible
         if (wasVisible != visible && !settling) {
@@ -226,16 +207,12 @@ internal fun BurstIndicator(
             expandHorizontally(
                 animationSpec = tween(300, easing = FastOutSlowInEasing),
                 expandFrom = Alignment.CenterHorizontally,
-                // The sparks scatter past the slot; clipping them to it read
-                // as a hard rectangle around the dissolve.
                 clip = false
             )
         },
         exit = if (settling) {
             androidx.compose.animation.ExitTransition.None
         } else {
-            // The slot holds full width while the dissolve plays, then
-            // closes; the island spring follows it down without clipping.
             shrinkHorizontally(
                 animationSpec = tween(240, delayMillis = BurstExitMs),
                 shrinkTowards = Alignment.CenterHorizontally,
@@ -293,30 +270,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDissolveSparks(
     val halfH = size.height / 2f
     val unit = size.minDimension
     for (i in 0 until count) {
-        // Origins fill the element's own inscribed ellipse. Sampling a
-        // rectangle here left the cloud with a hard rectangular envelope,
-        // which read as a box around the animation.
         val angle = hash01(i, 1) * TwoPi
         val radial = sqrt(hash01(i, 2))
         val originX = cos(angle) * radial * halfW * 0.95f
         val originY = sin(angle) * radial * halfH * 0.95f
-        // Ripple delay: sparks near the middle leave first and the rim
-        // follows, with jitter so the wave front is soft, not a clean ring.
         val delay = (radial * 0.5f + hash01(i, 3) * 0.14f).coerceAtMost(0.64f)
         val local = ((progress - delay) / (1f - delay)).coerceIn(0f, 1f)
-        // Smoothstep: the cloud gathers speed gently and lands softly.
         val eased = local * local * (3f - 2f * local)
         val dir = angle + (hash01(i, 4) - 0.5f) * 0.8f
-        // Lobed reach makes the cloud boundary itself undulate.
         val reach = unit * (0.55f + hash01(i, 5) * 1.5f) * (0.8f + 0.4f * sin(angle * 3f + 1.7f))
         val distance = if (visible) reach * (1f - eased) else reach * eased
-        // Two offsets across the direction of travel: a slow arc plus a
-        // sinusoidal sway, so paths curve and snake rather than run straight.
         val arc = (hash01(i, 6) - 0.5f) * unit * 0.8f * sin(local * Math.PI.toFloat())
         val sway = sin(local * TwoPi + hash01(i, 7) * TwoPi) * unit * 0.1f * local
         val lateral = arc + sway
-        // Rim sparks start fainter and each has its own fade speed, so the
-        // cloud thins out toward its edge instead of ending on a line.
         val fadeSpeed = 0.7f + hash01(i, 8) * 0.8f
         val alpha = (if (visible) {
             sin(eased * Math.PI.toFloat())
@@ -384,8 +350,6 @@ private fun ClockTextFrame(
     var shown by remember { mutableStateOf(text) }
     var leaving by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(text) {
-        // The minute tick turns the clock over: the outgoing string scatters
-        // into particles while the incoming one assembles from them.
         if (text != shown) {
             leaving = shown
             shown = text

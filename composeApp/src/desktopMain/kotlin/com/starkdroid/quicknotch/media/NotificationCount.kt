@@ -36,9 +36,6 @@ internal object NotificationCount {
     private val _count = MutableStateFlow<Int?>(null)
     val count: StateFlow<Int?> = _count.asStateFlow()
 
-    // Banner mirror state: the highest record id already shown (or primed
-    // past at startup, so a days-old notification never banners on launch).
-    // Guarded because poke() can run a query beside the watch loop's.
     private val bannerLock = Any()
     private var bannerPrimed = false
     private var lastBannerRecId = -1L
@@ -56,8 +53,6 @@ internal object NotificationCount {
     fun start() {
         stop()
         if (!HostPlatform.isMac) {
-            // Windows has no OS unread store and no test flow posts local
-            // counts anymore — stay null so the bell never shows a dead zero.
             return
         }
         val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -89,8 +84,6 @@ internal object NotificationCount {
 
     fun poke() {
         if (!HostPlatform.isMac) return
-        // No new scope here: NotificationCount.start/stop own the only one, and
-        // recreating it after stop() would leak an uncancelled coroutine.
         val active = scope ?: return
         if (active.isActive) {
             active.launch {
@@ -125,7 +118,6 @@ internal object NotificationCount {
         try {
             val key = runInterruptible { service.poll(BackstopMs, TimeUnit.MILLISECONDS) }
             if (key == null) {
-                // Backstop: re-read in case an event was missed.
                 query()?.let { _count.value = it }
                 return
             }
@@ -137,7 +129,6 @@ internal object NotificationCount {
             }
             if (changed) query()?.let { _count.value = it }
         } catch (_: ClosedWatchServiceException) {
-            // stop() closed the service under us; the loop re-registers (or exits).
             watcher = null
         }
     }
@@ -156,16 +147,6 @@ internal object NotificationCount {
 
     private fun queryOrNull(): Int? {
         val db = File(storeDir(), "db").absolutePath
-        // Count records still listed in `delivered` (the per-app UUID lists
-        // behind Notification Center) that were actually presented to the
-        // user. A bare count(*) over `record` also totals leftover rows the
-        // OS keeps past a Clear — silent deliveries (presented = 0: missed
-        // calls, messages that arrived while their app was frontmost) are
-        // never shown in Notification Center and survive Clearing, which is
-        // what showed up as a phantom badge that never reached zero. New
-        // arrivals append to both lists at once, so this mirrors the visible
-        // unread set. (A per-app `app.badge` sum was evaluated and rejected
-        // earlier: badges don't move on dismissal.)
         val process = ProcessBuilder(
             "/usr/bin/sqlite3", "-noheader", "-batch", "-readonly", db,
             ".timeout 300",
@@ -214,11 +195,6 @@ internal object NotificationCount {
         val process = ProcessBuilder(
             "/usr/bin/sqlite3", "-noheader", "-batch", "-readonly", db,
             ".timeout 300",
-            // Delivered-list membership is the arrival signal for banners:
-            // banner-style records keep presented = 0 on current macOS (the
-            // count query's presented filter is for the unread tally, whose
-            // phantom history differs), while every shown banner joins the
-            // Notification Center list at arrival.
             "select r.rec_id || '|' || a.identifier || '|' || " +
                 "coalesce(r.delivered_date, r.request_date, 0) || '|' || hex(r.data) " +
                 "from record r join app a on a.app_id = r.app_id " +
@@ -261,9 +237,6 @@ internal object NotificationCount {
                 receivedAtMillis = (row.requestDateSeconds * 1000.0).toLong() + AppleEpochMillis
             )
         )
-        // The Spotlight lookup can take seconds cold; it must not delay the
-        // banner (this thread is also the watch loop). Resolve off-thread and
-        // update the showing notice in place once the real icon path lands.
         scope?.launch {
             val path = kotlinx.coroutines.withContext(
                 kotlinx.coroutines.Dispatchers.IO

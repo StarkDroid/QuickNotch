@@ -94,11 +94,6 @@ internal fun SystemNotchPage(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            // The whole page is the target, not the individual rings: a click
-            // anywhere on the row means "show me the processes behind this".
-            // Installed only while the page is the active, expanded one — a
-            // disabled clickable still occupies the hit path and would swallow
-            // the wheel from the page beneath (see DockContent's app tiles).
             .then(
                 if (interactive) {
                     Modifier.clickable(
@@ -295,6 +290,6 @@ private fun systemRateBand(value: Double): String {
 internal fun systemRateLevel(bytesPerSec: Long): Int {
     val kb = bytesPerSec / 1024.0
     if (kb <= 1.0) return 0
-    val decades = log10(kb) / 6.0 // 1 KB/s .. 1 GB/s = 6 decades
+    val decades = log10(kb) / 6.0
     return (decades * 100).roundToInt().coerceIn(0, 100)
 }

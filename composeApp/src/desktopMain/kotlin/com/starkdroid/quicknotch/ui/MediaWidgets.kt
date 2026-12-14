@@ -100,8 +100,6 @@ internal fun isMusicLive(config: NotchConfig, session: MediaSession?): Boolean =
         session?.isActive == true
 
 
-// Glyph colours brighten slightly over the translucent surfaces so they
-// stay legible, and stay near-white on the opaque one.
 internal fun handleTint(surface: NotchSurface): Color =
     if (surface == NotchSurface.TRANSLUCENT || surface == NotchSurface.SYSTEM_ACCENT)
         Color.White.copy(alpha = 0.42f)
@@ -120,17 +118,12 @@ internal fun VinylDisc(
     playing: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
-    // Callers can stop the turn entirely (the settings preview does); the rate
-    // itself comes from [AnimationBudget].
     animate: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
     var angle by remember { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
     val spinning = playing && animate
-    // Accumulate frame deltas so pause/resume is seamless: the budget caps writes, never speed.
-    // A `delay` tick, not `withFrameNanos`: awaiting the frame clock subscribes the whole
-    // scene to display rate, which cost ~16% of a core even at a 10 writes/s cap.
     LaunchedEffect(spinning) {
         if (!spinning) return@LaunchedEffect
         var last = System.nanoTime()
@@ -139,7 +132,7 @@ internal fun VinylDisc(
             val now = System.nanoTime()
             val dt = (now - last) / 1e9f
             last = now
-            angle += dt * (360f / 12f) // one turn per 12s
+            angle += dt * (360f / 12f)
         }
     }
 
@@ -164,9 +157,6 @@ internal fun VinylDisc(
                 .background(VinylDiscFill)
                 .border(1.dp, VinylRing, CircleShape)
         )
-        // At expanded size the cover sits inside a real record rim: groove rings on the
-        // black vinyl around it, plus a rim marker so the turn reads even on square art.
-        // The small collapsed disc keeps the full-bleed cover instead.
         val detailed = size >= 40.dp
         if (detailed) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -268,12 +258,10 @@ internal fun MarqueeText(
     val needsMarquee = overflowPx > 0
     val gapPx = 48
 
-    // Scroll rate keeps a roughly constant pixel speed regardless of length.
     val travelPx = overflowPx + gapPx
     val durationMs = (travelPx * 1000 / 30).coerceIn(2500, 20000)
     val speedPxPerSecond = travelPx * 1000f / durationMs
 
-    // Real frame deltas written at the [AnimationBudget] rate; read only in the draw phase.
     var scrollX by remember(text, travelPx) { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
     LaunchedEffect(needsMarquee, travelPx, speedPxPerSecond) {
@@ -281,7 +269,6 @@ internal fun MarqueeText(
             scrollX = 0f
             return@LaunchedEffect
         }
-        // See the vinyl: a delayed tick, never a frame-clock subscription.
         var x = 0f
         var last = System.nanoTime()
         while (true) {
@@ -290,7 +277,7 @@ internal fun MarqueeText(
             val dt = (now - last) / 1e9f
             last = now
             x -= speedPxPerSecond * dt
-            if (-x >= travelPx) x += travelPx // restart the loop without a jump
+            if (-x >= travelPx) x += travelPx
             scrollX = x
         }
     }
@@ -308,8 +295,6 @@ internal fun MarqueeText(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
-            // graphicsLayer, not Modifier.offset { }: placement-phase offsets re-laid-out the row
-            // every tick. scrollX is read inside the layer lambda, so a tick invalidates only this draw.
             modifier = Modifier.graphicsLayer {
                 translationX = if (needsMarquee) {
                     scrollX
@@ -331,8 +316,6 @@ internal fun formatMs(ms: Long): String {
 
 @Composable
 internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
-    // Fixed-height frame matching the progress strip beside it, so the elapsed
-    // / duration stamps stay optically centred on the playhead line.
     Box(
         modifier = Modifier.height(frameHeight),
         contentAlignment = Alignment.Center
@@ -450,10 +433,7 @@ internal fun TransportControls(
     media: MediaController,
     accent: Color = LiveAccent
 ) {
-    // Transport icons sit on the notch's dark glass, which ignores the app theme.
     val tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.3f)
-    // Optimistic play/pause: the bridge only reports back on its next poll (up to ~2s), so the
-    // flip lands on press and reconciles with the session state, or after 3s if the command was lost.
     var pendingPlay by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(state) { pendingPlay = null }
     LaunchedEffect(pendingPlay) {
@@ -467,8 +447,6 @@ internal fun TransportControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Plain sized-Box clickables instead of IconButton: Material3 inflates every IconButton
-        // to a 48dp target, which on this 6dp-apart row made clicks land on the neighbour.
         TransportButton(
             onClick = {
                 media.previous()
@@ -499,7 +477,6 @@ internal fun TransportControls(
                     scaleX = playScale
                     scaleY = playScale
                 }
-                // clip before clickable: the hit area is exactly the drawn circle (clip clips input too).
                 .clip(CircleShape)
                 .background(
                     accent.copy(
@@ -562,8 +539,6 @@ private fun TransportButton(
     var hovered by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // Hover grows the glyph; a press squashes it, and the spring releases it
-    // with a small bounce back to the hover size.
     val scale by animateFloatAsState(
         targetValue = when {
             pressed && enabled -> 0.88f
@@ -582,8 +557,6 @@ private fun TransportButton(
             }
             .clip(CircleShape)
             .then(
-                // Pointer modifiers exist only while the page is interactive: clickable(enabled = false)
-                // still hit-tests, so an inactive page would keep intercepting input in its slot.
                 if (enabled) {
                     Modifier
                         .onPointerEvent(PointerEventType.Enter) { hovered = true }
@@ -627,8 +600,6 @@ internal fun MusicWaveform(
     color: Color = WaveformWhite,
     style: VisualiserStyle = VisualiserStyle.WAVEFORM
 ) {
-    // Resolve the bar count in composition, not from an onSizeChanged write: the band table and
-    // the draw loop must share one value, or the index runs past a stale table.
     BoxWithConstraints(modifier) {
         val pitchPx = with(LocalDensity.current) { 6.dp.toPx() }
         val count = (constraints.maxWidth / pitchPx).roundToInt().coerceIn(8, 40)
@@ -656,13 +627,10 @@ private fun WaveformCanvas(
     modifier: Modifier = Modifier
 ) {
     var phase by remember { mutableFloatStateOf(0f) }
-    // 0 = flat line (paused), 1 = full motion. A paused track falls to an even line, which is
-    // what a real level meter does at silence.
     var presence by remember { mutableFloatStateOf(0f) }
     val step = rememberAnimationStep()
     LaunchedEffect(animate, playing) {
         if (!animate) {
-            // Frozen preview (the settings cell): show the playing shape, held.
             if (playing) presence = 1f
             return@LaunchedEffect
         }
@@ -671,7 +639,6 @@ private fun WaveformCanvas(
         var level = presence
         var last = System.nanoTime()
         while (true) {
-            // See the vinyl: a delayed tick, never a frame-clock subscription.
             delay(step.value)
             val now = System.nanoTime()
             val dt = (now - last) / 1_000_000_000f
@@ -680,8 +647,6 @@ private fun WaveformCanvas(
             phase = seconds
             level += (target - level) * (dt / WaveformRampSec).coerceIn(0f, 1f)
             if (target == 0f && level <= 0.01f) {
-                // Flat and quiet: stop ticking entirely, so a paused track costs
-                // nothing at all. Waking on the next play restarts from here.
                 presence = 0f
                 return@LaunchedEffect
             }
@@ -697,14 +662,10 @@ private fun WaveformCanvas(
         val loud = presence
         for (index in 0 until count) {
             val dynamic = (shape.level(index, t) * envelope).coerceIn(0.08f, 1f)
-            // At loud = 0 every bar collapses onto one height, which draws the flat line; the
-            // bottom-anchored style settles onto a thin floor strip instead.
             val level = WaveformFlatFraction + (dynamic - WaveformFlatFraction) * loud
             val barHeight = level * size.height
             val x = index * pitch + (pitch - barWidth) / 2f
             when (style) {
-                // Capsules keep a level-softened alpha so the row breathes;
-                // solid bars draw fully opaque — every bar at full strength.
                 VisualiserStyle.WAVEFORM -> drawRoundRect(
                     color = color.copy(alpha = color.alpha * (0.58f + 0.42f * level)),
                     topLeft = Offset(
@@ -737,13 +698,10 @@ private class WaveformBands(private val count: Int) {
     init {
         for (index in 0 until count) {
             val position = (index + 1) / count.toFloat()
-            // Fast per-band partials so the row visibly dances instead of
-            // swaying: ~0.9–2.5 Hz + ~2.2–5.2 Hz per bar, hashed per index.
             freqA[index] = TAU * (0.9f + 1.6f * hash(index, 1))
             freqB[index] = TAU * (2.2f + 3.0f * hash(index, 2))
             phaseA[index] = TAU * hash(index, 3)
             phaseB[index] = TAU * hash(index, 4)
-            // Left bands (bass) sit taller, jittered so it is a slope, not a ramp.
             weight[index] = (1.12f - 0.60f * position) * (0.70f + 0.60f * hash(index, 5))
         }
     }
@@ -751,7 +709,6 @@ private class WaveformBands(private val count: Int) {
     fun level(index: Int, t: Float): Float {
         val sum = sin(freqA[index] * t + phaseA[index]) * 0.62f +
             sin(freqB[index] * t + phaseB[index]) * 0.38f
-        // Deep valleys + near-full peaks: the row punches rather than breathes.
         return (abs(sum) * 0.94f + 0.06f) * weight[index]
     }
 

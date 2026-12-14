@@ -192,13 +192,7 @@ internal object AiAgents {
         val tokens = parser.poll(now)
         val transcriptFresh = parser.lastAppendMillis > 0 &&
             now - parser.lastAppendMillis < TranscriptFreshMs
-        // cpuPercent is instantaneous (delta between polls, see applyInstantCpu),
-        // so a merely-open agent idling in a terminal reads ~0 and never counts.
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
-        // CPU is only a fallback when no transcript store exists at all. A
-        // store that exists but has gone quiet is authoritative: an idle-open
-        // agent (even one whose last write is weeks old) must not read as
-        // working just because its process keeps burning CPU.
         val cpuAllowed = !parser.hasTranscript || parser.lastAppendMillis == 0L
         val working = resolveWorking(
             agentId = def.id,
@@ -257,7 +251,6 @@ internal object AiAgents {
         return !isTurnEnded(awaitingUser, lastAppendMillis, now) && (freshWorking || held)
     }
 
-    // ---------- daily usage accumulation (persisted across restarts) ----------
 
     private fun usageFile(): File = File(AppPaths.configDir, "agent-usage.json")
 
@@ -310,7 +303,6 @@ internal object AiAgents {
         if (usageDirty && now - lastUsageSaveAtMs >= UsageSaveIntervalMs) saveUsage()
     }
 
-    // Credits are only fetched for a custom agent that named a command.
     private fun customCredits(def: AiAgentDef, cfg: WidgetsConfig): Credits? =
         if (def.kind == AiAgentKind.CUSTOM) {
             cfg.customAiAgents.firstOrNull { it.id == def.id }
@@ -379,7 +371,6 @@ internal object AiAgents {
         !snap.hasTranscript ||
             snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
 
-    // ---------- process scan ----------
 
     private val GenericRuntimes = setOf("node", "nodejs", "bun", "deno", "python", "python3", "java", "electron")
 
@@ -392,12 +383,7 @@ internal object AiAgents {
         val args: String
     )
 
-    // Match on the executable name first; command-line text only counts for generic
-    // runtimes (node/bun/java...), whose agents hide behind them. Anything looser
-    // false-positives on editors and shells that merely mention an agent's name.
     private fun AiAgentDef.matches(proc: Proc): Boolean {
-        // Windows process names arrive as "node.exe" (no path); strip both the
-        // directory and the .exe so generic-runtime detection sees "node".
         val comm = proc.comm.substringAfterLast('/').substringAfterLast('\\')
             .lowercase().removeSuffix(".exe")
         val args = proc.args.lowercase()
@@ -411,9 +397,6 @@ internal object AiAgents {
         if (HostPlatform.isWindows) scanWindowsProcesses() else scanUnixProcesses()
 
     private fun scanUnixProcesses(): List<Proc> {
-        // `time=` is cumulative CPU time; the instantaneous rate between polls
-        // comes from its delta (applyInstantCpu). ps %cpu is deliberately not
-        // used: on long-lived processes it reflects history, not current work.
         val out = runCapture(listOf("ps", "-axo", "pid=,etime=,time=,comm=,args="), 4_000)
             ?: return emptyList()
         val selfPid = ProcessHandle.current().pid()
@@ -447,7 +430,6 @@ internal object AiAgents {
     }
 
     private fun instantCpuPercent(previous: Pair<Double, Long>?, ticks: Double, now: Long): Float? {
-        // Two returns at most: no baseline (or a backwards clock) reads as null.
         val dtSec = previous?.let { (now - it.second) / 1000.0 } ?: 0.0
         val delta = previous?.let { ticks - it.first } ?: -1.0
         return if (dtSec > 0 && delta >= 0) (delta / dtSec * 100).toFloat() else null
@@ -527,7 +509,6 @@ internal object AiAgents {
     }
 
     private fun parseEtimeMs(etime: String): Long? {
-        // [[dd-]hh:]mm:ss
         val daysPart = etime.substringBefore('-', "")
         val rest = if (daysPart.isNotEmpty() && etime.contains('-')) {
             etime.substringAfter('-')
@@ -544,13 +525,10 @@ internal object AiAgents {
         return (days * 86_400L + secs) * 1000L
     }
 
-    // ---------- credits command ----------
 
     private data class Credits(val remaining: Double, val total: Double?, val unit: String)
 
     private fun runCreditsCommand(command: String): Credits? {
-        // User commands run in the platform shell: PowerShell on Windows
-        // (stock machines have no sh), POSIX sh everywhere else.
         val shell = if (HostPlatform.isWindows) {
             listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-Command", command)
@@ -573,7 +551,6 @@ internal object AiAgents {
         else -> "credits"
     }
 
-    // ---------- shared process runner (temp-file drain avoids pipe deadlock) ----------
 
     private fun runCapture(command: List<String>, timeoutMs: Long): String? {
         val tmp = runCatching { File.createTempFile("quicknotch-ai-", ".txt") }.getOrNull() ?: return null
@@ -595,7 +572,6 @@ internal object AiAgents {
         }
     }
 
-    // ---------- token sources ----------
 
     private interface AgentTokens {
         val today: Long
@@ -690,8 +666,6 @@ internal object AiAgents {
         override fun roots(): List<File> = dirs
 
         override fun onLine(line: String, file: File) {
-            // A user turn means a job (re)started; clear any stale end-of-turn
-            // left over from the previous reply before stop_reason re-arms it.
             if (line.contains("\"role\"")) {
                 if (MessageRoleRe.find(line)?.groupValues?.get(1) == "user") awaitingHint = false
             }
@@ -787,9 +761,6 @@ internal object AiAgents {
             return this
         }
 
-        // In-process JDBC read (bundled driver) instead of shelling out to a
-        // sqlite3 binary that Windows machines do not have. Read-only +
-        // busy-timeout so a live OpenCode write never blocks or errors the poll.
         private fun withOpenCodeDb(db: File, block: (Connection) -> Unit) {
             runCatching {
                 Class.forName("org.sqlite.JDBC")
@@ -903,8 +874,6 @@ internal object AiAgents {
         }
 
         private fun queryOpenCodeLastActivity(conn: Connection, version2: Boolean): Long? {
-            // v2 touches time_updated while a reply streams, so it is the
-            // freshest append signal; turn rows only, to ignore TUI noise.
             val sql = if (version2) {
                 "SELECT coalesce(max(time_updated),0) FROM session_message " +
                     "WHERE type IN ('user','assistant','compaction','idle');"
@@ -921,7 +890,6 @@ internal object AiAgents {
         }
     }
 
-    // ---------- source locations ----------
 
     private fun homeDir(): File = File(System.getProperty("user.home"))
 
@@ -934,7 +902,6 @@ internal object AiAgents {
     private fun cursorDirs(): List<File> = listOf(File(homeDir(), ".cursor/projects"))
 
     private fun openCodeDb(): File? {
-        // Serve/launcher instances may inject their store path explicitly.
         val envDb = System.getenv("OPENCODE_DB")?.takeIf { it.isNotBlank() }?.let { File(it) }
         if (envDb?.isFile == true) return envDb
         val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
@@ -960,7 +927,6 @@ internal object AiAgents {
         return out
     }
 
-    // ---------- token extraction ----------
 
     private val ProcLine = Regex("""^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$""")
     private val TimestampRe = Regex(""""timestamp"\s*:\s*"([^"]+)"""")
