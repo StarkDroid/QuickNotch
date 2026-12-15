@@ -119,11 +119,15 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_step_of
 import com.starkdroid.quicknotch.generated.resources.onboarding_style_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_system_subtitle_windows
 import com.starkdroid.quicknotch.generated.resources.onboarding_system_title
+import com.starkdroid.quicknotch.generated.resources.clock_date_separator
+import com.starkdroid.quicknotch.generated.resources.onboarding_theme_to_dark
+import com.starkdroid.quicknotch.generated.resources.onboarding_theme_to_light
 import com.starkdroid.quicknotch.generated.resources.onboarding_welcome_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_welcome_title
 import com.starkdroid.quicknotch.media.IslandNotice
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.model.AppItem
+import com.starkdroid.quicknotch.model.ClockDateFormat
 import com.starkdroid.quicknotch.model.FavoritesRepository
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
@@ -144,10 +148,12 @@ import com.starkdroid.quicknotch.theme.SettingsSelected
 import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.TextSecondary
+import com.starkdroid.quicknotch.weather.WeatherData
+import com.starkdroid.quicknotch.weather.WeatherNow
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -197,6 +203,10 @@ private val SampleNotice = IslandNotice(
 
 private val SunAmber = Color(0xFFFBBF24)
 
+private val DemoWeather = WeatherData(
+    now = WeatherNow(temperature = 23.0, code = 0, isDay = true)
+)
+
 @Composable
 internal fun OnboardingScreen(
     repository: FavoritesRepository
@@ -217,10 +227,14 @@ internal fun OnboardingScreen(
         if (next != null) step = next
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(SettingsBg)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .padding(horizontal = 48.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -255,6 +269,48 @@ internal fun OnboardingScreen(
                 if (step == OnboardingStep.Finish) finish() else advance()
             }
         )
+    }
+    ThemeToggleChip(
+        isDark = config.themeDark,
+        onClick = { repository.updateConfig { it.copy(themeDark = !config.themeDark) } },
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 14.dp, end = 20.dp)
+    )
+    }
+}
+
+@Composable
+private fun ThemeToggleChip(isDark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(SettingsCard)
+            .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(8.dp))
+            .plainClickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isDark) AppIcons.WbSunny else AppIcons.Moon,
+                contentDescription = null,
+                tint = AccentSolid,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = stringResource(
+                    if (isDark) Res.string.onboarding_theme_to_light
+                    else Res.string.onboarding_theme_to_dark
+                ),
+                style = AppTypography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -299,11 +355,11 @@ private fun StagePanel(
                 .clip(RoundedCornerShape(20.dp))
                 .background(SettingsCard)
                 .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(20.dp))
-                .padding(vertical = 10.dp),
+                .padding(bottom = 12.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(76.dp),
+                modifier = Modifier.fillMaxWidth().height(60.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 StageIsland(
@@ -338,7 +394,6 @@ private fun StageIsland(
     val shape = notchShape(expanded = expanded, style = style)
     Box(
         modifier = Modifier
-            .offset(y = 6.dp)
             .width(islandWidth)
             .height(islandHeight)
             .clip(shape)
@@ -415,50 +470,45 @@ private fun PreviewContent(
 
 @Composable
 private fun QuickViewSample() {
-    val time = remember {
-        DateTimeFormatter.ofPattern("h:mm").format(LocalTime.now())
-    }
-    val dateLine = remember {
-        DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-            .format(LocalDate.now()).uppercase()
-    }
+    val now = remember { LocalDateTime.now() }
+    val date = remember(now) { formatClockDate(ClockDateFormat.DD_MMM, now) }
+    val time = remember(now) { formatClockTime(false, now) }
     var batteryLevel by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         delay(300)
         batteryLevel = 76
     }
     Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        WeatherQuickChip(data = DemoWeather, fahrenheit = false, tint = OnDarkPrimary)
         Text(
-            text = time,
-            style = AppTypography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = OnDarkPrimary
+            text = date,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = OnDarkPrimary.copy(alpha = 0.85f),
+            maxLines = 1
         )
         Text(
-            text = dateLine,
-            fontFamily = MonoFontFamily,
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
-            letterSpacing = 0.06.sp,
-            color = OnDarkMuted,
+            text = stringResource(Res.string.clock_date_separator),
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = OnDarkMuted.copy(alpha = 0.75f),
+            maxLines = 1
+        )
+        Text(
+            text = time,
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = OnDarkPrimary,
             maxLines = 1
         )
         Spacer(modifier = Modifier.weight(1f))
-        Icon(
-            imageVector = AppIcons.WbSunny,
-            contentDescription = null,
-            tint = SunAmber,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = "23°",
-            style = AppTypography.labelMedium,
-            color = OnDarkSecondary
-        )
         SampleBatteryRing(level = batteryLevel)
         SampleBell()
     }
@@ -470,7 +520,7 @@ private fun SampleBatteryRing(level: Int) {
         level = level,
         icon = AppIcons.BatteryMedium,
         contentDescription = "Battery",
-        modifier = Modifier.size(21.dp),
+        modifier = Modifier.size(22.dp),
         tint = OnDarkPrimary,
         ringColor = OnDarkPrimary
     )

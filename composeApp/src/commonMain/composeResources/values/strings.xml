@@ -68,6 +68,8 @@
     <string name="onboarding_chapter_done">Done</string>
     <string name="settings_window_title">QuickNotch Settings</string>
     <string name="dev_replay_onboarding">Replay onboarding</string>
+    <string name="onboarding_theme_to_light">Light mode</string>
+    <string name="onboarding_theme_to_dark">Dark mode</string>
     <string name="menu_hide_notch">Hide Notch</string>
     <string name="menu_show_notch">Show Notch</string>
     <string name="reset_defaults">Reset Defaults</string>
