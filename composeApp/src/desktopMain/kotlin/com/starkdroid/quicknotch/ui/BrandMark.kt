@@ -5,43 +5,62 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.starkdroid.quicknotch.theme.AccentSolid
+
+private val BrandCream = Color(0xFFFFFDF6)
+private val BrandInk = Color(0xFF211C13)
+private val BrandTomato = Color(0xFFE8481C)
 
 @Composable
 internal fun BrandMark(modifier: Modifier = Modifier) {
-    val fill = AccentSolid
     Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val corner = w * 0.24f
         drawRoundRect(
-            color = fill,
-            cornerRadius = CornerRadius(size.width * 0.24f, size.height * 0.24f)
+            color = BrandCream,
+            cornerRadius = CornerRadius(corner, corner)
         )
-        val glyph = Color.White.copy(alpha = 0.95f)
-        val pillTopLeft = Offset(size.width * 0.129f, size.height * 0.383f)
-        val pillSize = Size(size.width * 0.742f, size.height * 0.234f)
+        val inset = w * 0.0469f
+        val ring = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRoundRect(RoundRect(0f, 0f, w, h, corner, corner))
+            addRoundRect(
+                RoundRect(
+                    inset, inset, w - inset, h - inset,
+                    corner - inset, corner - inset
+                )
+            )
+        }
+        drawPath(ring, BrandInk)
+        val pillTopLeft = Offset(w * 0.207f, h * 0.363f)
+        val pillSize = Size(w * 0.586f, h * 0.273f)
         drawRoundRect(
-            color = glyph,
+            color = BrandInk,
             topLeft = pillTopLeft,
             size = pillSize,
             cornerRadius = CornerRadius(pillSize.height / 2f),
-            style = Stroke(width = size.width * 0.043f)
+            style = Stroke(width = w * 0.0664f)
         )
         drawCircle(
-            color = glyph,
-            radius = size.width * 0.037f,
-            center = Offset(size.width * 0.270f, size.height * 0.5f)
+            color = BrandTomato,
+            radius = w * 0.0547f,
+            center = Offset(w * 0.328f, h * 0.5f)
         )
         drawCircle(
-            color = glyph,
-            radius = size.width * 0.037f,
-            center = Offset(size.width * 0.730f, size.height * 0.5f)
+            color = BrandTomato,
+            radius = w * 0.0547f,
+            center = Offset(w * 0.672f, h * 0.5f)
         )
-        val barSize = Size(size.width * 0.117f, size.height * 0.0625f)
+        val barSize = Size(w * 0.125f, h * 0.0664f)
         drawRoundRect(
-            color = glyph,
-            topLeft = Offset(size.width * 0.441f, size.height * 0.469f),
+            color = BrandTomato,
+            topLeft = Offset(w * 0.4375f, h * 0.467f),
             size = barSize,
             cornerRadius = CornerRadius(barSize.height / 2f)
         )

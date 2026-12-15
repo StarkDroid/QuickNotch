@@ -67,7 +67,6 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
-import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.QuickNotchTheme
 import com.starkdroid.quicknotch.theme.applyThemePreferences
 import com.starkdroid.quicknotch.ui.AnimationBudget
@@ -289,8 +288,7 @@ fun main(args: Array<String>) {
             MacDockPresence.start()
             onDispose { MacDockPresence.stop() }
         }
-        val accent = AccentSolid
-        val appIcon = remember(accent) { createAccentIcon(accent) }
+        val appIcon = remember { createBrandIcon() }
         Tray(
             icon = BitmapPainter(appIcon),
             tooltip = stringResource(Res.string.app_name),
@@ -551,7 +549,7 @@ private fun NotchOverlayWindow(
     }
 }
 
-private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageBitmap {
+private fun createBrandIcon(): ImageBitmap {
     val size = 256
     fun frac(f: Float): Int = (f * size).roundToInt()
     return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
@@ -560,25 +558,37 @@ private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageB
             java.awt.RenderingHints.KEY_ANTIALIASING,
             java.awt.RenderingHints.VALUE_ANTIALIAS_ON
         )
-        graphics.color = java.awt.Color(accent.red, accent.green, accent.blue)
-        val arc = frac(0.375f) * 2
+        val cream = java.awt.Color(255, 253, 246)
+        val ink = java.awt.Color(33, 28, 19)
+        val tomato = java.awt.Color(232, 72, 28)
+        val arc = frac(0.48f)
+        graphics.color = cream
         graphics.fillRoundRect(0, 0, size, size, arc, arc)
-        graphics.color = java.awt.Color(255, 246, 234)
+        graphics.color = ink
         graphics.stroke = java.awt.BasicStroke(
-            0.043f * size,
+            frac(0.0469f).toFloat(),
+            java.awt.BasicStroke.CAP_ROUND,
+            java.awt.BasicStroke.JOIN_ROUND
+        )
+        val inset = frac(0.0234f)
+        val ringArc = frac(0.48f) - frac(0.0469f)
+        graphics.drawRoundRect(inset, inset, size - inset * 2, size - inset * 2, ringArc, ringArc)
+        graphics.stroke = java.awt.BasicStroke(
+            frac(0.0664f).toFloat(),
             java.awt.BasicStroke.CAP_ROUND,
             java.awt.BasicStroke.JOIN_ROUND
         )
         graphics.drawRoundRect(
-            frac(0.129f), frac(0.383f), frac(0.742f), frac(0.234f),
-            frac(0.234f), frac(0.234f)
+            frac(0.207f), frac(0.363f), frac(0.586f), frac(0.273f),
+            frac(0.273f), frac(0.273f)
         )
-        val dot = frac(0.074f)
-        graphics.fillOval(frac(0.270f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
-        graphics.fillOval(frac(0.730f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
+        graphics.color = tomato
+        val dot = frac(0.109f)
+        graphics.fillOval(frac(0.328f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
+        graphics.fillOval(frac(0.672f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
         graphics.fillRoundRect(
-            frac(0.441f), frac(0.469f), frac(0.117f), frac(0.0625f),
-            frac(0.0625f), frac(0.0625f)
+            frac(0.4375f), frac(0.467f), frac(0.125f), frac(0.0664f),
+            frac(0.0664f), frac(0.0664f)
         )
         graphics.dispose()
     }.toComposeImageBitmap()
