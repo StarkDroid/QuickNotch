@@ -716,9 +716,9 @@ internal fun IndicatorToggleBox(
             icon = icon,
             contentDescription = title,
             modifier = Modifier.size(26.dp),
-            tint = if (checked) AccentSolid else TextMuted.copy(alpha = 0.6f),
-            ringColor = if (checked) AccentSolid else TextMuted.copy(alpha = 0.5f),
-            trackColor = if (checked) SettingsBorderStrong.copy(alpha = 0.45f) else SettingsBorder,
+            tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
+            ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
+            trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
             strokeWidth = 2.5.dp,
             iconFraction = 0.56f
         )
@@ -737,7 +737,7 @@ internal fun NotificationToggleBox(
             Icon(
                 imageVector = AppIcons.Bell,
                 contentDescription = null,
-                tint = if (checked) AccentSolid else TextMuted.copy(alpha = 0.6f),
+                tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
                 modifier = Modifier.size(19.dp)
             )
         }
