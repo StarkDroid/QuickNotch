@@ -105,7 +105,7 @@ private const val RetryLockMs = 200L
 private const val StopTimeoutMs = 3_000L
 private const val StartTimeSlackMs = 1_000L
 
-private fun isDevRun(): Boolean = System.getenv("QUICKNOTCH_DEV_RUN") == "1"
+internal fun isDevRun(): Boolean = System.getenv("QUICKNOTCH_DEV_RUN") == "1"
 
 private data class LockOwner(val pid: Long, val startedAt: Long)
 

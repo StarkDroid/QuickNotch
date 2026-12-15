@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.AppVersion
+import com.starkdroid.quicknotch.isDevRun
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppUpdates
@@ -49,6 +50,7 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_version
 import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.changelog
+import com.starkdroid.quicknotch.generated.resources.dev_replay_onboarding
 import com.starkdroid.quicknotch.generated.resources.reset_defaults
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
@@ -219,6 +221,17 @@ fun SettingsScreen(
                             fontSize = 11.sp
                         )
                     }
+                }
+                if (isDevRun()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SidebarNavItem(
+                        icon = AppIcons.Refresh,
+                        label = stringResource(Res.string.dev_replay_onboarding),
+                        selected = false,
+                        onClick = {
+                            repository.updateConfig { it.copy(onboardingDone = false) }
+                        }
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 ChangelogNavItem(onClick = { showChangelogDialog = true })
