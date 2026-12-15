@@ -80,6 +80,33 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_chapter_permissi
 import com.starkdroid.quicknotch.generated.resources.onboarding_chapter_yours
 import com.starkdroid.quicknotch.generated.resources.onboarding_continue
 import com.starkdroid.quicknotch.generated.resources.onboarding_done_subtitle
+import com.starkdroid.quicknotch.generated.resources.onboarding_glance_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_glance_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_glance_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_dock_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_dock_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_dock_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_media_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_media_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_media_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_agents_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_agents_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_agents_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_day_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_day_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_day_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_system_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_system_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_system_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_style_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_style_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_style_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_permission_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_permission_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_permission_h3
+import com.starkdroid.quicknotch.generated.resources.onboarding_done_h1
+import com.starkdroid.quicknotch.generated.resources.onboarding_done_h2
+import com.starkdroid.quicknotch.generated.resources.onboarding_done_h3
 import com.starkdroid.quicknotch.generated.resources.onboarding_done_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_finish
 import com.starkdroid.quicknotch.generated.resources.onboarding_media_title
@@ -105,7 +132,6 @@ import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.HardShadow
 import com.starkdroid.quicknotch.theme.MonoFontFamily
-import com.starkdroid.quicknotch.theme.NotchBorder
 import com.starkdroid.quicknotch.theme.OnDarkMuted
 import com.starkdroid.quicknotch.theme.OnDarkPrimary
 import com.starkdroid.quicknotch.theme.OnDarkSecondary
@@ -277,7 +303,7 @@ private fun StagePanel(
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(140.dp),
+                modifier = Modifier.fillMaxWidth().height(76.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 StageIsland(
@@ -308,17 +334,15 @@ private fun StageIsland(
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f),
         label = "onboarding-island-height"
     )
-    val islandY = (140.dp - islandHeight) / 2
     val expanded = step == OnboardingStep.Dock
     val shape = notchShape(expanded = expanded, style = style)
     Box(
         modifier = Modifier
-            .offset(y = islandY)
+            .offset(y = 6.dp)
             .width(islandWidth)
             .height(islandHeight)
             .clip(shape)
-            .islandSurface(surface)
-            .notchBorder(1.dp, NotchBorder, expanded, style),
+            .islandSurface(surface),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -805,6 +829,8 @@ private fun StepCopy(
             }
         ) {
             StepHeader(step = stepForCopy, position = steps.indexOf(stepForCopy) + 1)
+            Spacer(modifier = Modifier.height(14.dp))
+            StepHighlights(step = stepForCopy)
             Spacer(modifier = Modifier.height(16.dp))
             StepInteractiveContent(
                 step = stepForCopy,
@@ -924,6 +950,84 @@ private fun DockStepContent(repository: FavoritesRepository, modifier: Modifier 
             )
         }
     }
+}
+
+
+@Composable
+private fun StepHighlights(step: OnboardingStep) {
+    val items = highlightStrings(step)
+    Column(
+        modifier = Modifier.width(430.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        items.forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = AppIcons.Check,
+                    contentDescription = null,
+                    tint = AccentSolid,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+                Text(
+                    text = item,
+                    style = AppTypography.bodySmall,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun highlightStrings(step: OnboardingStep): List<String> = when (step) {
+    OnboardingStep.Welcome -> listOf(
+        stringResource(Res.string.onboarding_glance_h1),
+        stringResource(Res.string.onboarding_glance_h2),
+        stringResource(Res.string.onboarding_glance_h3)
+    )
+    OnboardingStep.Dock -> listOf(
+        stringResource(Res.string.onboarding_dock_h1),
+        stringResource(Res.string.onboarding_dock_h2),
+        stringResource(Res.string.onboarding_dock_h3)
+    )
+    OnboardingStep.Media -> listOf(
+        stringResource(Res.string.onboarding_media_h1),
+        stringResource(Res.string.onboarding_media_h2),
+        stringResource(Res.string.onboarding_media_h3)
+    )
+    OnboardingStep.Agents -> listOf(
+        stringResource(Res.string.onboarding_agents_h1),
+        stringResource(Res.string.onboarding_agents_h2),
+        stringResource(Res.string.onboarding_agents_h3)
+    )
+    OnboardingStep.Day -> listOf(
+        stringResource(Res.string.onboarding_day_h1),
+        stringResource(Res.string.onboarding_day_h2),
+        stringResource(Res.string.onboarding_day_h3)
+    )
+    OnboardingStep.System -> listOf(
+        stringResource(Res.string.onboarding_system_h1),
+        stringResource(Res.string.onboarding_system_h2),
+        stringResource(Res.string.onboarding_system_h3)
+    )
+    OnboardingStep.Style -> listOf(
+        stringResource(Res.string.onboarding_style_h1),
+        stringResource(Res.string.onboarding_style_h2),
+        stringResource(Res.string.onboarding_style_h3)
+    )
+    OnboardingStep.Permissions -> listOf(
+        stringResource(Res.string.onboarding_permission_h1),
+        stringResource(Res.string.onboarding_permission_h2),
+        stringResource(Res.string.onboarding_permission_h3)
+    )
+    OnboardingStep.Finish -> listOf(
+        stringResource(Res.string.onboarding_done_h1),
+        stringResource(Res.string.onboarding_done_h2),
+        stringResource(Res.string.onboarding_done_h3)
+    )
 }
 
 @Composable
@@ -1132,8 +1236,7 @@ private fun StyleCards(
                                     .width(150.dp)
                                     .height(DockLayout.DragHandleHeightDp.dp)
                                     .clip(notchShape(expanded = false, style = style))
-                                    .islandSurface(NotchSurface.SOLID)
-                                    .notchBorder(1.dp, NotchBorder, false, style),
+                                    .islandSurface(NotchSurface.SOLID),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
@@ -1149,8 +1252,7 @@ private fun StyleCards(
                                     .width(150.dp)
                                     .height(30.dp)
                                     .clip(notchShape(expanded = false, style = style))
-                                    .islandSurface(NotchSurface.SOLID)
-                                    .notchBorder(1.dp, NotchBorder, false, style),
+                                    .islandSurface(NotchSurface.SOLID),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
