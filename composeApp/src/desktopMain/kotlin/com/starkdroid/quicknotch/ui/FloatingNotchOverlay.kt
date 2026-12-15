@@ -460,7 +460,7 @@ internal fun FloatingNotchOverlay(
 
     val liveNow = if (musicLive) liveSession else null
     val showOutline = !isExpanded && liveNow != null && config.widgets.showProgressBorder &&
-        !gameHudVisible && !bannerShowing
+        !gameHudVisible && !bannerShowing && !welcomeVisible
     val outlinePad = if (showOutline) OutlinePad else 0.dp
     val outlineRadius = notchCornerRadius(islandExpanded, effectiveStyle)
 
