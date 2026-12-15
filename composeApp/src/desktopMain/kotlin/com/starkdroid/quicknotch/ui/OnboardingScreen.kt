@@ -131,6 +131,7 @@ import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.theme.AccentLive
 import com.starkdroid.quicknotch.theme.AccentSolid
+import com.starkdroid.quicknotch.theme.DisplayFontFamily
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.HardShadow
 import com.starkdroid.quicknotch.theme.MonoFontFamily
@@ -483,7 +484,8 @@ private fun QuickViewSample() {
         Text(
             text = time,
             style = AppTypography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = DisplayFontFamily,
+            fontWeight = FontWeight.Bold,
             color = OnDarkPrimary
         )
         Text(

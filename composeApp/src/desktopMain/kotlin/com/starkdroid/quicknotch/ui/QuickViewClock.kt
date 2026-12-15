@@ -41,6 +41,7 @@ import com.starkdroid.quicknotch.generated.resources.notification_indicator
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.ClockDateFormat
+import com.starkdroid.quicknotch.theme.DisplayFontFamily
 import com.starkdroid.quicknotch.theme.MonoFontFamily
 import com.starkdroid.quicknotch.weather.WeatherData
 import java.time.LocalDateTime
@@ -111,9 +112,10 @@ internal fun IdleClockRow(
                 text = formatClockTime(clock.clock24Hour, now),
                 color = tint,
                 style = TextStyle(
+                    fontFamily = DisplayFontFamily,
                     fontSize = 14.sp,
                     lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             )
         }
