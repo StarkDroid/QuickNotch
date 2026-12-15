@@ -27,7 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -341,9 +343,14 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val headSize = 11.dp
+    val headSize = 14.dp
     var scrub by remember { mutableStateOf<Float?>(null) }
     val effective = (scrub ?: fraction).coerceIn(0f, 1f)
+    val waveStrength by animateFloatAsState(
+        targetValue = if (scrub != null) 0f else 1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "trackWaveStrength"
+    )
     fun ratio(x: Float, width: Int): Float =
         (x / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(
@@ -384,20 +391,22 @@ internal fun TrackProgress(
             val laneW = right - left
             if (laneW <= 0f) return@Canvas
             val centerY = size.height / 2f
-            val amplitude = 3.dp.toPx()
+            val amplitude = 3.dp.toPx() * waveStrength
             val wavelength = 34.dp.toPx()
             val stepPx = 3.dp.toPx()
+            fun waveY(x: Float): Float {
+                val fx = ((x - left) / laneW).coerceIn(0f, 1f)
+                val envelope = minOf(1f, fx / 0.05f, (1f - fx) / 0.05f)
+                return centerY +
+                    sin(2.0 * PI * (x - left) / wavelength).toFloat() * amplitude * envelope
+            }
             fun wavePath(endX: Float): Path {
                 val path = Path()
                 var x = left
                 path.moveTo(x, centerY)
                 while (x < endX) {
                     val nx = minOf(x + stepPx, endX)
-                    val fx = (nx - left) / laneW
-                    val envelope = minOf(1f, fx / 0.05f, (1f - fx) / 0.05f)
-                    val y = centerY +
-                        sin(2.0 * PI * (nx - left) / wavelength).toFloat() * amplitude * envelope
-                    path.lineTo(nx, y)
+                    path.lineTo(nx, waveY(nx))
                     x = nx
                 }
                 return path
@@ -408,17 +417,18 @@ internal fun TrackProgress(
             if (effective > 0f) {
                 drawPath(wavePath(tipX), accent, style = stroke)
             }
+            val tipY = waveY(tipX)
             if (canSeek) {
                 val radius = headSize.toPx() / 2f
-                drawCircle(Color.White, radius = radius, center = Offset(tipX, centerY))
+                drawCircle(Color.White, radius = radius, center = Offset(tipX, tipY))
                 drawCircle(
                     accent,
                     radius = radius,
-                    center = Offset(tipX, centerY),
+                    center = Offset(tipX, tipY),
                     style = Stroke(width = 2.dp.toPx())
                 )
             } else {
-                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, centerY))
+                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, tipY))
             }
         }
     }
