@@ -552,7 +552,8 @@ private fun NotchOverlayWindow(
 }
 
 private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageBitmap {
-    val size = 64
+    val size = 256
+    fun frac(f: Float): Int = (f * size).roundToInt()
     return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
         val graphics = createGraphics()
         graphics.setRenderingHint(
@@ -560,17 +561,25 @@ private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageB
             java.awt.RenderingHints.VALUE_ANTIALIAS_ON
         )
         graphics.color = java.awt.Color(accent.red, accent.green, accent.blue)
-        graphics.fillRoundRect(0, 0, size, size, 30, 30)
+        val arc = frac(0.375f) * 2
+        graphics.fillRoundRect(0, 0, size, size, arc, arc)
         graphics.color = java.awt.Color(255, 246, 234)
         graphics.stroke = java.awt.BasicStroke(
-            2.75f,
+            0.043f * size,
             java.awt.BasicStroke.CAP_ROUND,
             java.awt.BasicStroke.JOIN_ROUND
         )
-        graphics.drawRoundRect(8, 24, 48, 15, 15, 15)
-        graphics.fillOval(15, 30, 5, 5)
-        graphics.fillOval(44, 30, 5, 5)
-        graphics.fillRoundRect(28, 30, 8, 4, 4, 4)
+        graphics.drawRoundRect(
+            frac(0.129f), frac(0.383f), frac(0.742f), frac(0.234f),
+            frac(0.234f), frac(0.234f)
+        )
+        val dot = frac(0.074f)
+        graphics.fillOval(frac(0.270f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
+        graphics.fillOval(frac(0.730f) - dot / 2, frac(0.5f) - dot / 2, dot, dot)
+        graphics.fillRoundRect(
+            frac(0.441f), frac(0.469f), frac(0.117f), frac(0.0625f),
+            frac(0.0625f), frac(0.0625f)
+        )
         graphics.dispose()
     }.toComposeImageBitmap()
 }
