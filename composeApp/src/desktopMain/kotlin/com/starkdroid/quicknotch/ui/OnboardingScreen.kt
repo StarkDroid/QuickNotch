@@ -464,6 +464,7 @@ private fun islandWidthFor(step: OnboardingStep, pinnedCount: Int): Dp = when (s
 
 private fun islandHeightFor(step: OnboardingStep, style: NotchStyle): Dp = when {
     step == OnboardingStep.Apps -> 56.dp
+    step == OnboardingStep.Permissions -> 32.dp
     style == NotchStyle.DRAG_HANDLE -> DockLayout.DragHandleHeightDp.dp
     else -> 30.dp
 }
