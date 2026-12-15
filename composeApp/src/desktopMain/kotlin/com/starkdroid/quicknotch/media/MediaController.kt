@@ -85,14 +85,15 @@ internal abstract class MediaControllerBase : MediaController {
         }.getOrNull()
         val playable = snapshot != null &&
             stateOf(snapshot) != PlaybackState.NONE && snapshot.title.isNotBlank()
+        val rejected = snapshot != null && playable && !snapshot.isGenuineMedia()
         val nowMs = System.nanoTime() / 1_000_000
-        return if (playable) {
+        return if (playable && !rejected) {
             holdExpiryJob?.cancel()
             holdExpiryJob = null
             lastSnapshot = snapshot
             lastPlayableAtMs = nowMs
             snapshot
-        } else if (lastSnapshot != null && nowMs - lastPlayableAtMs < EMPTY_GRACE_MS) {
+        } else if (!rejected && lastSnapshot != null && nowMs - lastPlayableAtMs < EMPTY_GRACE_MS) {
             armHoldExpiry()
             lastSnapshot
         } else {

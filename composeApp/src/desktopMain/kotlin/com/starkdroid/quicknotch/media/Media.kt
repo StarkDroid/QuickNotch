@@ -49,5 +49,26 @@ internal data class MediaSnapshot(
     @kotlinx.serialization.SerialName("pos") val positionMs: Long = 0,
     @kotlinx.serialization.SerialName("dur") val durationMs: Long = 0,
     @kotlinx.serialization.SerialName("art") val artworkBase64: String? = null,
-    @kotlinx.serialization.SerialName("id") val contentId: String = ""
+    @kotlinx.serialization.SerialName("id") val contentId: String = "",
+    @kotlinx.serialization.SerialName("cat") val category: String = "",
+    @kotlinx.serialization.SerialName("live") val alwaysLive: Boolean = false
 )
+
+private const val LongFormMinMs = 60_000L
+private const val ShortFormMetadataMinMs = 30_000L
+private const val SocialCategory = "social-networking"
+private val MediaCategoryNouns = setOf("music", "video", "entertainment", "books")
+
+internal fun MediaSnapshot.isGenuineMedia(): Boolean {
+    val noun = category.trim().substringAfterLast('.', "").lowercase()
+    val hasMusicMetadata = artist.isNotBlank() || album.isNotBlank()
+    val metadataDurationOk = durationMs <= 0L || durationMs >= ShortFormMetadataMinMs
+    return title.isNotBlank() &&
+        noun != SocialCategory &&
+        (
+            noun in MediaCategoryNouns ||
+                alwaysLive ||
+                durationMs >= LongFormMinMs ||
+                (hasMusicMetadata && metadataDurationOk)
+            )
+}
