@@ -31,7 +31,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -332,6 +334,10 @@ internal fun TrackTimeLabel(ms: Long, frameHeight: Dp = 28.dp) {
     }
 }
 
+internal object MediaScrubState {
+    var active by mutableStateOf(false)
+}
+
 @Composable
 internal fun TrackProgress(
     fraction: Float,
@@ -343,7 +349,7 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val headSize = 14.dp
+    val headSize = 18.dp
     var scrub by remember { mutableStateOf<Float?>(null) }
     val effective = (scrub ?: fraction).coerceIn(0f, 1f)
     val waveStrength by animateFloatAsState(
@@ -355,26 +361,31 @@ internal fun TrackProgress(
         (x / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(20.dp)
+            .height(28.dp)
             .then(
                 if (canSeek) {
-                    Modifier.pointerInput(durationMs) {
+                    Modifier.pointerHoverIcon(PointerIcon.Hand).pointerInput(durationMs) {
                         detectTapGestures { position ->
                             onSeek((durationMs * ratio(position.x, size.width)).roundToLong())
                         }
                     }.pointerInput(durationMs) {
                         detectDragGestures(
                             onDragStart = { offset ->
+                                MediaScrubState.active = true
                                 scrub = ratio(offset.x, size.width)
                             },
                             onDragEnd = {
                                 val target = scrub
                                 scrub = null
+                                MediaScrubState.active = false
                                 if (target != null) {
                                     onSeek((durationMs * target).roundToLong())
                                 }
                             },
-                            onDragCancel = { scrub = null }
+                            onDragCancel = {
+                                scrub = null
+                                MediaScrubState.active = false
+                            }
                         ) { change, _ ->
                             change.consume()
                             scrub = ratio(change.position.x, size.width)

@@ -20,9 +20,9 @@ internal fun notchSizeSpring(
     style: NotchStyle
 ) = spring(
     dampingRatio = if (style == NotchStyle.NOTCH) {
-        if (expanded) 0.62f else 0.72f
+        if (expanded) 0.62f else 0.88f
     } else {
-        0.75f
+        if (expanded) 0.75f else 0.9f
     },
     stiffness = if (style == NotchStyle.NOTCH) 360f else 400f,
     visibilityThreshold = Dp.VisibilityThreshold
@@ -56,7 +56,7 @@ internal val QuickViewSlideOut = spring<IntOffset>(
 internal val QuickViewFadeOut = tween<Float>(420)
 
 internal fun quickViewPopSpring() = spring(
-    dampingRatio = 0.75f,
+    dampingRatio = 1f,
     stiffness = 460f,
     visibilityThreshold = 0.001f
 )
@@ -85,7 +85,7 @@ internal fun idleDockRevealSpring() = spring(
     visibilityThreshold = 0.001f
 )
 
-internal fun sharedBoundsSpring() = spring<Rect>(dampingRatio = 0.88f, stiffness = 400f)
+internal fun sharedBoundsSpring() = spring<Rect>(dampingRatio = 1f, stiffness = 400f)
 
 internal const val FisheyeRadiusFactor = 1.5f
 

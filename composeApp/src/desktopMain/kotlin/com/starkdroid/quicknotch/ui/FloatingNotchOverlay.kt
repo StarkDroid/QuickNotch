@@ -327,7 +327,9 @@ internal fun FloatingNotchOverlay(
                 settlePolls < HoverExpandGracePolls -> settlePolls++
                 else -> {
                     missingPolls = 0
-                    if (cursorInWindowRect(rectPx, windowOrigin, screenOriginDrift, density.density)) {
+                    if (MediaScrubState.active ||
+                        cursorInWindowRect(rectPx, windowOrigin, screenOriginDrift, density.density)
+                    ) {
                         outsideMs = 0L
                     } else {
                         outsideMs += HoverPollMs
