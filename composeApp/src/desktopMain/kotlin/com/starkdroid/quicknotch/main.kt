@@ -560,7 +560,7 @@ private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageB
             java.awt.RenderingHints.VALUE_ANTIALIAS_ON
         )
         graphics.color = java.awt.Color(accent.red, accent.green, accent.blue)
-        graphics.fillRoundRect(0, 0, size, size, 15, 15)
+        graphics.fillRoundRect(0, 0, size, size, 30, 30)
         graphics.color = java.awt.Color(255, 246, 234)
         graphics.stroke = java.awt.BasicStroke(
             2.75f,
