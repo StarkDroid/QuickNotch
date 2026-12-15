@@ -199,6 +199,9 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
     double rVisualTop = roundTop ? cornerRadius : 0.0;
     double rVisualBot = cornerRadius;
     NSView *views[2] = { sBlurWindow.contentView, (NSView *)sBlurEffect };
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [CATransaction setAnimationDuration:0];
     for (int i = 0; i < 2; i++) {
         NSView *v = views[i];
         if (v == nil) continue;
@@ -216,6 +219,18 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
         mask.path = path;
         CGPathRelease(path);
     }
+    [CATransaction commit];
+}
+
+static void applyHelperGeometry(NSRect island, double alpha) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [CATransaction setAnimationDuration:0];
+    if (!NSEqualRects(sBlurWindow.frame, island)) {
+        [sBlurWindow setFrame:island display:NO];
+    }
+    sBlurEffect.alphaValue = alpha;
+    [CATransaction commit];
 }
 
 static void syncBlurWindow(void) {
@@ -239,9 +254,7 @@ static void syncBlurWindow(void) {
     NSRect parent = sBlurParent.frame;
     NSRect island = NSMakeRect(NSMidX(parent) - sIslandW / 2.0,
                                NSMaxY(parent) - sIslandTop - sIslandH, sIslandW, sIslandH);
-    if (!NSEqualRects(sBlurWindow.frame, island)) {
-        [sBlurWindow setFrame:island display:NO];
-    }
+    applyHelperGeometry(island, sBlurEffect.alphaValue);
     if (sBlurWindow.level != sBlurParent.level) {
         sBlurWindow.level = sBlurParent.level;
     }
@@ -339,6 +352,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             sBlurEffect.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             [sBlurWindow.contentView addSubview:sBlurEffect];
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
+            applyHelperGeometry(island, clamped / 40.0);
             if (sBlurSyncTimer == nil) {
                 sBlurSyncTimer = [NSTimer timerWithTimeInterval:0.25 repeats:YES
                     block:^(NSTimer *t) { syncBlurWindow(); }];
@@ -349,11 +363,8 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
                                        NSMaxY(parent) - top - h, w, h);
-            if (!NSEqualRects(sBlurWindow.frame, island)) {
-                [sBlurWindow setFrame:island display:NO];
-            }
+            applyHelperGeometry(island, clamped / 40.0);
         }
-        sBlurEffect.alphaValue = clamped / 40.0;
         applyHelperShapeMask(cornerRadius, roundTop);
         if (!sBlurWindow.visible) {
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
