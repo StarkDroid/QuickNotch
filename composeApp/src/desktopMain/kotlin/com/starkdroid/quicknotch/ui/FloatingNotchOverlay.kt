@@ -684,12 +684,20 @@ internal fun FloatingNotchOverlay(
                             visualiserStyle = config.widgets.visualiserStyle,
                             waveformHidesTitle =
                                 config.widgets.showCollapsedWaveform && config.widgets.waveformHidesTitle,
-                            discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, collapsedScope),
-                            titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, collapsedScope),
+                            discModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingDiscKey, collapsedScope, enabled = showDock
+                            ),
+                            titleModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingTitleKey, collapsedScope, enabled = showDock
+                            ),
                             volumeRingModifier =
-                                sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, collapsedScope),
+                                sharedScope.nowPlayingSharedElement(
+                                    NowPlayingVolumeKey, collapsedScope, enabled = showDock
+                                ),
                             batteryRingModifier =
-                                sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
+                                sharedScope.nowPlayingSharedElement(
+                                    NowPlayingBatteryKey, collapsedScope, enabled = showDock
+                                ),
                             aiAgent = if (config.widgets.showAiAgents &&
                                 config.widgets.showCollapsedAiAgent) lastAiAgent else null,
                             notice = noticeItem,
@@ -796,10 +804,18 @@ internal fun FloatingNotchOverlay(
                     ) {
                         DockPagesHost(
                             interactive = showDock,
-                            discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
-                            titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
-                            volumeRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
-                            batteryRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
+                            discModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingDiscKey, dockScope, enabled = showDock
+                            ),
+                            titleModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingTitleKey, dockScope, enabled = showDock
+                            ),
+                            volumeRingModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingVolumeKey, dockScope, enabled = showDock
+                            ),
+                            batteryRingModifier = sharedScope.nowPlayingSharedElement(
+                                NowPlayingBatteryKey, dockScope, enabled = showDock
+                            ),
                             onRefreshWeather = { Weather.refresh() },
                             onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
                             onLaunch = { app ->
