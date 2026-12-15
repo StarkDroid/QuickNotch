@@ -166,6 +166,7 @@ static NSWindow *sBlurWindow = nil;
 static NSVisualEffectView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
+static id sBlurCloseObserver = nil;
 static double sIslandW = 0;
 static double sIslandH = 0;
 static double sIslandTop = 0;
@@ -258,6 +259,10 @@ static void applyHelperBlurRadius(long long radius) {
 }
 
 static void closeBlurWindow(void) {
+    if (sBlurCloseObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:sBlurCloseObserver];
+        sBlurCloseObserver = nil;
+    }
     if (sBlurSyncTimer != nil) {
         [sBlurSyncTimer invalidate];
         sBlurSyncTimer = nil;
@@ -316,6 +321,13 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                 NSWindowCollectionBehaviorIgnoresCycle;
             sBlurWindow.level = window.level;
             sBlurWindow.ignoresMouseEvents = YES;
+            sBlurCloseObserver = [[NSNotificationCenter defaultCenter]
+                addObserverForName:NSWindowWillCloseNotification
+                            object:window
+                             queue:nil
+                        usingBlock:^(__unused NSNotification *note) {
+                            closeBlurWindow();
+                        }];
             sBlurEffect = [[NSVisualEffectView alloc]
                 initWithFrame:sBlurWindow.contentView.bounds];
             sBlurEffect.material = NSVisualEffectMaterialPopover;

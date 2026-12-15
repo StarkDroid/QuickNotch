@@ -204,7 +204,10 @@ internal fun FloatingNotchOverlay(
     val windowsBlur = remember(awtWindow) { WindowsBackdropBlur.install(awtWindow) }
     val macBlur = remember(awtWindow) { MacContentBlur(awtWindow) }
     DisposableEffect(awtWindow) {
-        onDispose { windowsBlur?.close() }
+        onDispose {
+            windowsBlur?.close()
+            macBlur.close()
+        }
     }
     val calendarConnected = calendarState is CalendarState.Connected
     val calendarReady = config.widgets.showCalendar && calendarConnected

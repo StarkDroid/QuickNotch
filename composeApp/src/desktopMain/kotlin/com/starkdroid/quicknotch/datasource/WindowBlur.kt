@@ -398,6 +398,10 @@ internal class MacContentBlur(window: Window?) {
     val available: Boolean
         get() = HostPlatform.isMac && ptr != 0L && MacAppKit.windowResponds(ptr)
 
+    fun close() {
+        if (ptr != 0L) MacAppKit.setContentBlur(ptr, false, BlurFrame(0.0, 0.0, 0.0, false, 0.0))
+    }
+
     @Suppress("LongParameterList")
     fun apply(
         enabled: Boolean,
