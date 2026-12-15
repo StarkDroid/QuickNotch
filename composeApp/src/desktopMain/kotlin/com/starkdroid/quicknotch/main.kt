@@ -67,6 +67,7 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.system.FpsProbe
 import com.starkdroid.quicknotch.system.GameDetector
 import com.starkdroid.quicknotch.system.SystemMetrics
+import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.QuickNotchTheme
 import com.starkdroid.quicknotch.theme.applyThemePreferences
 import com.starkdroid.quicknotch.ui.AnimationBudget
@@ -93,7 +94,6 @@ import java.util.concurrent.TimeUnit
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
 import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -289,7 +289,8 @@ fun main(args: Array<String>) {
             MacDockPresence.start()
             onDispose { MacDockPresence.stop() }
         }
-        val appIcon = remember { loadQuickNotchIcon() }
+        val accent = AccentSolid
+        val appIcon = remember(accent) { createAccentIcon(accent) }
         Tray(
             icon = BitmapPainter(appIcon),
             tooltip = stringResource(Res.string.app_name),
@@ -550,31 +551,26 @@ private fun NotchOverlayWindow(
     }
 }
 
-private fun loadQuickNotchIcon(): ImageBitmap {
-    return try {
-        ClassLoader.getSystemResourceAsStream("quicknotch-tray.png")?.use {
-            ImageIO.read(it)?.toComposeImageBitmap()
-        } ?: createFallbackIcon()
-    } catch (_: Throwable) {
-        createFallbackIcon()
-    }
+private fun createAccentIcon(accent: androidx.compose.ui.graphics.Color): ImageBitmap {
+    val size = 64
+    return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
+        val graphics = createGraphics()
+        graphics.setRenderingHint(
+            java.awt.RenderingHints.KEY_ANTIALIASING,
+            java.awt.RenderingHints.VALUE_ANTIALIAS_ON
+        )
+        graphics.color = java.awt.Color(accent.red, accent.green, accent.blue)
+        graphics.fillRoundRect(0, 0, size, size, 15, 15)
+        graphics.color = java.awt.Color(255, 246, 234)
+        graphics.stroke = java.awt.BasicStroke(
+            2.75f,
+            java.awt.BasicStroke.CAP_ROUND,
+            java.awt.BasicStroke.JOIN_ROUND
+        )
+        graphics.drawRoundRect(8, 24, 48, 15, 15, 15)
+        graphics.fillOval(15, 30, 5, 5)
+        graphics.fillOval(44, 30, 5, 5)
+        graphics.fillRoundRect(28, 30, 8, 4, 4, 4)
+        graphics.dispose()
+    }.toComposeImageBitmap()
 }
-
-private fun createFallbackIcon(): ImageBitmap = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB).apply {
-    val graphics = createGraphics()
-    graphics.setRenderingHint(
-        java.awt.RenderingHints.KEY_ANTIALIASING,
-        java.awt.RenderingHints.VALUE_ANTIALIAS_ON
-    )
-    graphics.color = java.awt.Color(99, 102, 241)
-    graphics.fillRoundRect(0, 0, 32, 32, 10, 10)
-    graphics.translate(6, 6)
-    graphics.scale(20.0 / 24.0, 20.0 / 24.0)
-    graphics.color = java.awt.Color.WHITE
-    graphics.stroke = java.awt.BasicStroke(1.7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
-    graphics.drawRoundRect(3, 8, 18, 8, 8, 8)
-    graphics.fillOval(6, 11, 3, 3)
-    graphics.fillRoundRect(10, 11, 5, 3, 2, 2)
-    graphics.fillOval(17, 11, 3, 3)
-    graphics.dispose()
-}.toComposeImageBitmap()
