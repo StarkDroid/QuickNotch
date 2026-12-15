@@ -711,14 +711,15 @@ internal fun IndicatorToggleBox(
     modifier: Modifier = Modifier
 ) {
     IndicatorCell(title = title, checked = checked, onClick = onClick, modifier = modifier) {
+        val glyphColor = if (checked) TextPrimary else TextSecondary
         LevelRing(
             level = level,
             icon = icon,
             contentDescription = title,
             modifier = Modifier.size(26.dp),
-            tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
-            ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
-            trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
+            tint = glyphColor,
+            ringColor = glyphColor,
+            trackColor = glyphColor.copy(alpha = 0.2f),
             strokeWidth = 2.5.dp,
             iconFraction = 0.56f
         )
@@ -737,7 +738,7 @@ internal fun NotificationToggleBox(
             Icon(
                 imageVector = AppIcons.Bell,
                 contentDescription = null,
-                tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
+                tint = if (checked) TextPrimary else TextSecondary,
                 modifier = Modifier.size(19.dp)
             )
         }
