@@ -285,7 +285,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                  double cornerRadius, int roundTop,
                                  double intensity, double top) {
     NSWindow *window = (__bridge NSWindow *)nsWindow;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    void (^applyBlock)(void) = ^{
         resolveBlurSymbols();
         if (!enabled) {
             closeBlurWindow();
@@ -364,5 +364,10 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             applyHelperBlurRadius(pendingRadius);
         });
         applyHelperBlurRadius((long long)clamped);
-    });
+    };
+    if ([NSThread isMainThread]) {
+        applyBlock();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), applyBlock);
+    }
 }
