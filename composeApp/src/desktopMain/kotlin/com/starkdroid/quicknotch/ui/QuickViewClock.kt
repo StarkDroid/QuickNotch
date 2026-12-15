@@ -29,18 +29,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
-import com.starkdroid.quicknotch.generated.resources.clock_date_separator
 import com.starkdroid.quicknotch.generated.resources.device_battery
 import com.starkdroid.quicknotch.generated.resources.device_battery_charging
 import com.starkdroid.quicknotch.generated.resources.notification_indicator
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.ClockDateFormat
+import com.starkdroid.quicknotch.theme.MonoFontFamily
 import com.starkdroid.quicknotch.weather.WeatherData
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -61,6 +62,8 @@ internal data class ClockPrefs(
 )
 
 internal val IndicatorFrame = 22.dp
+
+private val QuickViewSunAmber = Color(0xFFFBBF24)
 
 internal fun formatClockDate(format: ClockDateFormat, now: LocalDateTime = LocalDateTime.now()): String =
     now.toLocalDate().format(DateTimeFormatter.ofPattern(format.pattern, Locale.getDefault()))
@@ -99,39 +102,55 @@ internal fun IdleClockRow(
     val shownCalendarCount = rememberLastNonNull(calendarEventCount.takeIf { it > 0 })
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
-        BurstIndicator(visible = weather != null) {
-            shownWeather?.let {
-                WeatherQuickChip(
-                    data = it,
-                    fahrenheit = fahrenheit,
-                    tint = tint
-                )
-            }
-        }
-        BurstIndicator(visible = clock.showDate) {
-            ClockTextFrame(
-                text = formatClockDate(clock.dateFormat, now),
-                color = tint.copy(alpha = 0.92f),
-                weight = FontWeight.Medium
-            )
-        }
-        BurstIndicator(visible = clock.showDate && clock.showTime) {
-            ClockTextFrame(
-                text = stringResource(Res.string.clock_date_separator),
-                color = tint.copy(alpha = 0.45f),
-                weight = FontWeight.Medium
-            )
-        }
         BurstIndicator(visible = clock.showTime) {
             ClockTextFrame(
                 text = formatClockTime(clock.clock24Hour, now),
                 color = tint,
-                weight = FontWeight.SemiBold
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             )
+        }
+        BurstIndicator(visible = clock.showDate) {
+            ClockTextFrame(
+                text = formatClockDate(clock.dateFormat, now).uppercase(),
+                color = tint.copy(alpha = 0.62f),
+                style = TextStyle(
+                    fontFamily = MonoFontFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+        BurstIndicator(visible = weather != null) {
+            shownWeather?.let { w ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = WeatherCondition.of(w.now.code).icon(w.now.isDay),
+                        contentDescription = null,
+                        tint = QuickViewSunAmber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = weatherTemp(w.now.temperature, fahrenheit),
+                        color = tint.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
         }
         BurstIndicator(visible = battery != null) {
             shownBattery?.let { AudioBatteryRing(it, Modifier.size(IndicatorFrame)) }
@@ -344,7 +363,7 @@ internal fun NotificationIndicator(
 private fun ClockTextFrame(
     text: String,
     color: Color,
-    weight: FontWeight
+    style: TextStyle
 ) {
     val dissolve = remember { Animatable(1f) }
     var shown by remember { mutableStateOf(text) }
@@ -366,9 +385,7 @@ private fun ClockTextFrame(
             Text(
                 text = value,
                 color = color.copy(alpha = color.alpha * alpha),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = weight,
+                style = style,
                 maxLines = 1
             )
         }
