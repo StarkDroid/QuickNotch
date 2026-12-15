@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -50,7 +49,6 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_version
 import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.changelog
-import com.starkdroid.quicknotch.generated.resources.quicknotch_icon
 import com.starkdroid.quicknotch.generated.resources.reset_defaults
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
@@ -90,7 +88,6 @@ import com.starkdroid.quicknotch.theme.TextPrimary
 import com.starkdroid.quicknotch.theme.MonoFontFamily
 import com.starkdroid.quicknotch.theme.TextSecondary
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -164,13 +161,7 @@ fun SettingsScreen(
                     .padding(horizontal = 14.dp, vertical = 18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(Res.drawable.quicknotch_icon),
-                        contentDescription = stringResource(Res.string.app_name),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                    )
+                    BrandMark(modifier = Modifier.size(38.dp))
                     Spacer(modifier = Modifier.width(11.dp))
                     Column {
                         Text(

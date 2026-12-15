@@ -12,7 +12,7 @@ private fun colorScheme(darkTheme: Boolean): ColorScheme {
     return base.copy(
         primary = AccentSolid,
         onPrimary = OnAccent,
-        primaryContainer = if (darkTheme) NotchCard else Color(0xFFF1E8D6),
+        primaryContainer = SettingsSelected,
         onPrimaryContainer = TextPrimary,
         secondary = AccentCyan,
         onSecondary = Color.White,

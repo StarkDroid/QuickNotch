@@ -11,9 +11,10 @@ val NotchSurface = Color(0xFF14110C)
 val NotchCard = Color(0xFF211C13)
 val NotchBorder = Color(0x33FFFFFF)
 
-val AccentCyan = Color(0xFF4A6EFF)
+val AccentCyan: Color get() = accentOverride ?: Color(0xFF4A6EFF)
 val AccentGreen: Color get() = themed(Color(0xFF22C55E), Color(0xFF178A46))
-val AccentRed = Color(0xFFE8481C)
+val AccentRed: Color get() = accentOverride ?: Color(0xFFE8481C)
+val AccentLive: Color get() = accentOverride ?: Color(0xFFE8481C)
 
 val OnDarkPrimary = Color(0xFFF5F2EA)
 val OnDarkSecondary = Color(0xFFB9B2A2)
@@ -40,7 +41,12 @@ val SettingsCardHover: Color get() = themed(Color(0xFF332A1E), Color(0xFFF3EAD3)
 val SettingsElevated: Color get() = themed(Color(0xFF352C1F), Color(0xFFF7EFDB))
 val SettingsBorder: Color get() = themed(Color(0x24F5F2EA), Color(0x291211C13))
 val SettingsBorderStrong: Color get() = themed(Color(0x47F5F2EA), Color(0x611211C13))
-val SettingsSelected: Color get() = themed(Color(0xFF3E2517), Color(0xFFFAE3D3))
+val SettingsSelected: Color
+    get() = lerp(
+        if (lightMode) Color(0xFFFFFDF6) else Color(0xFF292219),
+        AccentSolid,
+        if (lightMode) 0.08f else 0.10f
+    )
 val AccentSolid: Color get() = accentOverride ?: themed(Color(0xFFE8481C), Color(0xFFC93A12))
 val AccentHover: Color
     get() = accentOverride?.let { lerp(it, Color.White, 0.16f) }

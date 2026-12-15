@@ -86,7 +86,7 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 
-internal val LiveAccent = Color(0xFFE8481C)
+internal val LiveAccent: Color get() = com.starkdroid.quicknotch.theme.AccentLive
 internal val VinylDiscFill = Color(0xFF16130F)
 internal val VinylRing = Color(0xFF3D362A)
 
