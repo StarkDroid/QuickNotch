@@ -157,7 +157,6 @@ internal fun WidgetsTab(
                             fixedHeight = true
                         )
 
-                        SettingsDivider()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
