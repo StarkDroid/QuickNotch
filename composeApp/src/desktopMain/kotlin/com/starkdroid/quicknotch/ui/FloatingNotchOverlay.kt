@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -412,6 +413,16 @@ internal fun FloatingNotchOverlay(
         notchSizeSpring(sizeSpringExpanded, config.style),
         label = "notchHeight"
     )
+    val blurWidth by animateDpAsState(
+        targetSize.width,
+        spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = Dp.VisibilityThreshold),
+        label = "blurWidth"
+    )
+    val blurHeight by animateDpAsState(
+        targetSize.height,
+        spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = Dp.VisibilityThreshold),
+        label = "blurHeight"
+    )
     val collapsedWidthState = rememberUpdatedState(collapsedWidth)
     val hugVisibleState = rememberUpdatedState(hugVisible)
     val expandedState = rememberUpdatedState(islandExpanded)
@@ -467,7 +478,7 @@ internal fun FloatingNotchOverlay(
     LaunchedEffect(blurActive, blurIntensity, islandExpanded, effectiveStyle, config.alwaysOnTop) {
         windowsBlur?.setBlur(blurActive, blurIntensity)
         if (blurActive) {
-            snapshotFlow { Triple(effectiveWidth.value, animatedHeight.value, noticeFloat.value) }
+            snapshotFlow { Triple(blurWidth, blurHeight, noticeFloat.value) }
                 .collect { (width, height, top) ->
                     macBlur.apply(true, DpSize(width, height), islandExpanded, effectiveStyle, blurIntensity, top)
                 }
