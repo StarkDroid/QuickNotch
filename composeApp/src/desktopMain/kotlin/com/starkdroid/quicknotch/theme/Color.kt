@@ -45,13 +45,13 @@ val SettingsSelected: Color
     get() = lerp(
         if (lightMode) Color(0xFFFFFDF6) else Color(0xFF292219),
         AccentSolid,
-        if (lightMode) 0.08f else 0.10f
+        0.10f
     )
 val AccentSolid: Color get() = accentOverride ?: themed(Color(0xFFE8481C), Color(0xFFC93A12))
 val AccentHover: Color
     get() = accentOverride?.let { lerp(it, Color.White, 0.16f) }
         ?: themed(Color(0xFFF25C28), Color(0xFFB83A10))
-val AccentSoft: Color get() = AccentSolid.copy(alpha = if (lightMode) 0.10f else 0.18f)
+val AccentSoft: Color get() = AccentSolid.copy(alpha = 0.10f)
 val OnAccent = Color(0xFFFFF6EA)
 val HardShadow: Color get() = themed(Color(0x8C000000), Color(0xD9211C13))
 val SwitchTrackOn: Color get() = accentOverride ?: themed(Color(0xFFE8481C), Color(0xFFC93A12))
