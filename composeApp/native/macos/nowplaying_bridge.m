@@ -276,7 +276,9 @@ static int SendCommand(NSString *name) {
     if ([name hasPrefix:@"seek:"]) {
         double seconds = [[name substringFromIndex:5] doubleValue];
         typedef void (*SetElapsedTimeFn)(double);
+        typedef void (*GetNowPlayingPIDFn)(dispatch_queue_t, void (^)(int));
         static SetElapsedTimeFn setElapsedTime = NULL;
+        static GetNowPlayingPIDFn getNowPlayingPID = NULL;
         static dispatch_once_t onceToken;
         dispatch_once(&onceToken, ^{
             void *handle = dlopen(
@@ -284,10 +286,24 @@ static int SendCommand(NSString *name) {
                 RTLD_NOW);
             if (handle != NULL) {
                 setElapsedTime = (SetElapsedTimeFn)dlsym(handle, "MRMediaRemoteSetElapsedTime");
+                getNowPlayingPID =
+                    (GetNowPlayingPIDFn)dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationPID");
             }
         });
         if (setElapsedTime == NULL) return 1;
         setElapsedTime(seconds);
+        if (getNowPlayingPID != NULL) {
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            dispatch_queue_t queue = dispatch_queue_create("quicknotch.seek", NULL);
+            getNowPlayingPID(queue, ^(int pid) {
+                (void)pid;
+                dispatch_semaphore_signal(sem);
+            });
+            dispatch_semaphore_wait(
+                sem, dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC));
+        } else {
+            [NSThread sleepForTimeInterval:0.35];
+        }
         return 0;
     }
     NSInteger id_ = NSNotFound;

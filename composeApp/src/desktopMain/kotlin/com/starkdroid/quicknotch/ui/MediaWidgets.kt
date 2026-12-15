@@ -25,6 +25,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -339,6 +340,21 @@ internal object MediaScrubState {
 }
 
 @Composable
+private fun rememberSeekPreview(fraction: Float, durationMs: Long): MutableState<Float?> {
+    val pending = remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(pending.value, fraction, durationMs) {
+        val target = pending.value ?: return@LaunchedEffect
+        if (abs(fraction - target) * durationMs <= 2_000f) pending.value = null
+    }
+    LaunchedEffect(pending.value) {
+        if (pending.value == null) return@LaunchedEffect
+        delay(4_000)
+        pending.value = null
+    }
+    return pending
+}
+
+@Composable
 internal fun TrackProgress(
     fraction: Float,
     durationMs: Long,
@@ -351,7 +367,8 @@ internal fun TrackProgress(
     val canSeek = seekable && enabled
     val headSize = 14.dp
     var scrub by remember { mutableStateOf<Float?>(null) }
-    val effective = (scrub ?: fraction).coerceIn(0f, 1f)
+    val pendingSeek = rememberSeekPreview(fraction, durationMs)
+    val effective = (scrub ?: pendingSeek.value ?: fraction).coerceIn(0f, 1f)
     val waveStrength by animateFloatAsState(
         targetValue = if (scrub != null) 0f else 1f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -366,12 +383,15 @@ internal fun TrackProgress(
                 if (canSeek) {
                     Modifier.pointerHoverIcon(PointerIcon.Hand).pointerInput(durationMs) {
                         detectTapGestures { position ->
-                            onSeek((durationMs * ratio(position.x, size.width)).roundToLong())
+                            val target = ratio(position.x, size.width)
+                            pendingSeek.value = target
+                            onSeek((durationMs * target).roundToLong())
                         }
                     }.pointerInput(durationMs) {
                         detectDragGestures(
                             onDragStart = { offset ->
                                 MediaScrubState.active = true
+                                pendingSeek.value = null
                                 scrub = ratio(offset.x, size.width)
                             },
                             onDragEnd = {
@@ -379,6 +399,7 @@ internal fun TrackProgress(
                                 scrub = null
                                 MediaScrubState.active = false
                                 if (target != null) {
+                                    pendingSeek.value = target
                                     onSeek((durationMs * target).roundToLong())
                                 }
                             },
