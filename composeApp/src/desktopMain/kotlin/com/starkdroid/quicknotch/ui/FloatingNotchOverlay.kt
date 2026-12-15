@@ -428,7 +428,7 @@ internal fun FloatingNotchOverlay(
     val pillMorph = animateFloatAsState(
         targetValue = if (pillMorphTarget) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = if (pillMorphTarget) 0.62f else 0.72f,
+            dampingRatio = if (pillMorphTarget) 0.85f else 0.88f,
             stiffness = 360f,
             visibilityThreshold = 0.001f
         ),

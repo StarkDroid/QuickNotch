@@ -20,9 +20,9 @@ internal fun notchSizeSpring(
     style: NotchStyle
 ) = spring(
     dampingRatio = if (style == NotchStyle.NOTCH) {
-        if (expanded) 0.62f else 0.88f
+        if (expanded) 0.85f else 0.88f
     } else {
-        if (expanded) 0.75f else 0.9f
+        if (expanded) 0.9f else 0.9f
     },
     stiffness = if (style == NotchStyle.NOTCH) 360f else 400f,
     visibilityThreshold = Dp.VisibilityThreshold
