@@ -600,7 +600,6 @@ internal fun AvailableAppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(SettingsElevated)
-            .border(1.dp, SettingsBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
