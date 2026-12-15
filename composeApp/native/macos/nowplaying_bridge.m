@@ -1,6 +1,7 @@
 
 #import <Foundation/Foundation.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
 static void ArmOrphanWatchdog(void) {
     NSTimer *timer = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *__unused t) {
@@ -272,6 +273,23 @@ static void HeartbeatTimer(void) {
 }
 
 static int SendCommand(NSString *name) {
+    if ([name hasPrefix:@"seek:"]) {
+        double seconds = [[name substringFromIndex:5] doubleValue];
+        typedef void (*SetElapsedTimeFn)(double);
+        static SetElapsedTimeFn setElapsedTime = NULL;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            void *handle = dlopen(
+                "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote",
+                RTLD_NOW);
+            if (handle != NULL) {
+                setElapsedTime = (SetElapsedTimeFn)dlsym(handle, "MRMediaRemoteSetElapsedTime");
+            }
+        });
+        if (setElapsedTime == NULL) return 1;
+        setElapsedTime(seconds);
+        return 0;
+    }
     NSInteger id_ = NSNotFound;
     if ([name isEqualToString:@"toggleplaypause"]) id_ = MRCommandTogglePlayPause;
     else if ([name isEqualToString:@"nexttrack"]) id_ = MRCommandNextTrack;

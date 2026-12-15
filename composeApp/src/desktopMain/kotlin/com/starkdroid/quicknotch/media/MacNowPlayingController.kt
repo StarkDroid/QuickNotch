@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 
 internal class MacNowPlayingController : MediaControllerBase() {
 
-    override val supportsSeek = false
+    override val supportsSeek = true
 
     @Volatile
     private var bridge: File? = null
@@ -62,7 +62,7 @@ internal class MacNowPlayingController : MediaControllerBase() {
     override fun playPause() = send("toggleplaypause")
     override fun next() = send("nexttrack")
     override fun previous() = send("previoustrack")
-    override fun seekTo(positionMs: Long) = Unit
+    override fun seekTo(positionMs: Long) = send("seek:${positionMs / 1000.0}")
 
     private fun send(command: String) {
         val binary = bridge ?: return

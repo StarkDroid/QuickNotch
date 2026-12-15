@@ -349,7 +349,7 @@ internal fun TrackProgress(
     accent: Color = LiveAccent
 ) {
     val canSeek = seekable && enabled
-    val headSize = 18.dp
+    val headSize = 14.dp
     var scrub by remember { mutableStateOf<Float?>(null) }
     val effective = (scrub ?: fraction).coerceIn(0f, 1f)
     val waveStrength by animateFloatAsState(
@@ -429,18 +429,14 @@ internal fun TrackProgress(
                 drawPath(wavePath(tipX), accent, style = stroke)
             }
             val tipY = waveY(tipX)
-            if (canSeek) {
-                val radius = headSize.toPx() / 2f
-                drawCircle(Color.White, radius = radius, center = Offset(tipX, tipY))
-                drawCircle(
-                    accent,
-                    radius = radius,
-                    center = Offset(tipX, tipY),
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            } else {
-                drawCircle(accent, radius = 2.5.dp.toPx(), center = Offset(tipX, tipY))
-            }
+            val radius = headSize.toPx() / 2f
+            drawCircle(Color.White, radius = radius, center = Offset(tipX, tipY))
+            drawCircle(
+                accent,
+                radius = radius,
+                center = Offset(tipX, tipY),
+                style = Stroke(width = 2.dp.toPx())
+            )
         }
     }
 }
