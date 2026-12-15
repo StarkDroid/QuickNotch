@@ -18,9 +18,8 @@ internal const val NowPlayingBatteryKey = "nowPlayingBattery"
 @Composable
 internal fun SharedTransitionScope.nowPlayingSharedElement(
     key: String,
-    animatedVisibilityScope: AnimatedVisibilityScope,
-    enabled: Boolean = true
-): Modifier = if (!enabled) Modifier else Modifier.sharedElement(
+    animatedVisibilityScope: AnimatedVisibilityScope
+): Modifier = Modifier.sharedElement(
     state = rememberSharedContentState(key),
     animatedVisibilityScope = animatedVisibilityScope,
     boundsTransform = object : BoundsTransform {
