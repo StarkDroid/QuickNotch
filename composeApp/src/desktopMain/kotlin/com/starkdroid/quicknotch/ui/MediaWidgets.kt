@@ -86,9 +86,9 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 
-internal val LiveAccent = Color(0xFF38BDF8)
-internal val VinylDiscFill = Color(0xFF14161C)
-internal val VinylRing = Color(0xFF343A45)
+internal val LiveAccent = Color(0xFFE8481C)
+internal val VinylDiscFill = Color(0xFF16130F)
+internal val VinylRing = Color(0xFF3D362A)
 
 
 internal fun isStyleEligibleForLiveActivity(config: NotchConfig): Boolean =

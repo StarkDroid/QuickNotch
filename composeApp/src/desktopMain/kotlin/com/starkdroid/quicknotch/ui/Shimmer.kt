@@ -20,9 +20,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.unit.dp
+import com.starkdroid.quicknotch.theme.SettingsCardHover
+import com.starkdroid.quicknotch.theme.SettingsElevated
 
-private val ShimmerBase = Color(0xFF262830)
-private val ShimmerHighlight = Color(0xFF3A3F4C)
 
 @Composable
 fun rememberShimmerProgress(active: Boolean = true): State<Float> {
@@ -47,8 +47,8 @@ fun rememberShimmerProgress(active: Boolean = true): State<Float> {
 @Composable
 fun Modifier.shimmer(
     progress: State<Float>,
-    baseColor: Color = ShimmerBase,
-    highlightColor: Color = ShimmerHighlight
+    baseColor: Color = SettingsElevated,
+    highlightColor: Color = SettingsCardHover
 ): Modifier = drawWithContent {
     val bandStart = size.width * (progress.value - 1f)
     val brush = Brush.linearGradient(

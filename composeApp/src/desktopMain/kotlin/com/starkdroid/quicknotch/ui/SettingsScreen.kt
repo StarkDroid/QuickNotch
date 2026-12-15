@@ -82,10 +82,12 @@ import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBg
 import com.starkdroid.quicknotch.theme.SettingsBorder
 import com.starkdroid.quicknotch.theme.SettingsCard
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsCardHover
 import com.starkdroid.quicknotch.theme.SettingsSidebar
 import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
+import com.starkdroid.quicknotch.theme.MonoFontFamily
 import com.starkdroid.quicknotch.theme.TextSecondary
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
@@ -173,9 +175,8 @@ fun SettingsScreen(
                     Column {
                         Text(
                             text = stringResource(Res.string.app_name),
-                            style = AppTypography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            style = AppTypography.titleMedium,
+                            fontSize = 16.sp,
                             color = TextPrimary
                         )
                         Text(
@@ -214,6 +215,7 @@ fun SettingsScreen(
                         Text(
                             text = rendererLabel,
                             style = AppTypography.labelSmall,
+                            fontFamily = MonoFontFamily,
                             color = TextMuted,
                             fontSize = 10.5.sp
                         )
@@ -221,6 +223,7 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(Res.string.about_version, AppVersion.VERSION),
                             style = AppTypography.labelSmall,
+                            fontFamily = MonoFontFamily,
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
@@ -322,9 +325,9 @@ private fun ContentHeaderReset(onReset: () -> Unit) {
     Box(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (hoverPress.hovered) SettingsCardHover else SettingsCard)
-            .border(1.dp, SettingsBorder, RoundedCornerShape(9.dp))
+            .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(8.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = onReset)
             .padding(horizontal = 12.dp, vertical = 8.dp)

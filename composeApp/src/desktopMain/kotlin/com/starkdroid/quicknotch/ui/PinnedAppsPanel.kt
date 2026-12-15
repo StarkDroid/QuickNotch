@@ -94,6 +94,7 @@ import com.starkdroid.quicknotch.theme.AccentRed
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsCard
 import com.starkdroid.quicknotch.theme.SettingsElevated
 import com.starkdroid.quicknotch.theme.TextMuted
@@ -372,8 +373,8 @@ internal fun PinnedAppsTab(
                         },
                         modifier = Modifier.height(44.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SettingsElevated),
-                        border = BorderStroke(1.dp, SettingsBorder),
-                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.5.dp, SettingsBorderStrong),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
                         Icon(
@@ -638,8 +639,8 @@ internal fun AvailableAppRow(
                 onClick = onAdd,
                 modifier = Modifier.height(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SettingsCard),
-                border = BorderStroke(1.dp, SettingsBorder),
-                shape = RoundedCornerShape(7.dp),
+                border = BorderStroke(1.5.dp, SettingsBorderStrong),
+                shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp)
             ) {
                 Icon(AppIcons.Add, addLabel, tint = AccentSolid, modifier = Modifier.size(13.dp))

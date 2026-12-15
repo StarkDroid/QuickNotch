@@ -25,13 +25,6 @@ internal object IslandSurface {
         val borderWidth: Float
     )
 
-    private val glassSheen = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.10f),
-        0.35f to Color.White.copy(alpha = 0.025f),
-        0.7f to Color.Transparent,
-        1f to Color.White.copy(alpha = 0.05f)
-    )
-
     private val styles: Map<NotchSurface, Style> = mapOf(
         NotchSurface.SOLID to Style(
             fill = SolidColor(Color(0xFF000000)),
@@ -40,13 +33,9 @@ internal object IslandSurface {
             borderWidth = 0.5f
         ),
         NotchSurface.TRANSLUCENT to Style(
-            fill = Brush.verticalGradient(
-                0f to Color(0xC01C2637),
-                0.55f to Color(0xAB101723),
-                1f to Color(0xB80A0D15)
-            ),
-            sheen = glassSheen,
-            border = Color.White.copy(alpha = 0.28f),
+            fill = SolidColor(Color(0xB814120E)),
+            sheen = null,
+            border = Color.White.copy(alpha = 0.22f),
             borderWidth = 0.75f
         )
     )
@@ -136,17 +125,8 @@ internal object IslandSurface {
     private fun buildAccented(accent: Color): Style {
         val accentRim = accent.copy(alpha = 0.7f)
         return Style(
-            fill = Brush.verticalGradient(
-                0f to lerp(Color(0xC01C2637), accent, 0.30f),
-                0.55f to lerp(Color(0xAB101723), accent, 0.24f),
-                1f to lerp(Color(0xB80A0D15), accent, 0.18f)
-            ),
-            sheen = Brush.linearGradient(
-                0f to accent.copy(alpha = 0.30f),
-                0.35f to Color.White.copy(alpha = 0.025f),
-                0.7f to Color.Transparent,
-                1f to Color.White.copy(alpha = 0.05f)
-            ),
+            fill = SolidColor(lerp(Color(0xB814120E), accent, 0.30f)),
+            sheen = null,
             border = accentRim,
             borderWidth = 0.75f
         )

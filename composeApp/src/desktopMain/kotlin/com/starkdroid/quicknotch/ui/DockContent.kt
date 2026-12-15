@@ -304,7 +304,7 @@ private fun MusicContent(
                         if (playing) LiveAccent
                         else Color.White.copy(alpha = 0.30f)
                     )
-                    .border(2.dp, Color(0xFF0B0D12).copy(alpha = 0.9f), CircleShape)
+                    .border(2.dp, Color(0xFF14110C).copy(alpha = 0.9f), CircleShape)
             )
         }
 

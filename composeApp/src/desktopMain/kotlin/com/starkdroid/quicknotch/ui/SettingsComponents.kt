@@ -32,7 +32,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,8 +60,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starkdroid.quicknotch.theme.AccentHover
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AccentSoft
+import com.starkdroid.quicknotch.theme.HardShadow
+import com.starkdroid.quicknotch.theme.OnAccent
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
 import com.starkdroid.quicknotch.theme.SettingsBorderStrong
@@ -108,6 +113,11 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
         animationSpec = tween(120),
         label = "linkBg"
     )
+    val linkColor by animateColorAsState(
+        targetValue = if (hoverPress.hovered) AccentHover else AccentSolid,
+        animationSpec = tween(120),
+        label = "linkColor"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -121,7 +131,7 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
             text = label,
             style = AppTypography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = AccentSolid,
+            color = linkColor,
             fontSize = 11.sp
         )
     }
@@ -144,7 +154,21 @@ internal fun hoverPressScale(
 
 @Composable
 internal fun SettingsDivider() {
-    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .drawBehind {
+                val dash = 7.dp.toPx()
+                drawLine(
+                    color = SettingsBorderStrong.copy(alpha = 0.55f),
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = size.height,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.7f), 0f)
+                )
+            }
+    )
 }
 
 @Composable
@@ -152,13 +176,22 @@ internal fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = SettingsCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SettingsBorder),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(20.dp), content = content)
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 4.dp, y = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(HardShadow)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = SettingsCard),
+            border = androidx.compose.foundation.BorderStroke(1.5.dp, SettingsBorderStrong),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), content = content)
+        }
     }
 }
 
@@ -218,7 +251,7 @@ internal fun SidebarNavItem(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp)
@@ -267,27 +300,58 @@ internal fun PrimaryButton(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val bg by animateColorAsState(
-        targetValue = if (hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "primaryBg"
     )
-    val scale = hoverPressScale(hoverPress)
+    val lift by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 2.dp
+            hovered -> (-1).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "primaryLift"
+    )
+    val shadowOffset by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 1.dp
+            hovered -> 5.dp
+            else -> 4.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "primaryShadow"
+    )
     Box(
-        modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .trackHoverPress(hoverPress)
-            .plainClickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+        modifier = modifier.graphicsLayer {
+            translationX = lift.toPx()
+            translationY = lift.toPx()
+        }
     ) {
-        Text(
-            text = text,
-            style = AppTypography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF14161F)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HardShadow)
         )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg)
+                .border(1.5.dp, HardShadow, RoundedCornerShape(8.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = AppTypography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = OnAccent
+            )
+        }
     }
 }
 
@@ -301,25 +365,58 @@ internal fun GhostButton(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val bg by animateColorAsState(
-        targetValue = if (hovered) SettingsCardHover else Color.Transparent,
+        targetValue = if (hovered) SettingsCardHover else SettingsCard,
         animationSpec = tween(120),
         label = "ghostBg"
     )
+    val lift by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 2.dp
+            hovered -> (-1).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "ghostLift"
+    )
+    val shadowOffset by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 1.dp
+            hovered -> 4.dp
+            else -> 3.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "ghostShadow"
+    )
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .trackHoverPress(hoverPress)
-            .plainClickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+        modifier = modifier.graphicsLayer {
+            translationX = lift.toPx()
+            translationY = lift.toPx()
+        }
     ) {
-        Text(
-            text = text,
-            style = AppTypography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = TextSecondary
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HardShadow)
         )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg)
+                .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(8.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = AppTypography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            )
+        }
     }
 }
 
@@ -364,7 +461,7 @@ internal fun <T> AppearanceDropdown(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(SettingsElevated)
-                .border(1.dp, border, RoundedCornerShape(10.dp))
+                .border(if (expanded) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
                 .trackHoverPress(hoverPress)
                 .plainClickable(onClick = { expanded = true })
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -587,9 +684,8 @@ internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? =
         Column {
             Text(
                 text = title,
-                style = AppTypography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                style = AppTypography.titleMedium,
+                fontSize = 15.sp,
                 color = TextPrimary
             )
             if (subtitle != null) {
@@ -620,9 +716,9 @@ internal fun IndicatorToggleBox(
             icon = icon,
             contentDescription = title,
             modifier = Modifier.size(26.dp),
-            tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
-            ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
-            trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
+            tint = if (checked) AccentSolid else TextMuted.copy(alpha = 0.6f),
+            ringColor = if (checked) AccentSolid else TextMuted.copy(alpha = 0.5f),
+            trackColor = if (checked) SettingsBorderStrong.copy(alpha = 0.45f) else SettingsBorder,
             strokeWidth = 2.5.dp,
             iconFraction = 0.56f
         )
@@ -641,7 +737,7 @@ internal fun NotificationToggleBox(
             Icon(
                 imageVector = AppIcons.Bell,
                 contentDescription = null,
-                tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
+                tint = if (checked) AccentSolid else TextMuted.copy(alpha = 0.6f),
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -683,7 +779,7 @@ private fun IndicatorCell(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(if (checked) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onClick(!checked) })
             .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -716,7 +812,7 @@ internal fun NotificationGrantRow(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val btnBg by animateColorAsState(
-        targetValue = if (hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "grantBg"
     )
@@ -736,6 +832,7 @@ internal fun NotificationGrantRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(btnBg)
+                .border(1.5.dp, HardShadow, RoundedCornerShape(8.dp))
                 .trackHoverPress(hoverPress)
                 .plainClickable(onClick = onGrant)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -744,7 +841,7 @@ internal fun NotificationGrantRow(
                 text = button,
                 style = AppTypography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF14161F)
+                color = OnAccent
             )
         }
     }
@@ -759,7 +856,7 @@ internal fun NotificationTestRow(
 ) {
     val hoverPress = rememberHoverPressState()
     val buttonColor by animateColorAsState(
-        targetValue = if (hoverPress.hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hoverPress.hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "testButtonColor"
     )
@@ -891,8 +988,8 @@ internal fun WidgetAccordion(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SettingsCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, border),
-        shape = RoundedCornerShape(14.dp)
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, border),
+        shape = RoundedCornerShape(20.dp)
     ) {
         Column {
             Row(

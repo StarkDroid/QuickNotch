@@ -3,6 +3,7 @@ package com.starkdroid.quicknotch.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -72,8 +73,11 @@ import com.starkdroid.quicknotch.generated.resources.calendar_never_synced
 import com.starkdroid.quicknotch.generated.resources.calendar_refresh
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
 import com.starkdroid.quicknotch.theme.AccentSolid
+import com.starkdroid.quicknotch.theme.HardShadow
+import com.starkdroid.quicknotch.theme.OnAccent
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.NotchBorder
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsElevated
 import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
@@ -202,6 +206,7 @@ internal fun CalendarActionChip(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (tinted) SettingsElevated else AccentSolid)
+            .border(1.5.dp, if (tinted) SettingsBorderStrong else HardShadow, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
@@ -209,7 +214,7 @@ internal fun CalendarActionChip(
             text = text,
             style = AppTypography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (tinted) TextSecondary else Color(0xFF1A1B25)
+            color = if (tinted) TextSecondary else OnAccent
         )
     }
 }

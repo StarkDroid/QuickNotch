@@ -11,11 +11,11 @@ private fun colorScheme(darkTheme: Boolean): ColorScheme {
     val base = if (darkTheme) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = AccentSolid,
-        onPrimary = Color.White,
-        primaryContainer = if (darkTheme) NotchCard else Color(0xFFE2E8F0),
+        onPrimary = OnAccent,
+        primaryContainer = if (darkTheme) NotchCard else Color(0xFFF1E8D6),
         onPrimaryContainer = TextPrimary,
         secondary = AccentCyan,
-        onSecondary = if (darkTheme) Color.Black else Color.White,
+        onSecondary = Color.White,
         background = SettingsBg,
         onBackground = TextPrimary,
         surface = SettingsCard,

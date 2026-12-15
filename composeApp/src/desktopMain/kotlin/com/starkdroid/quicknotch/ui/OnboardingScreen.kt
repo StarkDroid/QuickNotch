@@ -60,6 +60,7 @@ import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.NotchBorder
+import com.starkdroid.quicknotch.theme.OnDarkPrimary
 import com.starkdroid.quicknotch.theme.SettingsBg
 import com.starkdroid.quicknotch.theme.SettingsBorder
 import com.starkdroid.quicknotch.theme.SettingsBorderStrong
@@ -172,9 +173,9 @@ internal fun OnboardingScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(SettingsCard)
-                .border(1.dp, SettingsBorder, RoundedCornerShape(18.dp))
+                .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(20.dp))
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -321,7 +322,7 @@ internal fun OnboardingScreen(
                                 .width(520.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(SettingsCard)
-                                .border(1.dp, SettingsBorder, RoundedCornerShape(16.dp))
+                                .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(16.dp))
                                 .padding(18.dp)
                         ) {
                             CalendarConnectRow(
@@ -352,7 +353,7 @@ internal fun OnboardingScreen(
                                 .width(520.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(SettingsCard)
-                                .border(1.dp, SettingsBorder, RoundedCornerShape(16.dp))
+                                .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(16.dp))
                                 .padding(18.dp)
                         ) {
                             if (needsNotificationPermission) {
@@ -498,7 +499,7 @@ private fun NotchPreviewContent(
                     text = SAMPLE_TIME,
                     style = AppTypography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = OnDarkPrimary
                 )
                 CalendarDayIndicator(count = SAMPLE_COUNT)
             }
@@ -509,7 +510,7 @@ private fun NotchPreviewContent(
             ) {
                 MarqueeText(
                     text = SAMPLE_TICKER,
-                    color = TextPrimary,
+                    color = OnDarkPrimary,
                     fontSize = AppTypography.bodySmall.fontSize,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
@@ -651,7 +652,7 @@ private fun StyleCards(
                                         text = SAMPLE_TIME,
                                         style = AppTypography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = TextPrimary
+                                        color = OnDarkPrimary
                                     )
                                     CalendarDayIndicator(count = SAMPLE_COUNT)
                                 }
@@ -698,7 +699,7 @@ private fun FeatureCard(
         .fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
         .background(SettingsCard)
-        .border(1.dp, SettingsBorder, RoundedCornerShape(14.dp))
+        .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(14.dp))
     val caption: @Composable () -> Unit = {
         Text(label, style = AppTypography.bodyMedium, fontSize = 12.5.sp, lineHeight = 17.sp, color = TextSecondary)
     }
