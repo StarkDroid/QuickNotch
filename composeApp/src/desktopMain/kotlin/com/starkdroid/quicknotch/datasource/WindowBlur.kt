@@ -86,8 +86,9 @@ internal class WindowsBackdropBlur private constructor(
         val located = User32.INSTANCE.GetWindowRect(overlayHwnd, origin)
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
-        val sigmaDp = FrostRadiusBaseDp + intensity * FrostRadiusPerStepDp
-        val strength = intensity / BlurRadiusMax.toFloat()
+        val normalized = intensity / BlurRadiusMax.toFloat()
+        val sigmaDp = FrostRadiusMaxDp * normalized * sqrt(normalized)
+        val strength = normalized
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
@@ -360,8 +361,7 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
     }
 }
 
-private const val FrostRadiusBaseDp = 0f
-private const val FrostRadiusPerStepDp = 0.6f
+private const val FrostRadiusMaxDp = 24f
 
 private const val FillSigmaFraction = 0.35f
 private const val MinFillSigmaPx = 12f

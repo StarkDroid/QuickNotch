@@ -233,9 +233,14 @@ static id sBlurCloseObserver = nil;
 static double sIslandW = 0;
 static double sIslandH = 0;
 static double sIslandTop = 0;
-static double sIslandIntensity = 0;
+static double sIslandBlurRadius = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
+
+static double qnBlurRadius(double intensity) {
+    double normalized = MIN(MAX(intensity, 0.0), 40.0) / 40.0;
+    return 40.0 * normalized * sqrt(normalized);
+}
 
 static void applyHelperBlurRadius(long long radius);
 
@@ -306,8 +311,9 @@ static void syncBlurWindow(void) {
         [sBlurWindow orderWindow:NSWindowBelow relativeTo:[sBlurParent windowNumber]];
         sBlurAppliedWid = -1;
         sBlurAppliedRadius = -1;
-        applyHelperBlurRadius((long long)sIslandIntensity);
-        long long pending = (long long)sIslandIntensity;
+        long long radius = (long long)llround(sIslandBlurRadius);
+        applyHelperBlurRadius(radius);
+        long long pending = radius;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC),
                        dispatch_get_main_queue(), ^{
             applyHelperBlurRadius(pending);
@@ -368,6 +374,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             return;
         }
         double clamped = MAX(0.0, intensity);
+        double radius = qnBlurRadius(clamped);
         if (w <= 0 || h <= 0) return;
         if (sBlurWindow == nil || sBlurParent != window) {
             closeBlurWindow();
@@ -375,7 +382,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         sIslandW = w;
         sIslandH = h;
         sIslandTop = MAX(0.0, top);
-        sIslandIntensity = clamped;
+        sIslandBlurRadius = radius;
         if (sBlurWindow == nil) {
             sBlurParent = window;
             NSRect parent = window.frame;
@@ -428,17 +435,17 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                        NSMaxY(parent) - top - h, w, h);
             applyHelperGeometry(island);
         }
-        sBlurEffect.blurRadius = clamped;
+        sBlurEffect.blurRadius = radius;
         applyHelperShapeMask(cornerRadius, roundTop);
         if (!sBlurWindow.visible) {
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
         }
-        long long pendingRadius = (long long)clamped;
+        long long pendingRadius = (long long)llround(radius);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC),
                        dispatch_get_main_queue(), ^{
             applyHelperBlurRadius(pendingRadius);
         });
-        applyHelperBlurRadius((long long)clamped);
+        applyHelperBlurRadius((long long)llround(radius));
     };
     if ([NSThread isMainThread]) {
         applyBlock();
