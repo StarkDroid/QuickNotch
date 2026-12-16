@@ -163,6 +163,7 @@ static void resolveBlurSymbols(void) {
 }
 
 @interface QNPureBlurView : NSVisualEffectView
+@property (nonatomic) double blurRadius;
 @end
 
 static BOOL qnLayerContainsBackdrop(CALayer *layer) {
@@ -177,7 +178,14 @@ static BOOL qnLayerContainsBackdrop(CALayer *layer) {
     return NO;
 }
 
-static void qnStripTintLayers(CALayer *layer) {
+static void qnApplyBlurRadius(CALayer *backdrop, double radius) {
+    @try {
+        [backdrop setValue:@(radius) forKeyPath:@"filters.gaussianBlur.inputRadius"];
+    } @catch (__unused NSException *exception) {
+    }
+}
+
+static void qnStripTintLayers(CALayer *layer, double blurRadius) {
     for (CALayer *child in layer.sublayers) {
         if ([NSStringFromClass([child class]) isEqualToString:@"CABackdropLayer"]) {
             NSArray *filters = child.filters;
@@ -192,9 +200,10 @@ static void qnStripTintLayers(CALayer *layer) {
                     child.filters = kept;
                 }
             }
+            qnApplyBlurRadius(child, blurRadius);
             child.hidden = NO;
         } else if (qnLayerContainsBackdrop(child)) {
-            qnStripTintLayers(child);
+            qnStripTintLayers(child, blurRadius);
         } else {
             child.hidden = YES;
         }
@@ -205,13 +214,19 @@ static void qnStripTintLayers(CALayer *layer) {
 
 - (void)updateLayer {
     [super updateLayer];
-    qnStripTintLayers(self.layer);
+    qnStripTintLayers(self.layer, self.blurRadius);
+}
+
+- (void)setBlurRadius:(double)blurRadius {
+    _blurRadius = blurRadius;
+    qnStripTintLayers(self.layer, blurRadius);
+    [self setNeedsDisplay:YES];
 }
 
 @end
 
 static NSWindow *sBlurWindow = nil;
-static NSVisualEffectView *sBlurEffect = nil;
+static QNPureBlurView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
 static id sBlurCloseObserver = nil;
@@ -270,14 +285,14 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
     [CATransaction commit];
 }
 
-static void applyHelperGeometry(NSRect island, double alpha) {
+static void applyHelperGeometry(NSRect island) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [CATransaction setAnimationDuration:0];
     if (!NSEqualRects(sBlurWindow.frame, island)) {
         [sBlurWindow setFrame:island display:NO];
     }
-    sBlurEffect.alphaValue = alpha;
+    sBlurEffect.alphaValue = 1.0;
     [CATransaction commit];
 }
 
@@ -302,7 +317,7 @@ static void syncBlurWindow(void) {
     NSRect parent = sBlurParent.frame;
     NSRect island = NSMakeRect(NSMidX(parent) - sIslandW / 2.0,
                                NSMaxY(parent) - sIslandTop - sIslandH, sIslandW, sIslandH);
-    applyHelperGeometry(island, sBlurEffect.alphaValue);
+    applyHelperGeometry(island);
     if (sBlurWindow.level != sBlurParent.level) {
         sBlurWindow.level = sBlurParent.level;
     }
@@ -400,7 +415,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             sBlurEffect.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             [sBlurWindow.contentView addSubview:sBlurEffect];
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
-            applyHelperGeometry(island, clamped / 40.0);
+            applyHelperGeometry(island);
             if (sBlurSyncTimer == nil) {
                 sBlurSyncTimer = [NSTimer timerWithTimeInterval:0.25 repeats:YES
                     block:^(NSTimer *t) { syncBlurWindow(); }];
@@ -411,8 +426,9 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             NSRect parent = window.frame;
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
                                        NSMaxY(parent) - top - h, w, h);
-            applyHelperGeometry(island, clamped / 40.0);
+            applyHelperGeometry(island);
         }
+        sBlurEffect.blurRadius = clamped;
         applyHelperShapeMask(cornerRadius, roundTop);
         if (!sBlurWindow.visible) {
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
