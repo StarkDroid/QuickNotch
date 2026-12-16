@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -646,66 +647,69 @@ internal fun FloatingNotchOverlay(
                     enter = quickEnter,
                     exit = quickExit
                 ) {
+                    val collapsedScope = this
+                    val ringsRevealed = transition.currentState == transition.targetState
                     val activeGame = game
-                    if (gameHudVisible && activeGame != null) {
-                        GameHud(
-                            game = activeGame,
-                            system = systemState,
-                            fps = fps,
-                            metrics = config.widgets.gameMetrics,
-                            transparent = gameTransparent
-                        )
-                    } else {
-                        val collapsedScope = this
-                        QuickView(
-                            style = config.style,
-                            surface = config.surface,
-                            media = if (musicLive) liveSession else null,
-                            volumePercent = volumePercent,
-                            volumeMuted = volumeMuted,
-                            battery = battery,
-                            deviceBattery = deviceBattery,
-                            notificationCount =
-                                if (config.widgets.showCollapsedNotifications) notificationCount else null,
-                            showVolume = config.widgets.showCollapsedVolume,
-                            showBattery = config.widgets.showCollapsedBattery,
-                            showDeviceBattery = config.widgets.showCollapsedDeviceBattery,
-                            showCalendar = config.widgets.showCalendar &&
-                                config.widgets.showCollapsedCalendar,
-                            calendarEvent = if (config.widgets.showCollapsedCalendar) {
-                                calendarTicker?.summary
-                            } else {
-                                null
-                            },
-                            calendarEventCount = calendarEventCount,
-                            showWeather = config.widgets.showWeather &&
-                                config.widgets.showCollapsedWeather,
-                            weather = weatherData,
-                            fahrenheit = config.widgets.weatherFahrenheit,
-                            showWaveform = config.widgets.showCollapsedWaveform,
-                            waveformColor = waveformColor,
-                            visualiserStyle = config.widgets.visualiserStyle,
-                            waveformHidesTitle =
-                                config.widgets.showCollapsedWaveform && config.widgets.waveformHidesTitle,
-                            discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, collapsedScope),
-                            titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, collapsedScope),
-                            volumeRingModifier =
-                                sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, collapsedScope),
-                            batteryRingModifier =
-                                sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
-                            aiAgent = if (config.widgets.showAiAgents &&
-                                config.widgets.showCollapsedAiAgent) lastAiAgent else null,
-                            notice = noticeItem,
-                            clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
-                                ClockPrefs(
-                                    showDate = config.clockDate,
-                                    showTime = config.clockTime,
-                                    clock24Hour = config.clock24Hour,
-                                    dateFormat = config.clockDateFormat
-                                )
-                            },
-                            onWrapWidthChange = { hugWidth = it }
-                        )
+                    CompositionLocalProvider(LocalLevelRingRevealed provides ringsRevealed) {
+                        if (gameHudVisible && activeGame != null) {
+                            GameHud(
+                                game = activeGame,
+                                system = systemState,
+                                fps = fps,
+                                metrics = config.widgets.gameMetrics,
+                                transparent = gameTransparent
+                            )
+                        } else {
+                            QuickView(
+                                style = config.style,
+                                surface = config.surface,
+                                media = if (musicLive) liveSession else null,
+                                volumePercent = volumePercent,
+                                volumeMuted = volumeMuted,
+                                battery = battery,
+                                deviceBattery = deviceBattery,
+                                notificationCount =
+                                    if (config.widgets.showCollapsedNotifications) notificationCount else null,
+                                showVolume = config.widgets.showCollapsedVolume,
+                                showBattery = config.widgets.showCollapsedBattery,
+                                showDeviceBattery = config.widgets.showCollapsedDeviceBattery,
+                                showCalendar = config.widgets.showCalendar &&
+                                    config.widgets.showCollapsedCalendar,
+                                calendarEvent = if (config.widgets.showCollapsedCalendar) {
+                                    calendarTicker?.summary
+                                } else {
+                                    null
+                                },
+                                calendarEventCount = calendarEventCount,
+                                showWeather = config.widgets.showWeather &&
+                                    config.widgets.showCollapsedWeather,
+                                weather = weatherData,
+                                fahrenheit = config.widgets.weatherFahrenheit,
+                                showWaveform = config.widgets.showCollapsedWaveform,
+                                waveformColor = waveformColor,
+                                visualiserStyle = config.widgets.visualiserStyle,
+                                waveformHidesTitle =
+                                    config.widgets.showCollapsedWaveform && config.widgets.waveformHidesTitle,
+                                discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, collapsedScope),
+                                titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, collapsedScope),
+                                volumeRingModifier =
+                                    sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, collapsedScope),
+                                batteryRingModifier =
+                                    sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, collapsedScope),
+                                aiAgent = if (config.widgets.showAiAgents &&
+                                    config.widgets.showCollapsedAiAgent) lastAiAgent else null,
+                                notice = noticeItem,
+                                clock = remember(config.clockDate, config.clockTime, config.clock24Hour, config.clockDateFormat) {
+                                    ClockPrefs(
+                                        showDate = config.clockDate,
+                                        showTime = config.clockTime,
+                                        clock24Hour = config.clock24Hour,
+                                        dateFormat = config.clockDateFormat
+                                    )
+                                },
+                                onWrapWidthChange = { hugWidth = it }
+                            )
+                        }
                     }
                 }
             }
@@ -792,26 +796,31 @@ internal fun FloatingNotchOverlay(
                     exit = dockExit
                 ) {
                     val dockScope = this
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { translationX = pager.shake.value }
-                    ) {
-                        DockPagesHost(
-                            interactive = showDock,
-                            discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
-                            titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
-                            volumeRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
-                            batteryRingModifier = sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
-                            onRefreshWeather = { Weather.refresh() },
-                            onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
-                            onLaunch = { app ->
-                                scope.launch {
-                                    AppLauncher.launch(app)
-                                    if (config.hideOnAppLaunch) onExpandedChange(false)
+                    val ringsRevealed = transition.currentState == transition.targetState
+                    CompositionLocalProvider(LocalLevelRingRevealed provides ringsRevealed) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { translationX = pager.shake.value }
+                        ) {
+                            DockPagesHost(
+                                interactive = showDock,
+                                discModifier = sharedScope.nowPlayingSharedElement(NowPlayingDiscKey, dockScope),
+                                titleModifier = sharedScope.nowPlayingSharedElement(NowPlayingTitleKey, dockScope),
+                                volumeRingModifier =
+                                    sharedScope.nowPlayingSharedElement(NowPlayingVolumeKey, dockScope),
+                                batteryRingModifier =
+                                    sharedScope.nowPlayingSharedElement(NowPlayingBatteryKey, dockScope),
+                                onRefreshWeather = { Weather.refresh() },
+                                onOpenSystemMonitor = { scope.launch { SystemMonitor.open() } },
+                                onLaunch = { app ->
+                                    scope.launch {
+                                        AppLauncher.launch(app)
+                                        if (config.hideOnAppLaunch) onExpandedChange(false)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -824,16 +833,18 @@ internal fun FloatingNotchOverlay(
                         .clip(shape),
                     contentAlignment = Alignment.Center
                 ) {
-                    DockPagesHost(
-                        interactive = false,
-                        discModifier = Modifier,
-                        titleModifier = Modifier,
-                        volumeRingModifier = Modifier,
-                        batteryRingModifier = Modifier,
-                        onRefreshWeather = {},
-                        onOpenSystemMonitor = {},
-                        onLaunch = {}
-                    )
+                    CompositionLocalProvider(LocalLevelRingRevealed provides false) {
+                        DockPagesHost(
+                            interactive = false,
+                            discModifier = Modifier,
+                            titleModifier = Modifier,
+                            volumeRingModifier = Modifier,
+                            batteryRingModifier = Modifier,
+                            onRefreshWeather = {},
+                            onOpenSystemMonitor = {},
+                            onLaunch = {}
+                        )
+                    }
                 }
             }
 

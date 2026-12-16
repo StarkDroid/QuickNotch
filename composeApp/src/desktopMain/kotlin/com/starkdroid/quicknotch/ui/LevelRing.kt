@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -58,6 +59,8 @@ private const val RingStartDegrees = 126f
 private const val RingSweepDegrees = 288f
 private const val RingSweepAnimationMs = 260
 
+internal val LocalLevelRingRevealed = compositionLocalOf { true }
+
 @Composable
 internal fun LevelRing(
     level: Int,
@@ -82,12 +85,15 @@ internal fun LevelRing(
     }
     val levelColor = alertTint ?: tint
     val ringStroke = alertTint ?: ringColor
+    val revealed = LocalLevelRingRevealed.current
     val sweep = remember { Animatable(0f) }
-    LaunchedEffect(clamped) {
-        sweep.animateTo(
-            targetValue = clamped / 100f,
-            animationSpec = tween(RingSweepAnimationMs)
-        )
+    LaunchedEffect(clamped, revealed) {
+        if (revealed) {
+            sweep.animateTo(
+                targetValue = clamped / 100f,
+                animationSpec = tween(RingSweepAnimationMs)
+            )
+        }
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

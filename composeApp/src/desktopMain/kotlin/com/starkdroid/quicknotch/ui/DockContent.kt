@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -77,14 +78,10 @@ import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
-import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.music_mute
-import com.starkdroid.quicknotch.generated.resources.music_unmute
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaController
 import com.starkdroid.quicknotch.media.MediaSession
 import com.starkdroid.quicknotch.media.PlaybackState
-import com.starkdroid.quicknotch.media.SystemVolume
 import com.starkdroid.quicknotch.model.AppItem
 
 import com.starkdroid.quicknotch.model.NotchConfig
@@ -92,7 +89,6 @@ import com.starkdroid.quicknotch.system.SystemSnapshot
 import com.starkdroid.quicknotch.weather.WeatherState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 
@@ -130,6 +126,7 @@ internal fun WidgetPages(
     onOpenSystemMonitor: () -> Unit,
     onLaunch: (AppItem) -> Unit
 ) {
+    val parentRevealed = LocalLevelRingRevealed.current
     Box(Modifier.fillMaxSize()) {
         pages.forEachIndexed { index, page ->
             val isActive by remember(index) {
@@ -155,48 +152,52 @@ internal fun WidgetPages(
                         translationY = 0.35f * relative * size.height
                     }
             ) {
-                when (page) {
-                    WidgetPage.Apps -> Dock(
-                        favorites = favorites,
-                        config = config,
-                        iconBitmaps = iconBitmaps,
-                        density = density,
-                        interactive = interactive && isActive,
-                        onLaunch = onLaunch
-                    )
-                    WidgetPage.Calendar -> CalendarNotchPage(
-                        state = calendarState,
-                        refreshing = calendarRefreshing,
-                        interactive = interactive && isActive
-                    )
-                    WidgetPage.Weather -> WeatherNotchPage(
-                        state = weatherState ?: WeatherState.Loading,
-                        fetching = weatherFetching,
-                        fahrenheit = fahrenheit,
-                        interactive = interactive && isActive,
-                        onRefresh = onRefreshWeather
-                    )
-                    WidgetPage.System -> SystemNotchPage(
-                        system, interactive && isActive, onOpenSystemMonitor,
-                        visibility = SystemTileVisibility(config.widgets)
-                    )
-                    WidgetPage.Agents -> AiAgentsPage(
-                        snapshots = aiAgents
-                    )
-                    WidgetPage.Notifications -> notice?.let { IslandNoticePreviewPage(it) }
-                    WidgetPage.Music -> if (session != null) {
-                        MusicContent(
-                            session = session,
-                            media = media,
-                            battery = battery,
-                            volumePercent = volumePercent,
-                            volumeMuted = volumeMuted,
+                CompositionLocalProvider(
+                    LocalLevelRingRevealed provides (parentRevealed && isActive)
+                ) {
+                    when (page) {
+                        WidgetPage.Apps -> Dock(
+                            favorites = favorites,
+                            config = config,
+                            iconBitmaps = iconBitmaps,
+                            density = density,
                             interactive = interactive && isActive,
-                            discModifier = discModifier,
-                            titleModifier = titleModifier,
-                            volumeRingModifier = volumeRingModifier,
-                            batteryRingModifier = batteryRingModifier
+                            onLaunch = onLaunch
                         )
+                        WidgetPage.Calendar -> CalendarNotchPage(
+                            state = calendarState,
+                            refreshing = calendarRefreshing,
+                            interactive = interactive && isActive
+                        )
+                        WidgetPage.Weather -> WeatherNotchPage(
+                            state = weatherState ?: WeatherState.Loading,
+                            fetching = weatherFetching,
+                            fahrenheit = fahrenheit,
+                            interactive = interactive && isActive,
+                            onRefresh = onRefreshWeather
+                        )
+                        WidgetPage.System -> SystemNotchPage(
+                            system, interactive && isActive, onOpenSystemMonitor,
+                            visibility = SystemTileVisibility(config.widgets)
+                        )
+                        WidgetPage.Agents -> AiAgentsPage(
+                            snapshots = aiAgents
+                        )
+                        WidgetPage.Notifications -> notice?.let { IslandNoticePreviewPage(it) }
+                        WidgetPage.Music -> if (session != null) {
+                            MusicContent(
+                                session = session,
+                                media = media,
+                                battery = battery,
+                                volumePercent = volumePercent,
+                                volumeMuted = volumeMuted,
+                                interactive = interactive && isActive,
+                                discModifier = discModifier,
+                                titleModifier = titleModifier,
+                                volumeRingModifier = volumeRingModifier,
+                                batteryRingModifier = batteryRingModifier
+                            )
+                        }
                     }
                 }
             }
@@ -389,33 +390,19 @@ private fun MusicContent(
                         .background(Color.White.copy(alpha = 0.055f))
                         .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (volumePercent != null) {
-                        val mutedNow = volumeMuted == true
-                        val muteLabel = stringResource(
-                            if (mutedNow) Res.string.music_unmute else Res.string.music_mute
-                        )
-                        Box(
-                            modifier = volumeRingModifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (interactive) {
-                                        Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            VolumeLevelRing(volumePercent, mutedNow, muteLabel, Modifier.size(28.dp))
-                        }
-                    }
-                    if (battery != null) {
-                        AudioBatteryRing(battery, batteryRingModifier.size(28.dp))
-                    }
+                    NowPlayingLevelRings(
+                        volumePercent = volumePercent,
+                        volumeMuted = volumeMuted,
+                        battery = battery,
+                        ringSize = 28.dp,
+                        interactive = interactive,
+                        showVolume = true,
+                        showBattery = true,
+                        volumeRingModifier = volumeRingModifier,
+                        batteryRingModifier = batteryRingModifier
+                    )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
             }

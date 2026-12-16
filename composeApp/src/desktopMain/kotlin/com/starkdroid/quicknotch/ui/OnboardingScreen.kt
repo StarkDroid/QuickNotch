@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -400,12 +401,15 @@ private fun StageIsland(
             label = "onboarding-stage-content",
             contentKey = { it }
         ) { stepForContent ->
-            PreviewContent(
-                step = stepForContent,
-                style = style,
-                surface = surface,
-                favorites = favorites
-            )
+            val ringsRevealed = transition.currentState == transition.targetState
+            CompositionLocalProvider(LocalLevelRingRevealed provides ringsRevealed) {
+                PreviewContent(
+                    step = stepForContent,
+                    style = style,
+                    surface = surface,
+                    favorites = favorites
+                )
+            }
         }
     }
 }
@@ -471,11 +475,6 @@ private fun QuickViewSample() {
         DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
             .format(LocalDate.now()).uppercase()
     }
-    var batteryLevel by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        delay(300)
-        batteryLevel = 76
-    }
     Row(
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -509,7 +508,7 @@ private fun QuickViewSample() {
             style = AppTypography.labelMedium,
             color = OnDarkSecondary
         )
-        SampleBatteryRing(level = batteryLevel)
+        SampleBatteryRing(level = 76)
         SampleBell()
     }
 }
@@ -761,11 +760,7 @@ private fun DayTile(label: String, count: Int) {
 
 @Composable
 private fun SystemSample() {
-    var levels by remember { mutableStateOf(List(4) { 0 }) }
-    LaunchedEffect(Unit) {
-        delay(350)
-        levels = listOf(34, 12, 61, 26)
-    }
+    val levels = listOf(34, 12, 61, 26)
     val icons = listOf(AppIcons.Cpu, AppIcons.Gpu, AppIcons.Memory, AppIcons.Download)
     val labels = listOf("CPU", "GPU", "MEM", "NET")
     Row(

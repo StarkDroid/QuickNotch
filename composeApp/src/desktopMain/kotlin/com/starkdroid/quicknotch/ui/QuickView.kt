@@ -39,9 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
-import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
 import com.starkdroid.quicknotch.media.PlaybackState
@@ -51,7 +49,6 @@ import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.weather.WeatherData
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.media.IslandNotice
-import org.jetbrains.compose.resources.stringResource
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -163,16 +160,20 @@ internal fun QuickView(
                     if (showCalendar) {
                         CalendarDayIndicator(count = calendarEventCount)
                     }
-                    if (showVolume && volumePercent != null) {
-                        VolumeLevelRing(
+                    val hasLevelRing = (showVolume && volumePercent != null) ||
+                        (showBattery && battery != null)
+                    if (hasLevelRing) {
+                        NowPlayingLevelRings(
                             volumePercent = volumePercent,
-                            muted = volumeMuted == true,
-                            contentDescription = stringResource(Res.string.music_volume),
-                            modifier = volumeRingModifier.size(22.dp)
+                            volumeMuted = volumeMuted,
+                            battery = battery,
+                            ringSize = 22.dp,
+                            interactive = false,
+                            showVolume = showVolume,
+                            showBattery = showBattery,
+                            volumeRingModifier = volumeRingModifier,
+                            batteryRingModifier = batteryRingModifier
                         )
-                    }
-                    if (showBattery && battery != null) {
-                        AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
                 }
             }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -252,6 +253,8 @@ private fun DissolvingContent(
     tint: Color,
     content: @Composable () -> Unit
 ) {
+    val parentRevealed = LocalLevelRingRevealed.current
+    val ringsRevealed = parentRevealed && (!visible || progress > 0.3f)
     Box(contentAlignment = Alignment.Center) {
         val contentAlpha = if (visible) {
             ((progress - 0.3f) / 0.7f).coerceIn(0f, 1f)
@@ -270,7 +273,9 @@ private fun DissolvingContent(
                 scaleY = scale
             }
         ) {
-            content()
+            CompositionLocalProvider(LocalLevelRingRevealed provides ringsRevealed) {
+                content()
+            }
         }
         Canvas(Modifier.matchParentSize()) {
             drawDissolveSparks(progress, visible, tint)

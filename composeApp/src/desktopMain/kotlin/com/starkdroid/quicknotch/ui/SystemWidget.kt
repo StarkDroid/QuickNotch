@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,7 +113,9 @@ internal fun SystemNotchPage(
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         tiles.forEach { spec ->
-            SystemMetricTile(spec = spec, modifier = Modifier.weight(1f))
+            key(spec.name) {
+                SystemMetricTile(spec = spec, modifier = Modifier.weight(1f))
+            }
         }
     }
 }
