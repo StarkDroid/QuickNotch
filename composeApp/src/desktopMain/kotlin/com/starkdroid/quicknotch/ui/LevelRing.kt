@@ -1,5 +1,6 @@
 package com.starkdroid.quicknotch.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -80,39 +82,17 @@ internal fun LevelRing(
     }
     val levelColor = alertTint ?: tint
     val ringStroke = alertTint ?: ringColor
-    val fraction by animateFloatAsState(
-        targetValue = clamped / 100f,
-        animationSpec = tween(RingSweepAnimationMs),
-        label = "levelRingSweep"
-    )
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(clamped) {
+        sweep.animateTo(
+            targetValue = clamped / 100f,
+            animationSpec = tween(RingSweepAnimationMs)
+        )
+    }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = strokeWidth.toPx()
-            val ringStyle = Stroke(width = stroke, cap = StrokeCap.Round)
-            val inset = stroke / 2f
-            val arcTopLeft = Offset(inset, inset)
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(
-                color = trackColor,
-                startAngle = RingStartDegrees,
-                sweepAngle = RingSweepDegrees,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = ringStyle
-            )
-            if (fraction > 0f) {
-                drawArc(
-                    color = ringStroke,
-                    startAngle = RingStartDegrees,
-                    sweepAngle = RingSweepDegrees * fraction,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = ringStyle
-                )
-            }
+            drawLevelRing(sweep.value, ringStroke, trackColor, strokeWidth.toPx())
         }
         Icon(
             imageVector = icon,
@@ -128,6 +108,38 @@ internal fun LevelRing(
                     .offset(x = 3.dp, y = (-3).dp)
             )
         }
+    }
+}
+
+private fun DrawScope.drawLevelRing(
+    fraction: Float,
+    ringStroke: Color,
+    trackColor: Color,
+    stroke: Float
+) {
+    val ringStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+    val inset = stroke / 2f
+    val arcTopLeft = Offset(inset, inset)
+    val arcSize = Size(size.width - stroke, size.height - stroke)
+    drawArc(
+        color = trackColor,
+        startAngle = RingStartDegrees,
+        sweepAngle = RingSweepDegrees,
+        useCenter = false,
+        topLeft = arcTopLeft,
+        size = arcSize,
+        style = ringStyle
+    )
+    if (fraction > 0f) {
+        drawArc(
+            color = ringStroke,
+            startAngle = RingStartDegrees,
+            sweepAngle = RingSweepDegrees * fraction,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = ringStyle
+        )
     }
 }
 
