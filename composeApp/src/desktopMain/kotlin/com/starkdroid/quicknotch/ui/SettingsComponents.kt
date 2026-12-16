@@ -633,7 +633,7 @@ internal fun IndicatorToggleBox(
             level = level,
             icon = icon,
             contentDescription = title,
-            modifier = Modifier.size(42.dp),
+            modifier = Modifier.size(26.dp),
             tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
             ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
             trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
@@ -655,12 +655,12 @@ internal fun NotificationToggleBox(
     modifier: Modifier = Modifier
 ) {
     IndicatorCell(title = title, checked = checked, onClick = onClick, modifier = modifier) {
-        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = AppIcons.Bell,
                 contentDescription = null,
                 tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
-                modifier = Modifier.size(29.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
     }
@@ -699,20 +699,22 @@ private fun IndicatorCell(
     Box(
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .border(1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onClick(!checked) })
-            .padding(vertical = 12.dp, horizontal = 6.dp),
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             preview()
-            Spacer(modifier = Modifier.height(7.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = title,
                 style = AppTypography.labelSmall,
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (checked) TextPrimary else TextSecondary,
                 maxLines = 1,
@@ -761,6 +763,51 @@ internal fun NotificationGrantRow(
                 style = AppTypography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF14161F)
+            )
+        }
+    }
+}
+
+/**
+ * The notification sample's inline action: a small muted note with a plain
+ * text button under it, both starting flush with the card's content edge (no
+ * button fill or horizontal padding to indent them).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun NotificationTestRow(
+    hint: String,
+    button: String,
+    onClick: () -> Unit
+) {
+    val hoverPress = rememberHoverPressState()
+    val buttonColor by animateColorAsState(
+        targetValue = if (hoverPress.hovered) Color(0xFF939BFF) else AccentSolid,
+        animationSpec = tween(120),
+        label = "testButtonColor"
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = hint,
+            style = AppTypography.bodySmall,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(vertical = 3.dp)
+        ) {
+            Text(
+                text = button,
+                style = AppTypography.labelSmall,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = buttonColor
             )
         }
     }

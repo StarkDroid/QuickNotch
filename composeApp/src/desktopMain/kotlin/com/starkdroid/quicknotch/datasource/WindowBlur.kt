@@ -2,7 +2,9 @@ package com.starkdroid.quicknotch.datasource
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.ui.flushBottomRadius
 import com.sun.jna.Memory
@@ -502,7 +504,9 @@ internal data class BlurFrame(
     val h: Double,
     val cornerRadius: Double,
     val roundTop: Boolean,
-    val intensity: Double
+    val intensity: Double,
+    /** Distance from the window's top edge down to the island (points). */
+    val top: Double = 0.0
 )
 
 /**
@@ -517,12 +521,14 @@ internal class MacContentBlur(window: Window?) {
     val available: Boolean
         get() = HostPlatform.isMac && ptr != 0L && MacAppKit.windowResponds(ptr)
 
+    @Suppress("LongParameterList")
     fun apply(
         enabled: Boolean,
         island: DpSize,
         expanded: Boolean,
         style: NotchStyle,
-        intensity: Int
+        intensity: Int,
+        top: Dp = 0.dp
     ) {
         if (!HostPlatform.isMac || ptr == 0L) return
         if (!enabled) {
@@ -543,7 +549,8 @@ internal class MacContentBlur(window: Window?) {
                     flushBottomRadius(island.width.value, island.height.value).toDouble()
                 },
                 roundTop = style.capsule,
-                intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble()
+                intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble(),
+                top = top.value.toDouble()
             )
         )
     }

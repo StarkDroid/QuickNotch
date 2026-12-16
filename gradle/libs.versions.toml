@@ -24,6 +24,10 @@ jna = "5.16.0"
 # resolves to, no behaviour change (nothing in the app logs through slf4j),
 # just the three warning lines gone from the console.
 slf4j = "2.0.16"
+# OpenCode usage comes from its SQLite store. This used to shell out to the
+# sqlite3 CLI, which macOS ships but Windows does not; the JDBC driver bundles
+# its own native library per OS/arch and reads the DB in-process everywhere.
+sqlite-jdbc = "3.45.3.0"
 
 [libraries]
 # No icon artifact at all: every glyph is a Lucide stroke vector vendored in
@@ -33,6 +37,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 jna-platform = { group = "net.java.dev.jna", name = "jna-platform", version.ref = "jna" }
 slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "slf4j" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlite-jdbc" }
 
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { group = "io.ktor", name = "ktor-client-cio", version.ref = "ktor" }

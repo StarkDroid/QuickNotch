@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.starkdroid.quicknotch.ui
 
 import androidx.compose.foundation.clickable
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,9 +27,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.system_battery_charging
+import com.starkdroid.quicknotch.generated.resources.system_metric_battery
 import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
 import com.starkdroid.quicknotch.generated.resources.system_metric_down
 import com.starkdroid.quicknotch.generated.resources.system_metric_gpu
+import com.starkdroid.quicknotch.generated.resources.system_metric_ping
 import com.starkdroid.quicknotch.generated.resources.system_metric_ram
 import com.starkdroid.quicknotch.generated.resources.system_metric_storage
 import com.starkdroid.quicknotch.generated.resources.system_metric_up
@@ -33,6 +40,8 @@ import com.starkdroid.quicknotch.generated.resources.system_open_monitor
 import com.starkdroid.quicknotch.generated.resources.system_reading
 import com.starkdroid.quicknotch.generated.resources.system_reading_unknown
 import com.starkdroid.quicknotch.generated.resources.system_unknown
+import com.starkdroid.quicknotch.media.SystemBattery
+import com.starkdroid.quicknotch.model.WidgetsConfig
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -41,6 +50,29 @@ import kotlin.math.roundToInt
 
 /** Ring diameter on the System page — a hair larger than the pill's 22dp rings. */
 private val SystemRingSize = 34.dp
+
+/** Which System tiles the user enabled (Settings → Widgets → System). */
+internal data class SystemTileVisibility(
+    val cpu: Boolean = true,
+    val gpu: Boolean = true,
+    val ram: Boolean = true,
+    val storage: Boolean = true,
+    val down: Boolean = true,
+    val up: Boolean = true,
+    val ping: Boolean = true,
+    val battery: Boolean = true
+) {
+    constructor(widgets: WidgetsConfig) : this(
+        cpu = widgets.showSystemCpu,
+        gpu = widgets.showSystemGpu,
+        ram = widgets.showSystemRam,
+        storage = widgets.showSystemStorage,
+        down = widgets.showSystemDown,
+        up = widgets.showSystemUp,
+        ping = widgets.showSystemPing,
+        battery = widgets.showSystemBattery
+    )
+}
 
 /** Everything one ring tile needs, resolved before the row is laid out. */
 private data class SystemTileSpec(
@@ -57,14 +89,15 @@ private data class SystemTileSpec(
     val alert: Boolean
 )
 
-/** The System page: one ring tile per metric; clicking the page opens the OS monitor. */
+/** The System page: one ring tile per enabled metric; clicking the page opens the OS monitor. */
 @Composable
 internal fun SystemNotchPage(
     snapshot: SystemSnapshot?,
     interactive: Boolean,
-    onOpenMonitor: () -> Unit
+    onOpenMonitor: () -> Unit,
+    visibility: SystemTileVisibility = SystemTileVisibility()
 ) {
-    val tiles = systemTiles(snapshot)
+    val tiles = systemTiles(snapshot, visibility)
     val openLabel = stringResource(Res.string.system_open_monitor)
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -98,10 +131,14 @@ internal fun SystemNotchPage(
     }
 }
 
-/** Resolves the live readings into the tiles this tick actually draws. */
+/** Resolves the live readings into the enabled tiles this tick actually draws. */
 @Composable
-private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
+private fun systemTiles(
+    snapshot: SystemSnapshot?,
+    visibility: SystemTileVisibility
+): List<SystemTileSpec> {
     val unknown = stringResource(Res.string.system_unknown)
+    val battery by SystemBattery.state.collectAsState()
     val cpu = snapshot?.cpuPercent
     val gpu = snapshot?.gpuPercent
     val ram = snapshot?.ramPercent
@@ -110,15 +147,62 @@ private fun systemTiles(snapshot: SystemSnapshot?): List<SystemTileSpec> {
     val up = snapshot?.upBytesPerSec
 
     return buildList {
-        add(percentTile(AppIcons.Cpu, Res.string.system_metric_cpu, cpu, unknown))
-        if (snapshot?.gpuAvailable == true) {
+        if (visibility.cpu) add(percentTile(AppIcons.Cpu, Res.string.system_metric_cpu, cpu, unknown))
+        if (visibility.gpu && snapshot?.gpuAvailable == true) {
             add(percentTile(AppIcons.Gpu, Res.string.system_metric_gpu, gpu, unknown))
         }
-        add(percentTile(AppIcons.MemoryStick, Res.string.system_metric_ram, ram, unknown))
-        add(percentTile(AppIcons.HardDrive, Res.string.system_metric_storage, storage, unknown))
-        add(rateTile(AppIcons.Download, Res.string.system_metric_down, down, unknown))
-        add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up, unknown))
+        if (visibility.ram) {
+            add(percentTile(AppIcons.MemoryStick, Res.string.system_metric_ram, ram, unknown))
+        }
+        if (visibility.storage) {
+            add(percentTile(AppIcons.HardDrive, Res.string.system_metric_storage, storage, unknown))
+        }
+        if (visibility.down) add(rateTile(AppIcons.Download, Res.string.system_metric_down, down, unknown))
+        if (visibility.up) add(rateTile(AppIcons.Upload, Res.string.system_metric_up, up, unknown))
+        if (visibility.ping) add(pingTile(snapshot?.pingMs, unknown))
+        battery?.let { current ->
+            if (visibility.battery) add(batteryTile(current))
+        }
     }
+}
+
+/** A latency tile over the HUD's ping probe: log-swept ring, exact ms as the label. */
+@Composable
+private fun pingTile(pingMs: Int?, unknown: String): SystemTileSpec {
+    val name = stringResource(Res.string.system_metric_ping)
+    val value = pingMs?.let { "$it ms" }
+    return SystemTileSpec(
+        icon = AppIcons.Activity,
+        name = name,
+        value = value ?: unknown,
+        description = systemDescription(name, value),
+        level = pingMs?.let { pingLevel(it) },
+        alert = false
+    )
+}
+
+/** 0 ms maps to 0 and 1000 ms to 100, so ordinary latencies barely move the arc. */
+private fun pingLevel(ms: Int): Int =
+    if (ms <= 0) 0 else (log10(ms + 1.0) / 3.0 * 100).roundToInt().coerceIn(0, 100)
+
+/** The laptop battery tile, fed by the same flow as the collapsed-pill ring. */
+@Composable
+private fun batteryTile(battery: SystemBattery): SystemTileSpec {
+    val name = stringResource(Res.string.system_metric_battery)
+    val value = "${battery.levelPercent}%"
+    val described = if (battery.charging) {
+        "$value · ${stringResource(Res.string.system_battery_charging)}"
+    } else {
+        value
+    }
+    return SystemTileSpec(
+        icon = systemBatteryIcon(battery.levelPercent, battery.charging),
+        name = name,
+        value = value,
+        description = systemDescription(name, described),
+        level = battery.levelPercent,
+        alert = false
+    )
 }
 
 /** A 0-100 load tile (CPU/GPU/memory/storage); null draws as a dim dash. */

@@ -97,6 +97,13 @@ data class WidgetsConfig(
      */
     val showCollapsedWaveform: Boolean = true,
     /**
+     * Collapsed-only elements, independent of their widgets' expanded pages:
+     * hiding one here never disables the widget itself.
+     */
+    val showCollapsedWeather: Boolean = true,
+    val showCollapsedCalendar: Boolean = true,
+    val showCollapsedAiAgent: Boolean = true,
+    /**
      * Google Calendar in the collapsed pill: a mail glyph badged with today's
      * event count, and the event title on a ticker while an event is live.
      * Requires a connection (see the Calendar widget in the Widgets tab).
@@ -111,6 +118,19 @@ data class WidgetsConfig(
      * runs only while this is on.
      */
     val showSystem: Boolean = true,
+    /**
+     * Which probed tiles the expanded System page draws. Defaults keep every
+     * tile on, so existing configs render exactly as they did. The battery
+     * tile additionally needs battery hardware; ping reuses the HUD probe.
+     */
+    val showSystemCpu: Boolean = true,
+    val showSystemGpu: Boolean = true,
+    val showSystemRam: Boolean = true,
+    val showSystemStorage: Boolean = true,
+    val showSystemDown: Boolean = true,
+    val showSystemUp: Boolean = true,
+    val showSystemPing: Boolean = true,
+    val showSystemBattery: Boolean = true,
     /**
      * Manual place for the weather feed; null means IP location. Old configs
      * load null.
@@ -143,7 +163,43 @@ data class WidgetsConfig(
      * Each HUD cell can be switched off; with all five off the pill returns.
      * FPS and GPU still drop when unavailable.
      */
-    val gameMetrics: GameMetrics = GameMetrics()
+    val gameMetrics: GameMetrics = GameMetrics(),
+    /** AI agents page + collapsed ring; detection runs only while on. */
+    val showAiAgents: Boolean = true,
+    /**
+     * Mirror macOS notifications into the island banner (app icon + title +
+     * message for a few seconds, expandable on hover). Agent-finish notices
+     * follow [aiNotifyOnDone] instead. Default on; old configs load it on.
+     */
+    val showNotificationBanners: Boolean = true,
+    /** Post a notification when an agent finishes a work episode. */
+    val aiNotifyOnDone: Boolean = true,
+    /** Play a sound with the agent-done notification. */
+    val aiNotifySound: Boolean = true,
+    /** Token count the collapsed agent ring reads as full when no credit quota is known. */
+    val aiTokenSoftCap: Long = 1_000_000L,
+    /** Built-in agent ids the user switched off. */
+    val disabledAiAgents: List<String> = emptyList(),
+    /** User-defined agents (name, process match, optional transcript dir / credits command). */
+    val customAiAgents: List<CustomAiAgent> = emptyList()
+) {
+    /** Whether any probed System tile is on; the battery tile additionally needs hardware. */
+    val anySystemElementVisible: Boolean
+        get() = listOf(
+            showSystemCpu, showSystemGpu, showSystemRam, showSystemStorage,
+            showSystemDown, showSystemUp, showSystemPing
+        ).any { it }
+}
+
+/** A user-configured AI agent: process match always; transcript/credits sources optional. */
+@Immutable
+@Serializable
+data class CustomAiAgent(
+    val id: String,
+    val name: String,
+    val processMatch: String,
+    val transcriptDir: String = "",
+    val creditsCommand: String = ""
 )
 
 /**
@@ -223,12 +279,9 @@ data class NotchConfig(
     val widgets: WidgetsConfig = WidgetsConfig(),
     val dockScaleFactor: Float = 1.35f,
     val baseIconSizeDp: Int = 38,
-    /** Quickview (collapsed pill) footprint; serialised under the old names so existing files load. */
-    @SerialName("collapsedPillWidthDp")
-    val quickViewWidthDp: Int = 136,
+    /** Quickview (collapsed pill) height; serialised under the old name so existing files load. */
     @SerialName("collapsedPillHeightDp")
     val quickViewHeightDp: Int = 30,
-    val expandedNotchHeightDp: Int = 78,
     val autoStartOnBoot: Boolean = false,
     val alwaysOnTop: Boolean = true,
     val showTooltips: Boolean = true,
