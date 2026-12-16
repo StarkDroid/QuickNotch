@@ -239,7 +239,7 @@ static long long sBlurAppliedRadius = -1;
 
 static double qnBlurRadius(double intensity) {
     double normalized = MIN(MAX(intensity, 0.0), 40.0) / 40.0;
-    return 40.0 * normalized * sqrt(normalized);
+    return 12.0 * normalized * sqrt(normalized);
 }
 
 static void applyHelperBlurRadius(long long radius);

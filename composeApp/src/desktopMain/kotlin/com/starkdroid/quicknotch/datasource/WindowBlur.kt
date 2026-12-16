@@ -361,7 +361,7 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
     }
 }
 
-private const val FrostRadiusMaxDp = 24f
+private const val FrostRadiusMaxDp = 8f
 
 private const val FillSigmaFraction = 0.35f
 private const val MinFillSigmaPx = 12f
