@@ -41,14 +41,13 @@ internal object IslandSurface {
     )
 
     private fun blurGlass(tint: Boolean): Style = Style(
-        fill = SolidColor(Color.Black.copy(alpha = BlurBaseAlpha + if (tint) BlurTintAlpha else 0f)),
+        fill = SolidColor(Color.Black.copy(alpha = if (tint) BlurTintAlpha else 0f)),
         sheen = null,
         border = Color.Transparent,
         borderWidth = 0f
     )
 
-    private const val BlurTintAlpha = 0.12f
-    private const val BlurBaseAlpha = 0.32f
+    private const val BlurTintAlpha = 0.44f
 
     private const val GrainFloor = 0.25f
     private const val MaxGrainAlpha = 0.055f

@@ -162,6 +162,54 @@ static void resolveBlurSymbols(void) {
     }
 }
 
+@interface QNPureBlurView : NSVisualEffectView
+@end
+
+static BOOL qnLayerContainsBackdrop(CALayer *layer) {
+    if ([NSStringFromClass([layer class]) isEqualToString:@"CABackdropLayer"]) {
+        return YES;
+    }
+    for (CALayer *child in layer.sublayers) {
+        if (qnLayerContainsBackdrop(child)) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void qnStripTintLayers(CALayer *layer) {
+    for (CALayer *child in layer.sublayers) {
+        if ([NSStringFromClass([child class]) isEqualToString:@"CABackdropLayer"]) {
+            NSArray *filters = child.filters;
+            if (filters.count > 0) {
+                NSMutableArray *kept = [NSMutableArray arrayWithCapacity:filters.count];
+                for (id filter in filters) {
+                    if (![[filter description] containsString:@"colorSaturate"]) {
+                        [kept addObject:filter];
+                    }
+                }
+                if (kept.count > 0) {
+                    child.filters = kept;
+                }
+            }
+            child.hidden = NO;
+        } else if (qnLayerContainsBackdrop(child)) {
+            qnStripTintLayers(child);
+        } else {
+            child.hidden = YES;
+        }
+    }
+}
+
+@implementation QNPureBlurView
+
+- (void)updateLayer {
+    [super updateLayer];
+    qnStripTintLayers(self.layer);
+}
+
+@end
+
 static NSWindow *sBlurWindow = nil;
 static NSVisualEffectView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
@@ -341,7 +389,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                         usingBlock:^(__unused NSNotification *note) {
                             closeBlurWindow();
                         }];
-            sBlurEffect = [[NSVisualEffectView alloc]
+            sBlurEffect = [[QNPureBlurView alloc]
                 initWithFrame:sBlurWindow.contentView.bounds];
             sBlurEffect.material = NSVisualEffectMaterialPopover;
             sBlurEffect.appearance =
