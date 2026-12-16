@@ -861,7 +861,11 @@ internal fun NotificationTestRow(
         animationSpec = tween(120),
         label = "testButtonColor"
     )
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+    ) {
         Text(
             text = hint,
             style = AppTypography.bodySmall,
