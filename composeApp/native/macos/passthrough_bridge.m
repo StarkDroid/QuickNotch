@@ -162,6 +162,8 @@ static void resolveBlurSymbols(void) {
     }
 }
 
+static const CGFloat kQNBlurEdgePad = 4.0;
+
 @interface QNPureBlurView : NSVisualEffectView
 @property (nonatomic) double blurRadius;
 @end
@@ -260,9 +262,13 @@ static CGPathRef createIslandPath(CGRect b, double rEdge0, double rEdgeH) {
     return p;
 }
 
+static NSRect blurWindowRect(NSRect island) {
+    return NSInsetRect(island, -kQNBlurEdgePad, -kQNBlurEdgePad);
+}
+
 static void applyHelperShapeMask(double cornerRadius, int roundTop) {
     if (sBlurWindow == nil) return;
-    CGRect b = sBlurWindow.contentView.bounds;
+    CGRect b = NSInsetRect(sBlurWindow.contentView.bounds, kQNBlurEdgePad, kQNBlurEdgePad);
     if (b.size.width <= 0 || b.size.height <= 0) return;
     double rVisualTop = roundTop ? cornerRadius : 0.0;
     double rVisualBot = cornerRadius;
@@ -294,8 +300,9 @@ static void applyHelperGeometry(NSRect island) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [CATransaction setAnimationDuration:0];
-    if (!NSEqualRects(sBlurWindow.frame, island)) {
-        [sBlurWindow setFrame:island display:NO];
+    NSRect frame = blurWindowRect(island);
+    if (!NSEqualRects(sBlurWindow.frame, frame)) {
+        [sBlurWindow setFrame:frame display:NO];
     }
     sBlurEffect.alphaValue = 1.0;
     [CATransaction commit];
@@ -389,7 +396,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
             NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
                                        NSMaxY(parent) - top - h, w, h);
             sBlurWindow = [[NSPanel alloc]
-                initWithContentRect:island
+                initWithContentRect:blurWindowRect(island)
                           styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
                             backing:NSBackingStoreBuffered
                               defer:NO];
