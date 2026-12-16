@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -288,9 +289,10 @@ fun main(args: Array<String>) {
             MacDockPresence.start()
             onDispose { MacDockPresence.stop() }
         }
-        val appIcon = remember { createBrandIcon() }
+        val appIconImage = remember { createBrandIcon() }
+        val appIcon = remember(appIconImage) { appIconImage.toComposeImageBitmap() }
         Tray(
-            icon = BitmapPainter(appIcon),
+            icon = remember(appIconImage) { appIconImage.toPainter() },
             tooltip = stringResource(Res.string.app_name),
             onAction = { showSettings = true },
             menu = {
@@ -549,7 +551,7 @@ private fun NotchOverlayWindow(
     }
 }
 
-private fun createBrandIcon(): ImageBitmap {
+private fun createBrandIcon(): BufferedImage {
     val size = 256
     fun frac(f: Float): Int = (f * size).roundToInt()
     return BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB).apply {
@@ -591,5 +593,5 @@ private fun createBrandIcon(): ImageBitmap {
             frac(0.0664f), frac(0.0664f)
         )
         graphics.dispose()
-    }.toComposeImageBitmap()
+    }
 }
