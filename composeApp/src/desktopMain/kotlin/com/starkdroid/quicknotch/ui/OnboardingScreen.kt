@@ -132,7 +132,6 @@ import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.theme.AccentLive
 import com.starkdroid.quicknotch.theme.AccentSolid
-import com.starkdroid.quicknotch.theme.DisplayFontFamily
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.HardShadow
 import com.starkdroid.quicknotch.theme.MonoFontFamily
@@ -480,22 +479,23 @@ private fun QuickViewSample() {
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = time,
-            style = AppTypography.labelLarge,
-            fontFamily = DisplayFontFamily,
-            fontWeight = FontWeight.Bold,
-            color = OnDarkPrimary
-        )
-        Text(
-            text = dateLine,
-            fontFamily = MonoFontFamily,
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
-            letterSpacing = 0.06.sp,
-            color = OnDarkMuted,
-            maxLines = 1
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = time,
+                style = QuickViewClockTimeStyle,
+                color = OnDarkPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = dateLine,
+                style = QuickViewClockDateStyle,
+                color = OnDarkMuted,
+                maxLines = 1
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
         Icon(
             imageVector = AppIcons.WbSunny,

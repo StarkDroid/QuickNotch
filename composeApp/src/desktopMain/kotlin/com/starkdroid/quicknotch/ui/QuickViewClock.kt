@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.generated.resources.Res
@@ -64,6 +66,26 @@ internal data class ClockPrefs(
 )
 
 internal val IndicatorFrame = 22.dp
+
+internal val QuickViewClockTimeStyle: TextStyle
+    @Composable get() = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 12.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+internal val QuickViewClockDateStyle: TextStyle
+    @Composable get() = TextStyle(
+        fontFamily = MonoFontFamily,
+        fontSize = 7.sp,
+        lineHeight = 8.sp,
+        letterSpacing = 0.06.sp,
+        fontWeight = FontWeight.Medium
+    )
+
+private val ClockTimeFrame = 13.dp
+private val ClockDateFrame = 10.dp
 
 private val QuickViewSunAmber = Color(0xFFFBBF24)
 
@@ -108,29 +130,26 @@ internal fun IdleClockRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
-        BurstIndicator(visible = clock.showTime) {
-            ClockTextFrame(
-                text = formatClockTime(clock.clock24Hour, now),
-                color = tint,
-                style = TextStyle(
-                    fontFamily = DisplayFontFamily,
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.Bold
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BurstIndicator(visible = clock.showTime) {
+                ClockTextFrame(
+                    text = formatClockTime(clock.clock24Hour, now),
+                    color = tint,
+                    style = QuickViewClockTimeStyle,
+                    frameHeight = ClockTimeFrame
                 )
-            )
-        }
-        BurstIndicator(visible = clock.showDate) {
-            ClockTextFrame(
-                text = formatClockDate(clock.dateFormat, now).uppercase(),
-                color = tint.copy(alpha = 0.62f),
-                style = TextStyle(
-                    fontFamily = MonoFontFamily,
-                    fontSize = 8.5.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.Medium
+            }
+            BurstIndicator(visible = clock.showDate) {
+                ClockTextFrame(
+                    text = formatClockDate(clock.dateFormat, now).uppercase(),
+                    color = tint.copy(alpha = 0.62f),
+                    style = QuickViewClockDateStyle,
+                    frameHeight = ClockDateFrame
                 )
-            )
+            }
         }
         BurstIndicator(visible = weather != null) {
             shownWeather?.let { w ->
@@ -370,7 +389,8 @@ internal fun NotificationIndicator(
 private fun ClockTextFrame(
     text: String,
     color: Color,
-    style: TextStyle
+    style: TextStyle,
+    frameHeight: Dp
 ) {
     val dissolve = remember { Animatable(1f) }
     var shown by remember { mutableStateOf(text) }
@@ -385,7 +405,7 @@ private fun ClockTextFrame(
         }
     }
     Box(
-        modifier = Modifier.height(IndicatorFrame),
+        modifier = Modifier.height(frameHeight),
         contentAlignment = Alignment.Center
     ) {
         val line: @Composable (String, Float) -> Unit = { value, alpha ->
