@@ -135,7 +135,6 @@ internal class WindowsBackdropBlur private constructor(
                 minOf(hole.width, hole.height) * FillSigmaFraction
             inpaintHole(captured, cap, hole, fillSigmaPx, pad)
         }
-        addVibrancy(captured, cap)
         _frame.value = cropBuffer(
             pixels = captured,
             cap = cap,
@@ -480,27 +479,6 @@ private object FrostGlass {
         }
     }}
 
-private fun addVibrancy(pixels: IntArray, cap: Rectangle) {
-    val count = cap.width * cap.height
-    for (i in 0 until count) {
-        val p = pixels[i]
-        val r = (p and 0xFF).toFloat()
-        val g = ((p shr 8) and 0xFF).toFloat()
-        val b = ((p shr 16) and 0xFF).toFloat()
-        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
-        val nr = glassChannel(luma, r)
-        val ng = glassChannel(luma, g)
-        val nb = glassChannel(luma, b)
-        pixels[i] = OpaqueAlpha or (nb shl 16) or (ng shl 8) or nr
-    }
-}
-
-private fun glassChannel(luma: Float, channel: Float): Int {
-    val saturated = luma + (channel - luma) * VibrancySaturation
-    val hazed = saturated + (255f - saturated) * FrostHaze
-    return hazed.roundToInt().coerceIn(0, 255)
-}
-
 private fun lerpArgb(from: Int, to: Int, t: Float): Int {
     val u = t.coerceIn(0f, 1f)
     val fr = from and 0xFF
@@ -544,9 +522,6 @@ internal fun frostSigmaDp(intensity: Int): Float {
     val normalized = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax) / BlurRadiusMax.toFloat()
     return FrostRadiusMaxDp * normalized * normalized.pow(FrostRampExponent - 1f)
 }
-
-private const val VibrancySaturation = 1.2f
-private const val FrostHaze = 0.03f
 
 private const val FillSigmaFloor = 0.25f
 private const val FillSigmaFraction = 0.3f

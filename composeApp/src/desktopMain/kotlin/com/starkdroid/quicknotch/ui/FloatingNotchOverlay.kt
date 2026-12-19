@@ -15,8 +15,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -46,13 +47,12 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -102,6 +102,9 @@ import kotlin.math.roundToInt
 import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.ImageFilter
 import org.jetbrains.skia.Paint
+import org.jetbrains.skia.RuntimeEffect
+import org.jetbrains.skia.RuntimeShaderBuilder
+import org.jetbrains.skia.SamplingMode
 import org.jetbrains.compose.resources.stringResource
 
 private fun hugCollapsedWidth(
@@ -892,36 +895,68 @@ private fun WindowsFrost(
 ) {
     val frame by blur.frame.collectAsState()
     frame?.let {
-        Image(
-            bitmap = it,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alpha = frostAlpha(strength),
-            modifier = modifier.frostGlass(sigmaPx, grainStrength)
+        Spacer(
+            modifier = modifier.frostGlass(it, sigmaPx, strength, grainStrength)
         )
     }
 }
 
-private fun Modifier.frostGlass(sigmaPx: Float, grainStrength: Float): Modifier = drawWithContent {
-    if (sigmaPx >= MinGpuBlurPx) {
-        drawIntoCanvas { canvas ->
-            val skia = canvas.nativeCanvas
-            val paint = Paint().apply {
-                imageFilter = ImageFilter.makeBlur(sigmaPx, sigmaPx, FilterTileMode.CLAMP)
-            }
-            try {
-                skia.saveLayer(null, paint)
-                try {
-                    drawContent()
-                } finally {
-                    skia.restore()
-                }
-            } finally {
-                paint.close()
-            }
+private val GlassEffect: RuntimeEffect by lazy {
+    RuntimeEffect.makeForShader(
+        """
+        uniform shader content;
+        uniform float saturation;
+        uniform float haze;
+        half4 main(float2 coord) {
+            half4 color = content.eval(coord);
+            half luma = dot(color.rgb, half3(0.2126, 0.7152, 0.0722));
+            half3 leveled = half3(luma) + (color.rgb - half3(luma)) * half(saturation);
+            half3 hazed = leveled + (half3(1.0) - leveled) * half(haze);
+            return half4(hazed, color.a);
         }
-    } else {
-        drawContent()
+        """.trimIndent()
+    )
+}
+
+private fun Modifier.frostGlass(
+    bitmap: ImageBitmap,
+    sigmaPx: Float,
+    strength: Float,
+    grainStrength: Float
+): Modifier = drawBehind {
+    val skia = drawContext.canvas.nativeCanvas
+    val imageShader = bitmap.asSkiaBitmap().makeShader(
+        FilterTileMode.CLAMP,
+        FilterTileMode.CLAMP,
+        SamplingMode.LINEAR
+    )
+    val builder = RuntimeShaderBuilder(GlassEffect)
+    builder.child("content", imageShader)
+    builder.uniform("saturation", GlassSaturation)
+    builder.uniform("haze", GlassHaze)
+    val shader = builder.makeShader()
+    val fillPaint = Paint().apply {
+        this.shader = shader
+        alpha = (frostAlpha(strength) * 255f).roundToInt().coerceIn(0, 255)
+    }
+    val layerPaint = Paint().apply {
+        if (sigmaPx >= MinGpuBlurPx) {
+            imageFilter = ImageFilter.makeBlur(sigmaPx, sigmaPx, FilterTileMode.CLAMP)
+        }
+    }
+    try {
+        skia.saveLayer(null, layerPaint)
+        try {
+            skia.drawRect(org.jetbrains.skia.Rect.makeWH(size.width, size.height), fillPaint)
+        } finally {
+            skia.restore()
+        }
+    } finally {
+        fillPaint.close()
+        layerPaint.close()
+        shader.close()
+        builder.close()
+        imageShader.close()
     }
     if (grainStrength > 0f) {
         drawRect(brush = IslandSurface.grainBrush, alpha = IslandSurface.grainAlpha(grainStrength))
@@ -930,6 +965,8 @@ private fun Modifier.frostGlass(sigmaPx: Float, grainStrength: Float): Modifier 
 
 private const val MinGpuBlurPx = 0.15f
 private const val FrostGrainScale = 0.4f
+private const val GlassSaturation = 1.2f
+private const val GlassHaze = 0.03f
 
 private fun frostAlpha(strength: Float): Float {
     val t = (strength / FrostFadeFloor).coerceIn(0f, 1f)
