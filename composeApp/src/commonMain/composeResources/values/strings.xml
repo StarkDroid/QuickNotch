@@ -17,7 +17,8 @@
     <string name="onboarding_step_of">Step %1$s of %2$s</string>
     <string name="onboarding_style_title">Notch style</string>
     <string name="onboarding_calendar_title">Calendar and weather</string>
-    <string name="onboarding_calendar_note">Read-only — your events never leave this Mac.</string>
+    <string name="onboarding_calendar_note_mac">Read-only — your events never leave this Mac.</string>
+    <string name="onboarding_calendar_note_windows">Read-only — your events never leave this Windows PC.</string>
     <string name="onboarding_permissions_title">Notifications access</string>
     <string name="onboarding_permissions_subtitle">Full Disk Access lets the notch read notifications locally for banners and the bell badge. Optional.</string>
     <string name="onboarding_permissions_granted">Full Disk Access granted — notifications are readable.</string>
@@ -180,7 +181,8 @@
     <string name="weather_cond_storm">Thunderstorm</string>
 
     <string name="system_section_title">System</string>
-    <string name="system_hint">CPU, memory, GPU, storage and network rings with the live value under each. The GPU ring appears only where the OS reports a graphics engine. Click the page to open Task Manager (Windows) or Activity Monitor (macOS).</string>
+    <string name="system_hint_mac">CPU, memory, GPU, storage and network rings with the live value under each. The GPU ring appears only where the OS reports a graphics engine. Click the page to open Activity Monitor.</string>
+    <string name="system_hint_windows">CPU, memory, GPU, storage and network rings with the live value under each. The GPU ring appears only where the OS reports a graphics engine. Click the page to open Task Manager.</string>
     <string name="system_open_monitor">Open the system task manager</string>
     <string name="system_metric_cpu">CPU</string>
     <string name="system_metric_gpu">GPU</string>

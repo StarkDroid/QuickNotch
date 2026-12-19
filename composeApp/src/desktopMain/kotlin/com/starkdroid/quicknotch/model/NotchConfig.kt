@@ -133,8 +133,8 @@ data class NotchConfig(
 
     val onboardingDone: Boolean = false,
     val surface: NotchSurface = NotchSurface.SOLID,
-    val transparentInGame: Boolean = false,
-    val blurRadius: Int = 40,
+    val transparentInGame: Boolean = true,
+    val blurRadius: Int = 20,
     val blurTint: Boolean = false,
     val widgets: WidgetsConfig = WidgetsConfig(),
     val dockScaleFactor: Float = 1.35f,

@@ -9,6 +9,8 @@ import kotlinx.coroutines.sync.withPermit
 import java.awt.Font
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -72,33 +74,88 @@ object AppIconLoader {
 
 internal fun ImageBitmap.downscaleForCache(): ImageBitmap {
     if (width <= AppIconLoader.cachedIconMaxPx && height <= AppIconLoader.cachedIconMaxPx) return this
-
-    var awt = toAwtImage()
-    while (max(awt.width, awt.height) > AppIconLoader.cachedIconMaxPx * 2) {
-        awt = awt.scaleBilinear(awt.width / 2, awt.height / 2)
-    }
+    val awt = toAwtImage()
     val longEdge = max(awt.width, awt.height)
-    if (longEdge > AppIconLoader.cachedIconMaxPx) {
-        val ratio = AppIconLoader.cachedIconMaxPx.toFloat() / longEdge
-        awt = awt.scaleBilinear(
-            (awt.width * ratio).roundToInt().coerceAtLeast(1),
-            (awt.height * ratio).roundToInt().coerceAtLeast(1)
-        )
-    }
-    return awt.toComposeImageBitmap()
+    val ratio = AppIconLoader.cachedIconMaxPx.toFloat() / longEdge
+    val tw = (awt.width * ratio).roundToInt().coerceAtLeast(1)
+    val th = (awt.height * ratio).roundToInt().coerceAtLeast(1)
+    return awt.areaDownscale(tw, th).toComposeImageBitmap()
 }
 
-private fun BufferedImage.scaleBilinear(w: Int, h: Int): BufferedImage {
-    val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-    val g = out.createGraphics()
-    try {
-        g.setRenderingHint(
-            RenderingHints.KEY_INTERPOLATION,
-            RenderingHints.VALUE_INTERPOLATION_BILINEAR
-        )
-        g.drawImage(this, 0, 0, w, h, null)
-    } finally {
-        g.dispose()
+private data class AreaSpan(
+    val start: Double,
+    val end: Double,
+    val first: Int,
+    val last: Int
+)
+
+private class AreaAxis(source: Int, target: Int) {
+    private val scale = source.toDouble() / target
+    private val limit = source - 1
+
+    fun span(index: Int): AreaSpan {
+        val start = index * scale
+        val end = start + scale
+        val first = floor(start).toInt().coerceIn(0, limit)
+        val last = ceil(end).toInt().coerceIn(first + 1, limit + 1)
+        return AreaSpan(start, end, first, last)
     }
-    return out
+}
+
+private fun BufferedImage.areaDownscale(tw: Int, th: Int): BufferedImage {
+    val sw = width
+    val sh = height
+    val src = getRGB(0, 0, sw, sh, null, 0, sw)
+    val dst = IntArray(tw * th)
+    val xAxis = AreaAxis(sw, tw)
+    val yAxis = AreaAxis(sh, th)
+    for (dy in 0 until th) {
+        val ySpan = yAxis.span(dy)
+        for (dx in 0 until tw) {
+            dst[dy * tw + dx] = averageArea(src, sw, xAxis.span(dx), ySpan)
+        }
+    }
+    return BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB).apply {
+        setRGB(0, 0, tw, th, dst, 0, tw)
+    }
+}
+
+private fun averageArea(src: IntArray, srcWidth: Int, xSpan: AreaSpan, ySpan: AreaSpan): Int {
+    var sumA = 0.0
+    var sumR = 0.0
+    var sumG = 0.0
+    var sumB = 0.0
+    var sumW = 0.0
+    for (sy in ySpan.first until ySpan.last) {
+        val wy = (minOf(ySpan.end, sy + 1.0) - maxOf(ySpan.start, sy.toDouble())).coerceAtLeast(0.0)
+        val rowOffset = sy * srcWidth
+        for (sx in xSpan.first until xSpan.last) {
+            val wx = (minOf(xSpan.end, sx + 1.0) - maxOf(xSpan.start, sx.toDouble())).coerceAtLeast(0.0)
+            val w = wx * wy
+            sumW += w
+            val p = src[rowOffset + sx]
+            val a = (p ushr 24) and 0xFF
+            val weightedAlpha = a * w
+            sumA += weightedAlpha
+            sumR += ((p shr 16) and 0xFF) * weightedAlpha
+            sumG += ((p shr 8) and 0xFF) * weightedAlpha
+            sumB += (p and 0xFF) * weightedAlpha
+        }
+    }
+    return packAverage(sumA, sumW, sumR, sumG, sumB)
+}
+
+private fun packAverage(
+    sumA: Double,
+    sumW: Double,
+    sumR: Double,
+    sumG: Double,
+    sumB: Double
+): Int {
+    if (sumA <= 0.0 || sumW <= 0.0) return 0
+    val a = (sumA / sumW).roundToInt().coerceIn(0, 255)
+    val r = (sumR / sumA).roundToInt().coerceIn(0, 255)
+    val g = (sumG / sumA).roundToInt().coerceIn(0, 255)
+    val b = (sumB / sumA).roundToInt().coerceIn(0, 255)
+    return (a shl 24) or (r shl 16) or (g shl 8) or b
 }

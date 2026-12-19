@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -87,7 +88,7 @@ internal class WindowsBackdropBlur private constructor(
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
         val normalized = intensity / BlurRadiusMax.toFloat()
-        val sigmaDp = FrostRadiusMaxDp * normalized * sqrt(normalized)
+        val sigmaDp = FrostRadiusMaxDp * normalized * normalized.pow(FrostRampExponent - 1f)
         val strength = normalized
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
@@ -124,11 +125,9 @@ internal class WindowsBackdropBlur private constructor(
         paintCover?.let { cover ->
             hole.add(Rectangle(cover.x - capX, cover.y - capY, cover.width, cover.height))
         }
-        val maxFillSigmaPx = (minOf(hole.width, hole.height) * FillSigmaFraction)
-            .coerceAtLeast(MinFillSigmaPx)
-        val fillStrength = FillScaleFloor + (1f - FillScaleFloor) * strength
-        inpaintHole(captured, cap, hole, (maxFillSigmaPx * fillStrength).coerceAtLeast(MinHoleSmoothPx * scale))
+        inpaintHole(captured, cap, hole)
         blurArgb(captured, cap, sigmaDp * scale)
+        addVibrancy(captured, cap)
         addGrain(captured, cap, strength)
         _frame.value = cropBuffer(
             pixels = captured,
@@ -175,92 +174,71 @@ internal class WindowsBackdropBlur private constructor(
             }.getOrNull()
         }
 
-    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle, fillSigmaPx: Float) {
-        val target = clampedHole(hole, cap) ?: return
-        val original = pixels.copyOf()
-        val filled = pixels.copyOf()
-        blurArgb(filled, cap, fillSigmaPx)
-        val feather = (minOf(target.width, target.height) * FeatherFraction)
-            .coerceAtLeast(MinFeatherPx)
-        val x1 = target.x + target.width
-        val y1 = target.y + target.height
-        for (y in target.y until y1) {
-            val row = y * cap.width
-            for (x in target.x until x1) {
-                val dist = minOf(x - target.x, x1 - 1 - x, y - target.y, y1 - 1 - y).toFloat()
-                val weight = (dist / feather).coerceIn(0f, 1f)
-                if (weight <= 0f) continue
-                val idx = row + x
-                val from = original[idx]
-                val to = filled[idx]
-                val r = ((from and 0xFF) * (1f - weight) + (to and 0xFF) * weight).roundToInt()
-                val g = (((from shr 8) and 0xFF) * (1f - weight) +
-                    ((to shr 8) and 0xFF) * weight).roundToInt()
-                val b = (((from shr 16) and 0xFF) * (1f - weight) +
-                    ((to shr 16) and 0xFF) * weight).roundToInt()
-                pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-            }
-        }
+    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
+        val x0 = hole.x.coerceIn(0, cap.width)
+        val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
+        val y0 = hole.y.coerceIn(0, cap.height)
+        val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
+        if (x1 <= x0 || y1 <= y0) return
+        FrostGlass.harmonic(pixels, cap, Rectangle(x0, y0, x1 - x0, y1 - y0))
     }
 
     private fun blurArgb(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
-        if (sigmaPx < 0.5f || cap.width < 3 || cap.height < 3) return
-        val scratch = IntArray(maxOf(cap.width, cap.height))
+        if (sigmaPx < 0.3f || cap.width < 3 || cap.height < 3) return
+        val count = cap.width * cap.height
+        val red = FloatArray(count)
+        val green = FloatArray(count)
+        val blue = FloatArray(count)
+        for (i in 0 until count) {
+            val p = pixels[i]
+            red[i] = (p and 0xFF).toFloat()
+            green[i] = ((p shr 8) and 0xFF).toFloat()
+            blue[i] = ((p shr 16) and 0xFF).toFloat()
+        }
+        val scratch = FloatArray(maxOf(cap.width, cap.height))
         for (box in gaussianBoxes(sigmaPx)) {
-            val r = (box - 1) / 2
-            if (r <= 0) continue
-            boxBlurH(pixels, scratch, cap, r)
-            boxBlurV(pixels, scratch, cap, r)
+            val radius = (box - 1) / 2
+            if (radius <= 0) continue
+            boxBlurH(red, scratch, cap.width, cap.height, radius)
+            boxBlurV(red, scratch, cap.width, cap.height, radius)
+            boxBlurH(green, scratch, cap.width, cap.height, radius)
+            boxBlurV(green, scratch, cap.width, cap.height, radius)
+            boxBlurH(blue, scratch, cap.width, cap.height, radius)
+            boxBlurV(blue, scratch, cap.width, cap.height, radius)
+        }
+        for (i in 0 until count) {
+            pixels[i] = OpaqueAlpha or
+                (blue[i].roundToInt().coerceIn(0, 255) shl 16) or
+                (green[i].roundToInt().coerceIn(0, 255) shl 8) or
+                red[i].roundToInt().coerceIn(0, 255)
         }
     }
 
-    private fun boxBlurH(pixels: IntArray, scratch: IntArray, cap: Rectangle, r: Int) {
-        val win = r * 2 + 1
-        for (y in 0 until cap.height) {
-            val row = y * cap.width
-            System.arraycopy(pixels, row, scratch, 0, cap.width)
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            for (k in -r..r) {
-                val v = scratch[k.coerceIn(0, cap.width - 1)]
-                sr += v and 0xFF
-                sg += (v shr 8) and 0xFF
-                sb += (v shr 16) and 0xFF
-            }
-            for (x in 0 until cap.width) {
-                pixels[row + x] = OpaqueAlpha or
-                    ((sr / win) shl 16) or ((sg / win) shl 8) or (sb / win)
-                val out = scratch[(x - r).coerceIn(0, cap.width - 1)]
-                val inn = scratch[(x + r + 1).coerceIn(0, cap.width - 1)]
-                sr += (inn and 0xFF) - (out and 0xFF)
-                sg += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
-                sb += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+    private fun boxBlurH(channel: FloatArray, scratch: FloatArray, width: Int, height: Int, radius: Int) {
+        val inverse = 1f / (radius * 2 + 1)
+        for (y in 0 until height) {
+            val row = y * width
+            System.arraycopy(channel, row, scratch, 0, width)
+            var sum = 0f
+            for (k in -radius..radius) sum += scratch[k.coerceIn(0, width - 1)]
+            for (x in 0 until width) {
+                channel[row + x] = sum * inverse
+                sum += scratch[(x + radius + 1).coerceIn(0, width - 1)] -
+                    scratch[(x - radius).coerceIn(0, width - 1)]
             }
         }
     }
 
-    private fun boxBlurV(pixels: IntArray, scratch: IntArray, cap: Rectangle, r: Int) {
-        val win = r * 2 + 1
-        for (x in 0 until cap.width) {
-            for (y in 0 until cap.height) scratch[y] = pixels[y * cap.width + x]
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            for (k in -r..r) {
-                val v = scratch[k.coerceIn(0, cap.height - 1)]
-                sr += v and 0xFF
-                sg += (v shr 8) and 0xFF
-                sb += (v shr 16) and 0xFF
-            }
-            for (y in 0 until cap.height) {
-                pixels[y * cap.width + x] = OpaqueAlpha or
-                    ((sr / win) shl 16) or ((sg / win) shl 8) or (sb / win)
-                val out = scratch[(y - r).coerceIn(0, cap.height - 1)]
-                val inn = scratch[(y + r + 1).coerceIn(0, cap.height - 1)]
-                sr += (inn and 0xFF) - (out and 0xFF)
-                sg += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
-                sb += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+    private fun boxBlurV(channel: FloatArray, scratch: FloatArray, width: Int, height: Int, radius: Int) {
+        val inverse = 1f / (radius * 2 + 1)
+        for (x in 0 until width) {
+            for (y in 0 until height) scratch[y] = channel[y * width + x]
+            var sum = 0f
+            for (k in -radius..radius) sum += scratch[k.coerceIn(0, height - 1)]
+            for (y in 0 until height) {
+                channel[y * width + x] = sum * inverse
+                sum += scratch[(y + radius + 1).coerceIn(0, height - 1)] -
+                    scratch[(y - radius).coerceIn(0, height - 1)]
             }
         }
     }
@@ -307,12 +285,149 @@ private const val OpaqueAlpha = 0xFF000000.toInt()
 
 private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
 
-private fun clampedHole(hole: Rectangle, cap: Rectangle): Rectangle? {
-    val x0 = hole.x.coerceIn(0, cap.width)
-    val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
-    val y0 = hole.y.coerceIn(0, cap.height)
-    val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
-    return if (x1 - x0 < 2 || y1 <= y0) null else Rectangle(x0, y0, x1 - x0, y1 - y0)
+private class HarmonicGrid(val target: Rectangle, val cap: Rectangle) {
+    private val step = ((maxOf(target.width, target.height) + GridLongEdge - 1) / GridLongEdge)
+        .coerceAtLeast(1)
+    val gw = (target.width / step).coerceAtLeast(MinGridEdge)
+    val gh = (target.height / step).coerceAtLeast(MinGridEdge)
+    val size = gw * gh
+}
+
+private class ColorGrid(val red: FloatArray, val green: FloatArray, val blue: FloatArray)
+
+private const val GridLongEdge = 40
+private const val MinGridEdge = 2
+private const val RelaxIterations = 160
+
+private object FrostGlass {
+    fun harmonic(pixels: IntArray, cap: Rectangle, target: Rectangle) {
+        val grid = HarmonicGrid(target, cap)
+        val channels = ColorGrid(FloatArray(grid.size), FloatArray(grid.size), FloatArray(grid.size))
+        val fixed = BooleanArray(grid.size)
+        val average = seedBoundary(pixels, grid, channels, fixed) ?: return
+        for (i in 0 until grid.size) {
+            if (fixed[i]) continue
+            channels.red[i] = average[0]
+            channels.green[i] = average[1]
+            channels.blue[i] = average[2]
+        }
+        repeat(RelaxIterations) {
+            relax(channels.red, fixed, grid)
+            relax(channels.green, fixed, grid)
+            relax(channels.blue, fixed, grid)
+        }
+        upsample(pixels, grid, channels)
+    }
+
+    private fun seedBoundary(
+        pixels: IntArray,
+        grid: HarmonicGrid,
+        channels: ColorGrid,
+        fixed: BooleanArray
+    ): FloatArray? {
+        var sumRed = 0f
+        var sumGreen = 0f
+        var sumBlue = 0f
+        var known = 0
+        for (gy in 0 until grid.gh) {
+            for (gx in 0 until grid.gw) {
+                val sample = boundarySample(pixels, grid, gx, gy) ?: continue
+                val idx = gy * grid.gw + gx
+                channels.red[idx] = (sample and 0xFF).toFloat()
+                channels.green[idx] = ((sample shr 8) and 0xFF).toFloat()
+                channels.blue[idx] = ((sample shr 16) and 0xFF).toFloat()
+                fixed[idx] = true
+                sumRed += channels.red[idx]
+                sumGreen += channels.green[idx]
+                sumBlue += channels.blue[idx]
+                known++
+            }
+        }
+        if (known == 0) return null
+        return floatArrayOf(sumRed / known, sumGreen / known, sumBlue / known)
+    }
+
+    private fun boundarySample(pixels: IntArray, grid: HarmonicGrid, gx: Int, gy: Int): Int? {
+        val onXEdge = gx == 0 || gx == grid.gw - 1
+        val onYEdge = gy == 0 || gy == grid.gh - 1
+        if (!onXEdge && !onYEdge) return null
+        val target = grid.target
+        val sx = when {
+            gx == 0 -> target.x - 1
+            gx == grid.gw - 1 -> target.x + target.width
+            else -> target.x + (gx * target.width) / grid.gw
+        }
+        val sy = when {
+            gy == 0 -> target.y - 1
+            gy == grid.gh - 1 -> target.y + target.height
+            else -> target.y + (gy * target.height) / grid.gh
+        }
+        val usable = grid.cap.contains(sx, sy) && !target.contains(sx, sy)
+        return if (usable) pixels[sy * grid.cap.width + sx] else null
+    }
+
+    private fun relax(field: FloatArray, fixed: BooleanArray, grid: HarmonicGrid) {
+        for (y in 0 until grid.gh) {
+            for (x in 0 until grid.gw) {
+                val i = y * grid.gw + x
+                if (fixed[i]) continue
+                val left = field[y * grid.gw + (x - 1).coerceIn(0, grid.gw - 1)]
+                val right = field[y * grid.gw + (x + 1).coerceIn(0, grid.gw - 1)]
+                val top = field[(y - 1).coerceIn(0, grid.gh - 1) * grid.gw + x]
+                val bottom = field[(y + 1).coerceIn(0, grid.gh - 1) * grid.gw + x]
+                field[i] = (left + right + top + bottom) * 0.25f
+            }
+        }
+    }
+
+    private fun upsample(pixels: IntArray, grid: HarmonicGrid, channels: ColorGrid) {
+        val target = grid.target
+        fun lerp(field: FloatArray, fx: Float, fy: Float): Float {
+            val x0 = floor(fx).toInt().coerceIn(0, grid.gw - 1)
+            val x1 = (x0 + 1).coerceAtMost(grid.gw - 1)
+            val y0 = floor(fy).toInt().coerceIn(0, grid.gh - 1)
+            val y1 = (y0 + 1).coerceAtMost(grid.gh - 1)
+            val tx = fx - x0
+            val ty = fy - y0
+            val top = field[y0 * grid.gw + x0] + (field[y0 * grid.gw + x1] - field[y0 * grid.gw + x0]) * tx
+            val bottom = field[y1 * grid.gw + x0] + (field[y1 * grid.gw + x1] - field[y1 * grid.gw + x0]) * tx
+            return top + (bottom - top) * ty
+        }
+        for (y in 0 until target.height) {
+            val fy = (((y + 0.5f) * grid.gh) / target.height - 0.5f).coerceIn(0f, grid.gh - 1f)
+            val row = (target.y + y) * grid.cap.width + target.x
+            for (x in 0 until target.width) {
+                val fx = (((x + 0.5f) * grid.gw) / target.width - 0.5f).coerceIn(0f, grid.gw - 1f)
+                val r = lerp(channels.red, fx, fy)
+                val g = lerp(channels.green, fx, fy)
+                val b = lerp(channels.blue, fx, fy)
+                pixels[row + x] = OpaqueAlpha or
+                    (b.roundToInt().coerceIn(0, 255) shl 16) or
+                    (g.roundToInt().coerceIn(0, 255) shl 8) or
+                    r.roundToInt().coerceIn(0, 255)
+            }
+        }
+    }}
+
+private fun addVibrancy(pixels: IntArray, cap: Rectangle) {
+    val count = cap.width * cap.height
+    for (i in 0 until count) {
+        val p = pixels[i]
+        val r = (p and 0xFF).toFloat()
+        val g = ((p shr 8) and 0xFF).toFloat()
+        val b = ((p shr 16) and 0xFF).toFloat()
+        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        val nr = glassChannel(luma, r)
+        val ng = glassChannel(luma, g)
+        val nb = glassChannel(luma, b)
+        pixels[i] = OpaqueAlpha or (nb shl 16) or (ng shl 8) or nr
+    }
+}
+
+private fun glassChannel(luma: Float, channel: Float): Int {
+    val saturated = luma + (channel - luma) * VibrancySaturation
+    val hazed = saturated + (255f - saturated) * FrostHaze
+    return hazed.roundToInt().coerceIn(0, 255)
 }
 
 private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
@@ -361,23 +476,19 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
     }
 }
 
-private const val FrostRadiusMaxDp = 8f
+private const val FrostRadiusMaxDp = 12f
+private const val FrostRampExponent = 1.25f
 
-private const val FillSigmaFraction = 0.35f
-private const val MinFillSigmaPx = 12f
-private const val FeatherFraction = 0.22f
-private const val MinFeatherPx = 6f
+private const val VibrancySaturation = 1.2f
+private const val FrostHaze = 0.03f
 
-private const val FillScaleFloor = 0.5f
-private const val MinHoleSmoothPx = 3f
-
-private const val FrostGrainDivisor = 18
-private const val GrainFloor = 0.25f
+private const val FrostGrainDivisor = 30
+private const val GrainFloor = 0.12f
 
 
 
 private const val FrostSigmaReach = 3f
-private const val FrostInflateMarginDp = 6f
+private const val FrostInflateMarginDp = 8f
 
 private const val FrostHolePadDp = 5f
 

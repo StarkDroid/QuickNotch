@@ -63,7 +63,8 @@ import com.starkdroid.quicknotch.generated.resources.waveform_hide_title
 import com.starkdroid.quicknotch.generated.resources.waveform_tint_title
 import com.starkdroid.quicknotch.generated.resources.weather_section_title
 import com.starkdroid.quicknotch.generated.resources.show_labels_title
-import com.starkdroid.quicknotch.generated.resources.system_hint
+import com.starkdroid.quicknotch.generated.resources.system_hint_mac
+import com.starkdroid.quicknotch.generated.resources.system_hint_windows
 import com.starkdroid.quicknotch.generated.resources.system_metric_battery
 import com.starkdroid.quicknotch.generated.resources.system_metric_cpu
 import com.starkdroid.quicknotch.generated.resources.system_metric_down
@@ -444,7 +445,10 @@ internal fun WidgetsTab(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = stringResource(Res.string.system_hint),
+                                text = stringResource(
+                                    if (HostPlatform.isMac) Res.string.system_hint_mac
+                                    else Res.string.system_hint_windows
+                                ),
                                 style = AppTypography.bodySmall,
                                 color = TextSecondary,
                                 fontSize = 11.5.sp,

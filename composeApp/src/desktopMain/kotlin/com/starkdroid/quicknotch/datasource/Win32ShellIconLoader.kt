@@ -378,15 +378,8 @@ object Win32ShellIconLoader {
                 }
             }
 
+            normalizeIconPixels(rawPixels, hasAlpha)
             val bufferedImage = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-            if (!hasAlpha) {
-                for (i in rawPixels.indices) {
-                    val rgb = rawPixels[i] and 0x00FFFFFF
-                    if (rgb != 0) {
-                        rawPixels[i] = (0xFF shl 24) or rgb
-                    }
-                }
-            }
             bufferedImage.setRGB(0, 0, width, height, rawPixels, 0, width)
 
             GDI32.INSTANCE.SelectObject(memDC, oldBmp)
@@ -411,6 +404,10 @@ object Win32ShellIconLoader {
             g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
             g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            g2d.setRenderingHint(
+                RenderingHints.KEY_ALPHA_INTERPOLATION,
+                RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY
+            )
             val tempImage = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
             val tempG2d = tempImage.createGraphics()
             icon.paintIcon(null, tempG2d, 0, 0)
@@ -422,4 +419,28 @@ object Win32ShellIconLoader {
         return bufferedImage.toComposeImageBitmap()
     }
 
+}
+
+private fun normalizeIconPixels(pixels: IntArray, hasAlpha: Boolean) {
+    if (!hasAlpha) {
+        for (i in pixels.indices) {
+            val rgb = pixels[i] and 0x00FFFFFF
+            if (rgb != 0) pixels[i] = (0xFF shl 24) or rgb
+        }
+        return
+    }
+    for (i in pixels.indices) {
+        val pixel = pixels[i]
+        val alpha = (pixel ushr 24) and 0xFF
+        pixels[i] = when {
+            alpha == 0 -> 0
+            alpha == 255 -> pixel
+            else -> {
+                val r = (((pixel and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                val g = ((((pixel shr 8) and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                val b = ((((pixel shr 16) and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                (alpha shl 24) or (b shl 16) or (g shl 8) or r
+            }
+        }
+    }
 }

@@ -588,6 +588,7 @@ internal fun FloatingNotchOverlay(
                 if (frostBlur != null) {
                     WindowsFrost(
                         blur = frostBlur,
+                        strength = blurIntensity / BlurRadiusMax.toFloat(),
                         modifier = Modifier.matchParentSize()
                     )
                     if (config.blurTint) {
@@ -875,6 +876,7 @@ internal fun FloatingNotchOverlay(
 @Composable
 private fun WindowsFrost(
     blur: WindowsBackdropBlur,
+    strength: Float,
     modifier: Modifier = Modifier
 ) {
     val frame by blur.frame.collectAsState()
@@ -883,10 +885,19 @@ private fun WindowsFrost(
             bitmap = it,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alpha = frostAlpha(strength),
             modifier = modifier
         )
     }
 }
+
+private fun frostAlpha(strength: Float): Float {
+    val t = (strength / FrostFadeFloor).coerceIn(0f, 1f)
+    return FrostMinAlpha + (1f - FrostMinAlpha) * t * t * (3f - 2f * t)
+}
+
+private const val FrostMinAlpha = 0.22f
+private const val FrostFadeFloor = 0.3f
 
 private fun Modifier.animatedIslandSize(
     width: State<Dp>,

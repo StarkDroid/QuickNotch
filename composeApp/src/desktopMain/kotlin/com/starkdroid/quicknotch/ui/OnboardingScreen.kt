@@ -49,8 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,7 +70,8 @@ import com.starkdroid.quicknotch.generated.resources.onboarding_agents_subtitle
 import com.starkdroid.quicknotch.generated.resources.onboarding_agents_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_apps_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_back
-import com.starkdroid.quicknotch.generated.resources.onboarding_calendar_note
+import com.starkdroid.quicknotch.generated.resources.onboarding_calendar_note_mac
+import com.starkdroid.quicknotch.generated.resources.onboarding_calendar_note_windows
 import com.starkdroid.quicknotch.generated.resources.onboarding_calendar_title
 import com.starkdroid.quicknotch.generated.resources.onboarding_chapter_agents
 import com.starkdroid.quicknotch.generated.resources.onboarding_chapter_day
@@ -567,6 +570,8 @@ private fun OnboardingDockRow(favorites: List<AppItem>) {
                     Image(
                         bitmap = bitmap,
                         contentDescription = app.name,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.Medium,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -1147,7 +1152,10 @@ private fun DayConnectCard(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = stringResource(Res.string.onboarding_calendar_note),
+            text = stringResource(
+                if (HostPlatform.isMac) Res.string.onboarding_calendar_note_mac
+                else Res.string.onboarding_calendar_note_windows
+            ),
             style = AppTypography.bodySmall,
             color = TextMuted,
             textAlign = TextAlign.Center

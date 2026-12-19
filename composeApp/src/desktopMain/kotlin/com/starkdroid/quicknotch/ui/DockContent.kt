@@ -594,7 +594,7 @@ private fun DockIcon(
                     bitmap = bitmap,
                     contentDescription = app.name,
                     contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
+                    filterQuality = FilterQuality.Medium,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

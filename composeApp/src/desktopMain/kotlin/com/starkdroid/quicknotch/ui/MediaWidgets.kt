@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,10 +59,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,6 +188,7 @@ internal fun VinylDisc(
                 bitmap = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Medium,
                 modifier = if (detailed) {
                     Modifier
                         .size(size * 0.79f)
@@ -245,8 +247,9 @@ internal fun MarqueeText(
     lineHeight: TextUnit = TextUnit.Unspecified
 ) {
     val measurer = rememberTextMeasurer()
-    val textStyle = remember(color, fontSize, fontWeight, lineHeight) {
-        TextStyle(
+    val baseStyle = LocalTextStyle.current
+    val textStyle = remember(baseStyle, color, fontSize, fontWeight, lineHeight) {
+        baseStyle.copy(
             color = color,
             fontSize = fontSize,
             fontWeight = fontWeight,
