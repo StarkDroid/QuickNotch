@@ -61,34 +61,22 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val DeviceBatteryPreviewLevel = 58
 
-/** Fixed width for every QuickView indicator tile, at any window size. */
 private val IndicatorTileWidth = 92.dp
 
 @Composable
 internal fun DockSizingTab(
     repository: FavoritesRepository
 ) {
-    // The tab owns its config subscription so a slider drag (or any other
-    // config write) recomposes only this tab — never the settings screen or
-    // the other tabs.
     val config by repository.config.collectAsState()
     val onUpdate: ((NotchConfig) -> NotchConfig) -> Unit = { transform ->
         repository.updateConfig(transform)
     }
 
 
-    // A desktop has no battery; only offer the device-battery toggle where it
-    // can actually do something.
     val hasDeviceBattery by SystemBattery.hasBattery.collectAsState()
 
-    // Live unread count drives the notification helper row below the indicator
-    // grid: null on macOS means Full Disk Access is still missing, so the row
-    // offers the Grant button that opens the Privacy & Security pane. Once the
-    // store is readable there is nothing left to configure, so the row hides.
     val notificationCount by NotificationCount.count.collectAsState()
     val notificationNeedsPermission = HostPlatform.isMac && notificationCount == null
-    // Re-check when this surfaces without access, so returning from the
-    // grant pane clears the banner as soon as the store becomes readable.
     LaunchedEffect(notificationNeedsPermission) {
         if (notificationNeedsPermission) NotificationCount.poke()
     }
@@ -106,8 +94,6 @@ internal fun DockSizingTab(
                         stringResource(Res.string.notch_style)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    // Both dropdowns carry short values, so they share one row
-                    // instead of stacking; the blur controls below stay full width.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -159,9 +145,6 @@ internal fun DockSizingTab(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // One wrapping flow of fixed-size tiles: every tile keeps
-                    // the same width at any window size — wider windows fit
-                    // more per line, narrower ones wrap to the next line.
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -207,8 +190,6 @@ internal fun DockSizingTab(
                                 onUpdate { it.copy(widgets = it.widgets.copy(showCollapsedNotifications = checked)) }
                             }
                         )
-                        // Collapsed-only elements whose widgets keep their own
-                        // expanded pages: these switches only govern the pill.
                         IndicatorToggleBox(
                             title = stringResource(Res.string.weather_section_title),
                             icon = AppIcons.WbSunny,
@@ -266,9 +247,6 @@ internal fun DockSizingTab(
                         }
                     )
 
-                    // Sample banner on demand: publishes straight to the notch
-                    // bus, so it shows even before any real notification arrives
-                    // (and without Full Disk Access, which only gates mirroring).
                     if (config.widgets.showNotificationBanners) {
                         val testApp = stringResource(Res.string.app_name)
                         val testTitle = stringResource(Res.string.test_notification_title)
@@ -291,9 +269,6 @@ internal fun DockSizingTab(
                         )
                     }
 
-                    // Shown whenever a notification feature is on without the
-                    // access it needs (bell or banners) — including right after
-                    // toggling one on, or after skipping it in onboarding.
                     if ((config.widgets.showCollapsedNotifications ||
                         config.widgets.showNotificationBanners) && notificationNeedsPermission) {
                         Spacer(modifier = Modifier.height(14.dp))
@@ -309,8 +284,6 @@ internal fun DockSizingTab(
             }
         }
 
-        // Date/time visibility lives in QuickView Indicators above; this card
-        // only customises whichever pieces are on, and disappears when both are off.
         if (config.clockDate || config.clockTime) {
             item {
                 TabEntrance(index = 2) {

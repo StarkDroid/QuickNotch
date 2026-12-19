@@ -5,12 +5,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object InstalledAppsScanner {
-    // Cached: the scan is slow on Windows (registry + shell calls) and only changes when apps do.
     @Volatile
     private var cached: List<AppItem>? = null
     private val scanMutex = Mutex()
 
-    /** True until the first (uncached) scan completes; lets UI skip the spinner. */
     val isScanPending: Boolean get() = cached == null
 
     suspend fun scanAllInstalledApps(): List<AppItem> {

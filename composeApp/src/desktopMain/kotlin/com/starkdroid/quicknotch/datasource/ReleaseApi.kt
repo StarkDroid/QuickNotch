@@ -19,19 +19,13 @@ data class UpdateAsset(
     val sha256: String? = null
 )
 
-/** A release the updater is allowed to act on. */
 data class LatestRelease(
     val version: String,
     val pageUrl: String,
     val assets: List<UpdateAsset>,
-    /** The release's own `changelog.json`, so the feed URL never has to guess. */
     val changelogUrl: String? = null
 )
 
-/**
- * Everything that talks to the GitHub releases API, kept out of [AppUpdates].
- * A release is managed only when it carries `changelog.json`, which stops a pre-changelog tag from looking newer.
- */
 object ReleaseApi {
 
     const val OWNER = "StarkDroid"
@@ -61,15 +55,12 @@ object ReleaseApi {
         }
         if (!response.status.isSuccess()) return@runCatching null
 
-        // The list, not `/releases/latest`: a pre-changelog tag can sort
-        // above the managed releases, so take the first managed entry.
         val payload = json.decodeFromString<List<GitHubRelease>>(response.bodyAsText())
         payload.firstNotNullOfOrNull { it.toLatest() }
     }.getOrNull()
 
     private fun GitHubRelease.toLatest(): LatestRelease? {
         val mapped = assets.map { UpdateAsset(it.name, it.downloadUrl, it.size) }
-        // The changelog asset is the "managed by the workflow" marker.
         val changelog = mapped.firstOrNull { it.name == CHANGELOG }
         return if (draft || prerelease || changelog == null) {
             null
@@ -83,7 +74,6 @@ object ReleaseApi {
         }
     }
 
-    /** The package for this host, or null when the release has no build for it. */
     fun assetFor(release: LatestRelease): UpdateAsset? = if (HostPlatform.isMac) {
         macAsset(release)
     } else {
@@ -91,7 +81,6 @@ object ReleaseApi {
             ?: release.assets.firstOrNull { it.name.endsWith(".exe", ignoreCase = true) }
     }
 
-    /** Two DMGs ship per release (`-arm64` / `-x64`); an unlabelled DMG counts as universal. */
     private fun macAsset(release: LatestRelease): UpdateAsset? {
         val images = release.assets.filter { it.name.endsWith(".dmg", ignoreCase = true) }
         if (images.isEmpty()) return null
@@ -108,10 +97,6 @@ object ReleaseApi {
             ?: images.first()
     }
 
-    /**
-     * Reads the SHA-256 for [assetName] from the release's checksum file; a missing file is not fatal,
-     * a present one is always enforced.
-     */
     suspend fun checksumFor(release: LatestRelease, assetName: String): String? = runCatching {
         val checksums = release.assets.firstOrNull { it.name == CHECKSUMS } ?: return@runCatching null
         val response = client.get(checksums.url) {
@@ -144,10 +129,6 @@ object ReleaseApi {
     )
 }
 
-/**
- * Semver comparison for x.y.z tags; a malformed component counts as zero, since the updater must
- * never take the app down over a tag it does not understand.
- */
 object AppVersions {
 
     fun isNewer(candidate: String, current: String): Boolean =

@@ -45,7 +45,6 @@ object MacStartupManager {
         val command = info.command().orElse(null) ?: return emptyList()
         val args = info.arguments().orElse(emptyArray()).toList()
         val packagedApp = findEnclosingAppBundle(File(command))
-        // The marker keeps a boot auto-start tray-quiet while a manual launch opens Settings.
         return if (packagedApp != null) {
             listOf("/usr/bin/open", "-a", packagedApp.absolutePath, "--args", StartupManager.LAUNCHED_AT_LOGIN_ARG)
         } else {

@@ -15,11 +15,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
-/**
- * FPS from PresentMon on Windows, one 2 s capture every 6 s. macOS and
- * an install without the binary get no FPS cell rather than a made-up
- * number.
- */
 object FpsProbe {
 
     private const val CaptureSeconds = 2
@@ -41,10 +36,8 @@ object FpsProbe {
     @Volatile
     private var captureFailureLogged = false
 
-    /** One PresentMon capture at a time; a restarting effect must not race itself. */
     private val captureLock = Mutex()
 
-    /** Resolves the packaged binary once; a missing file is a normal install. */
     private fun executable(): File? {
         if (!resolved) {
             executable = if (HostPlatform.isWindows) {
@@ -62,11 +55,6 @@ object FpsProbe {
         return executable
     }
 
-    /**
-     * Samples the session's frame rate until the caller's coroutine is
-     * cancelled (a new game, or no game at all). The reading is cleared on the
-     * way out so a game exit never leaves a stale number in the HUD.
-     */
     suspend fun follow(session: GameSession?) {
         try {
             val pid = session?.pid
@@ -82,16 +70,7 @@ object FpsProbe {
     }
 
     private fun readWith(exe: File, pid: Int): Int? {
-        // The bundled/tested PresentMon is 2.6.0, which uses the double-dash
-        // options. Do not retry with the 1.x single-dash spelling on "no
-        // frames": a valid CSV with no frames means the game is not presenting,
-        // and an alternate run could capture every process and show a bogus FPS.
         val p = "--"
-        // Redirect to a file, not a pipe: a 2 s capture at a high frame rate
-        // easily exceeds the pipe buffer, and SystemMetrics.runProcess reads
-        // stdout only after waitFor — PresentMon would block on write and the
-        // capture would time out with no FPS. The file also keeps the stderr
-        // diagnostic when PresentMon refuses the session.
         val outputFile = runCatching {
             File.createTempFile("quicknotch-presentmon-", ".csv")
         }.getOrNull() ?: return null
@@ -132,12 +111,6 @@ object FpsProbe {
         }
     }
 
-    /**
-     * PresentMon writes UTF-16LE on Windows (BOM FF FE); older builds may
-     * write UTF-8. `File.readText()` defaults to UTF-8 and turns every ASCII
-     * character into a NUL-separated pair, so the header search never finds
-     * `MsBetweenPresents`. Decode by BOM instead.
-     */
     private fun readCapture(file: File): String {
         val bytes = file.readBytes()
         return when {
@@ -152,7 +125,6 @@ object FpsProbe {
         }
     }
 
-    /** One diagnostic per failure run; the next success re-arms it. */
     private fun logCaptureFailure(pid: Int, output: String, outputFile: File) {
         captureFailureLogged = true
         runCatching {
@@ -175,14 +147,7 @@ object FpsProbe {
         )
     }
 
-    /**
-     * Header-driven CSV parse: msBetweenPresents is the same in 1.x and 2.x;
-     * non-positive rows are skipped.
-     */
     internal fun averageFps(csv: String): Int? {
-        // PresentMon writes a UTF-8 BOM on stdout, and a warning line can
-        // precede the header; find the real header by its column name instead
-        // of assuming the first comma-bearing line is it.
         val lines = csv.lineSequence()
             .map { it.removePrefix("\uFEFF") }
             .filter { it.isNotBlank() }
@@ -198,7 +163,6 @@ object FpsProbe {
         } else {
             emptyList()
         }
-        // Two rows minimum: one frame time is a point, not a rate.
         val mean = if (frameTimes.size >= 2) frameTimes.average() else null
         return mean?.takeIf { it > 0.0 }?.let { (1_000.0 / it).roundToInt().coerceIn(1, 1_000) }
     }

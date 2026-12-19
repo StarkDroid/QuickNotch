@@ -10,14 +10,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.roundToInt
 
-/**
- * Reads the plan limits each agent service keeps on this Mac, one binding
- * percentage per agent. Claude's desktop app records its plan percentages;
- * Codex writes its rate-limit windows into each session log. OpenCode, Cursor
- * and Gemini only report usage server-side, so they answer null rather than
- * inventing a limit. Everything here is best-effort file reading: a missing,
- * stale or unknown file just means no ring.
- */
 internal object AgentPlanLimits {
 
     private const val ScanIntervalMs = 60_000L
@@ -33,22 +25,13 @@ internal object AgentPlanLimits {
     private var codexModified = Long.MIN_VALUE
     private var codexPercent: Int? = null
 
-    /** The binding used percent of the agent's own windows, or null when unknown. */
     fun percent(kind: AiAgentKind): Int? = when (kind) {
         AiAgentKind.CLAUDE_CODE -> claudePercent()
         AiAgentKind.CODEX -> codexPercent()
         else -> null
     }
 
-    // ---------- Claude ----------
 
-    /**
-     * `plan-usage-history.json` keeps a month of samples, each a timestamp and
-     * a percent per window (`fh` five-hour session, `sd` weekly, `so`/`sn`
-     * model-scoped weeks). The newest sample is used while it can still say
-     * something: a session reading expires with its five hours, a weekly one
-     * after a day without a renewal date to reason about.
-     */
     private fun claudePercent(): Int? {
         val file = if (HostPlatform.isMac) {
             File(homeDir(), "Library/Application Support/Claude/plan-usage-history.json")
@@ -72,7 +55,6 @@ internal object AgentPlanLimits {
         }?.jsonObject ?: return null
         val at = newest["t"]?.jsonPrimitive?.longOrNull ?: return null
         val age = System.currentTimeMillis() - at
-        // v1 kept its windows beside the time; v2 nests them under u.
         val values = newest["u"]?.jsonObject ?: newest
         val session = values["fh"]?.jsonPrimitive?.doubleOrNull?.takeIf { age < SessionWindowMs }
         val weekly = listOf("sd", "so", "sn").mapNotNull { key ->
@@ -81,9 +63,7 @@ internal object AgentPlanLimits {
         return listOfNotNull(session, weekly).maxOrNull()?.roundToInt()?.coerceIn(0, 100)
     }
 
-    // ---------- Codex ----------
 
-    /** The newest session log, scanned at most once a minute, carries the latest windows. */
     private fun codexPercent(): Int? {
         val now = System.currentTimeMillis()
         if (now - codexScanAt >= ScanIntervalMs) {
@@ -102,12 +82,6 @@ internal object AgentPlanLimits {
         return codexPercent
     }
 
-    /**
-     * Each `token_count` event repeats `rate_limits` with `primary` and
-     * `secondary` windows (`used_percent`), or a Business account's own
-     * individual allowance as `remaining_percent`. The tightest window is the
-     * one the ring shows.
-     */
     private fun readCodexLimit(file: File): Int? {
         val text = readTail(file)
         val marker = text.lastIndexOf("\"rate_limits\"")
@@ -139,7 +113,6 @@ internal object AgentPlanLimits {
         }
     }
 
-    /** The `{...}` object starting at [start], tolerant of braces inside strings. */
     private fun balancedObjectAt(text: String, start: Int): String? {
         var depth = 0
         var inString = false
@@ -168,7 +141,6 @@ internal object AgentPlanLimits {
         return null
     }
 
-    // ---------- files ----------
 
     private fun homeDir(): File = File(System.getProperty("user.home"))
 

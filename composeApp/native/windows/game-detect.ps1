@@ -1,40 +1,7 @@
-#
-#  game-detect.ps1
-#
-#  Fullscreen-game detector for the gaming quickview. Long-lived by design:
-#  it compiles its P/Invoke surface once (Add-Type is a ~1 s csc.exe run in
-#  PowerShell 5.1) and then prints one line per tick on stdout:
-#
-#      1|<process name>|<pid>     a fullscreen game owns the screen
-#      0||                       nothing fullscreen right now
-#
-#  Spawning this per probe was the obvious shape and the wrong one: Add-Type
-#  costs more than the probe interval, so a per-tick spawn would burn a fifth
-#  of a core for the app's whole life. One process, one compile, one cheap
-#  loop instead. The app reads the lines and kills the process on shutdown;
-#  as a backstop the loop exits on its own once the parent JVM is gone, so a
-#  crashed app can never leave a PowerShell behind.
-#
-#  Two signals, because borderless and exclusive fullscreen look nothing
-#  alike:
-#
-#    - the foreground window's rect against its monitor's rect (borderless
-#      fullscreen, the common modern case), and
-#    - SHQueryUserNotificationState == QUNS_RUNNING_D3D_FULL_SCREEN (3),
-#      which Windows sets for an exclusive Direct3D swap chain even when the
-#      window rect lies.
-#
-#  Shell surfaces (desktop, taskbar, Start, alt-tab, the Win11 desktop host)
-#  and Explorer itself are excluded: the desktop is a layer-0 window covering
-#  the screen too, and it must never read as a game.
-#
 
 param(
-    # Parent JVM pid: the loop exits when it disappears. 0 disables the check
-    # (manual runs).
     [int]$ParentPid = 0,
     [int]$IntervalMs = 1500,
-    # One probe and exit — for poking at this by hand.
     [switch]$Once
 )
 
@@ -121,7 +88,6 @@ function Get-GameLine {
         $process = $null
         try { $process = [System.Diagnostics.Process]::GetProcessById($ownerPid) } catch { return '0||' }
         if ($null -eq $process) { return '0||' }
-        # Explorer owns the desktop/taskbar windows; our own overlay is never a game.
         if ($process.ProcessName -eq 'explorer' -or $process.ProcessName -eq 'QuickNotch') { return '0||' }
 
         $rect = New-Object QnGameWatch+RECT
@@ -129,8 +95,6 @@ function Get-GameLine {
 
         $info = New-Object QnGameWatch+MONITORINFO
         $info.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($info)
-        # MONITOR_DEFAULTTONEAREST = 2: a game's window is on some monitor even
-        # when it spans two, and the nearest one is the one it mostly covers.
         $monitor = [QnGameWatch]::MonitorFromWindow($hwnd, 2)
         $hasMonitor = [QnGameWatch]::GetMonitorInfo($monitor, [ref]$info)
 
@@ -151,7 +115,6 @@ function Get-GameLine {
         }
         return '0||'
     } catch {
-        # A detector that cannot answer must never invent a game.
         return '0||'
     }
 }

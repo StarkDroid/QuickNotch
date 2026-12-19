@@ -39,9 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
-import com.starkdroid.quicknotch.generated.resources.music_volume
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaSession
 import com.starkdroid.quicknotch.media.PlaybackState
@@ -49,15 +47,9 @@ import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.VisualiserStyle
 import com.starkdroid.quicknotch.weather.WeatherData
-import com.starkdroid.quicknotch.model.WaveformTint
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.media.IslandNotice
-import org.jetbrains.compose.resources.stringResource
 
-/**
- * Collapsed island: live media, idle clock with optional rings. The drag
- * style shows a grabber.
- */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun QuickView(
@@ -65,7 +57,6 @@ internal fun QuickView(
     surface: NotchSurface,
     media: MediaSession?,
     volumePercent: Int?,
-    /** Master mute flag; null when unreadable, which reads as "not muted". */
     volumeMuted: Boolean? = null,
     battery: AudioDeviceBattery?,
     deviceBattery: SystemBattery?,
@@ -73,62 +64,29 @@ internal fun QuickView(
     showVolume: Boolean,
     showBattery: Boolean,
     showDeviceBattery: Boolean,
-    /**
-     * Equalizer bars under the title (live media only, collapsed only). The
-     * caller also hides the outside progress border while this is on, so the
-     * bars get the pill's full attention.
-     */
     showWaveform: Boolean = false,
-    /** Album-art-derived or white; see [WaveformTint]. */
     waveformColor: Color = WaveformWhite,
-    /** Which bar geometry the collapsed visualiser draws; see [VisualiserStyle]. */
     visualiserStyle: VisualiserStyle = VisualiserStyle.WAVEFORM,
-    /**
-     * Waveform-only layout: the song name is dropped and the analyser takes the
-     * whole title frame, so the live pill reads as disc + bars + level rings.
-     */
     waveformHidesTitle: Boolean = false,
-    /**
-     * Live event title for the ticker and the day's count for the badge; both
-     * are optional.
-     */
     showCalendar: Boolean = false,
     calendarEvent: String? = null,
     calendarEventCount: Int = 0,
-    /**
-     * Current-conditions chip (collapsed idle pill only): condition glyph +
-     * temperature left of the date. Null until a forecast loads, which hides
-     * the chip rather than showing a false reading.
-     */
     showWeather: Boolean = false,
     weather: WeatherData? = null,
     fahrenheit: Boolean = false,
-    /** Shared-element morph modifiers for the live-activity disc/title/rings. */
     discModifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     volumeRingModifier: Modifier = Modifier,
     batteryRingModifier: Modifier = Modifier,
-    /** Last-used AI agent for the collapsed ring; null when none is known. */
     aiAgent: AiAgentSnapshot? = null,
-    /**
-     * Transient notification banner (agent finished, mirrored OS notice).
-     * While present it owns the pill, ahead of media, the calendar ticker
-     * and the drag handle; hovering expands into its preview page.
-     */
     notice: IslandNotice? = null,
     clock: ClockPrefs,
-    /**
-     * Reports the width of wrapping branches only; measuring the fill branches
-     * would read the island into itself.
-     */
     onWrapWidthChange: (Dp?) -> Unit = {},
 ) {
     Box(modifier = Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         if (notice != null) {
             IslandNoticeBanner(notice = notice, surface = surface)
         } else if (style == NotchStyle.DRAG_HANDLE) {
-            // A single slim grabber line — the whole point of the handle is to
-            // stay out of the way until it is pulled open.
             Box(
                 modifier = Modifier
                     .size(width = 36.dp, height = 4.dp)
@@ -136,28 +94,19 @@ internal fun QuickView(
                     .background(handleTint(surface))
             )
         } else if (media != null) {
-            // Disc left, title centred, volume and device battery right; the pill is
-            // not interactive, so no transport here.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 6dp of edge air: at 2dp the disc and the right-hand
-                    // rings sat visually welded to the pill's outline.
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                // Same vinyl treatment as the expanded page's disc — art on a
-                // grooved disc with a spindle hub, gently rotating while
-                // playing — so the two morph without a style change mid-flight.
                 VinylDisc(
                     art = media.artwork,
                     playing = media.state == PlaybackState.PLAYING,
                     size = 20.dp,
                     modifier = discModifier
                 )
-                // The title shares the rings' 22dp frame; with the waveform on, title and
-                // bars stack inside it.
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -165,11 +114,6 @@ internal fun QuickView(
                     contentAlignment = Alignment.Center
                 ) {
                     if (showWaveform && waveformHidesTitle) {
-                        // No title, no band split: the analyser owns the frame,
-                        // 18dp of it (a hair under the full 22 so the capsules
-                        // still breathe inside the pill). The Box centre-aligns
-                        // it, so the bars sit on the same centreline as the disc
-                        // and the rings.
                         MusicWaveform(
                             playing = media.state == PlaybackState.PLAYING,
                             color = waveformColor,
@@ -216,25 +160,24 @@ internal fun QuickView(
                     if (showCalendar) {
                         CalendarDayIndicator(count = calendarEventCount)
                     }
-                    if (showVolume && volumePercent != null) {
-                        VolumeLevelRing(
+                    val hasLevelRing = (showVolume && volumePercent != null) ||
+                        (showBattery && battery != null)
+                    if (hasLevelRing) {
+                        NowPlayingLevelRings(
                             volumePercent = volumePercent,
-                            muted = volumeMuted == true,
-                            contentDescription = stringResource(Res.string.music_volume),
-                            modifier = volumeRingModifier.size(22.dp)
+                            volumeMuted = volumeMuted,
+                            battery = battery,
+                            ringSize = 22.dp,
+                            interactive = false,
+                            showVolume = showVolume,
+                            showBattery = showBattery,
+                            volumeRingModifier = volumeRingModifier,
+                            batteryRingModifier = batteryRingModifier
                         )
-                    }
-                    if (showBattery && battery != null) {
-                        AudioBatteryRing(battery, batteryRingModifier.size(22.dp))
                     }
                 }
             }
         } else if (calendarEvent != null) {
-            // A calendar event takes the middle slot while it is live, so an
-            // idle pill still reads as the clock row it always was —
-            // just with the meeting's name scrolling in the space the clock
-            // used. Sits below the media branch deliberately: music playing
-            // always wins the pill, and the ticker waits its turn.
             MarqueeText(
                 text = calendarEvent,
                 color = LevelRingGlyph,
@@ -246,8 +189,6 @@ internal fun QuickView(
                     .padding(horizontal = 2.dp)
             )
         } else {
-            // Idle row: date/time render only when enabled; with both
-            // off the row is indicators only, no dot placeholders.
             WrapWidthReporter(onWrapWidthChange = onWrapWidthChange) {
                 IdleClockRow(
                     clock = clock,
@@ -265,10 +206,6 @@ internal fun QuickView(
     }
 }
 
-/**
- * Reports a wrapping row's content width, including its insets, to the
- * island sizer.
- */
 @Composable
 private fun WrapWidthReporter(
     onWrapWidthChange: (Dp?) -> Unit,
@@ -285,10 +222,6 @@ private fun WrapWidthReporter(
     }
 }
 
-/**
- * Local 250 ms clock; keeping it here stops the 4 Hz tick from recomposing
- * the overlay.
- */
 @Composable
 internal fun rememberMediaNowMs(playing: Boolean): Long {
     var nowMs by remember { mutableStateOf(System.nanoTime() / 1_000_000L) }
@@ -301,50 +234,32 @@ internal fun rememberMediaNowMs(playing: Boolean): Long {
     return nowMs
 }
 
-/** Island corner rule plus the wrapper margin the progress ring straddles. */
 internal data class NotchOutlineSpec(
-    /** Bottom-corner radius of the island shape; mirrors [notchShape]. */
     val radius: Dp,
-    /** Capsule styles round the top corners too; the flush style keeps them square. */
     val roundTop: Boolean,
-    /**
-     * Transparent margin around the island the ring's canvas sits in: the ring
-     * straddles the island's edge — half over the island, half over the margin
-     * — instead of insetting inside the clip.
-     */
     val outerPad: Dp = 0.dp
 )
 
-/** A soft follow for the 250 ms progress clock; no overshoot on playback. */
 private val ProgressOutlineSpring = spring(
     dampingRatio = 0.9f,
     stiffness = 120f,
     visibilityThreshold = 0.0005f
 )
 
-/** Playback progress tracing the island's own outline, owning its 250 ms clock. */
 @Composable
 internal fun NotchProgressOutlineForSession(
     session: MediaSession,
-    /** Album-art color (or the live accent with no cover); the border's ink. */
     accent: Color,
-    /** Island corner rule + the wrapper margin the ring straddles. */
     spec: NotchOutlineSpec,
     modifier: Modifier = Modifier
 ) {
     val nowMs = rememberMediaNowMs(session.state == PlaybackState.PLAYING)
     val target = session.progressFraction(nowMs).coerceIn(0f, 1f)
-    // Gradual sweep: the 250 ms clock steps discretely, so a soft spring eases
-    // each step into the next. Read ONLY inside the draw lambda below, so the
-    // animation schedules redraws of this one Canvas and never recomposes
-    // anything — not even this leaf.
     val eased by animateFloatAsState(
         targetValue = target,
         animationSpec = ProgressOutlineSpring,
         label = "progressOutline"
     )
-    // Plain overlay, no pointer modifiers: contributes no hit node (pitfall 24),
-    // and draws nothing of its own besides the outline stroke.
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawNotchProgress(spec, eased, accent)
@@ -360,9 +275,6 @@ private fun DrawScope.drawNotchProgress(
 ) {
     val f = fraction
     if (f <= 0f) return
-    // The stroke rides centred on the island's edge: the island's own clip
-    // would cut the outer half, so this canvas lives in the padded wrapper as
-    // the island's sibling, with the island's top-left at (pad, 0).
     val strokePx = 2.dp.toPx()
     val padPx = spec.outerPad.toPx()
     val w = size.width - padPx * 2f
@@ -370,18 +282,12 @@ private fun DrawScope.drawNotchProgress(
     if (w <= 0f || h <= 0f) return
     val ox = padPx
     val capsule = spec.roundTop
-    // The flush notch keeps its top corners square and rounds only the bottom
-    // corners, proportionally to the island, exactly as in notchShape; capsule
-    // styles use their fixed shape radius.
     val r = if (capsule) {
         spec.radius.toPx().coerceAtLeast(0f)
     } else {
         (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtLeast(0f)
     }
     val top = if (capsule) r else 0f
-    // Perimeter from the island's top-left clockwise; bottom quarters sweep
-    // negative. The flush style starts and ends at the top corners, so the
-    // ring traces the visible silhouette instead of the screen edge.
     val path = Path().apply {
         moveTo(ox, top)
         lineTo(ox, h - r)
@@ -400,8 +306,6 @@ private fun DrawScope.drawNotchProgress(
         )
         lineTo(ox + w, top)
     }
-    // Analytic length for the dash: straights plus the two bottom corner arcs
-    // (a half circle), plus the top straight for capsules.
     val straights = 2f * (h - top - r) + (w - 2f * r)
     val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
     drawPath(

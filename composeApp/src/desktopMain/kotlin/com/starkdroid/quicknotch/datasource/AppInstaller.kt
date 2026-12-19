@@ -2,14 +2,8 @@ package com.starkdroid.quicknotch.datasource
 
 import java.io.File
 
-/**
- * Replaces the running install with a downloaded package.
- * jpackage upgrades its own app (MSI upgrade UUID, DMG bundle rsync), and a process cannot
- * replace files it runs from, so a detached script waits for this PID and installs.
- */
 object AppInstaller {
 
-    /** Set only by a jpackage launcher; a Gradle-run JVM has no path and must never replace itself. */
     private val packagedPath: String? =
         System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
@@ -63,7 +57,6 @@ object AppInstaller {
             .start()
     }
 
-    /** `/Applications/QuickNotch.app` (or wherever this copy lives). */
     private fun appBundle(): File? {
         var cursor = packagedPath?.let(::File)
         while (cursor != null && !cursor.name.endsWith(".app", ignoreCase = true)) {

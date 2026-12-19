@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +49,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
-/** Ring diameter on the System page — a hair larger than the pill's 22dp rings. */
 private val SystemRingSize = 34.dp
 
-/** Which System tiles the user enabled (Settings → Widgets → System). */
 internal data class SystemTileVisibility(
     val cpu: Boolean = true,
     val gpu: Boolean = true,
@@ -74,22 +73,15 @@ internal data class SystemTileVisibility(
     )
 }
 
-/** Everything one ring tile needs, resolved before the row is laid out. */
 private data class SystemTileSpec(
     val icon: ImageVector,
-    /** Caption under the value: CPU, GPU, Memory, … */
     val name: String,
-    /** The live value as drawn: "23%", "12.4 M/s", or the placeholder dash. */
     val value: String,
-    /** Full accessibility reading; "GPU: unavailable" instead of a fake number. */
     val description: String,
-    /** 0-100 sweep, or null when the OS reported nothing this tick. */
     val level: Int?,
-    /** Load metrics warm to [LoadHighTint] as they saturate; network does not. */
     val alert: Boolean
 )
 
-/** The System page: one ring tile per enabled metric; clicking the page opens the OS monitor. */
 @Composable
 internal fun SystemNotchPage(
     snapshot: SystemSnapshot?,
@@ -103,11 +95,6 @@ internal fun SystemNotchPage(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            // The whole page is the target, not the individual rings: a click
-            // anywhere on the row means "show me the processes behind this".
-            // Installed only while the page is the active, expanded one — a
-            // disabled clickable still occupies the hit path and would swallow
-            // the wheel from the page beneath (see DockContent's app tiles).
             .then(
                 if (interactive) {
                     Modifier.clickable(
@@ -126,12 +113,13 @@ internal fun SystemNotchPage(
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         tiles.forEach { spec ->
-            SystemMetricTile(spec = spec, modifier = Modifier.weight(1f))
+            key(spec.name) {
+                SystemMetricTile(spec = spec, modifier = Modifier.weight(1f))
+            }
         }
     }
 }
 
-/** Resolves the live readings into the enabled tiles this tick actually draws. */
 @Composable
 private fun systemTiles(
     snapshot: SystemSnapshot?,
@@ -166,7 +154,6 @@ private fun systemTiles(
     }
 }
 
-/** A latency tile over the HUD's ping probe: log-swept ring, exact ms as the label. */
 @Composable
 private fun pingTile(pingMs: Int?, unknown: String): SystemTileSpec {
     val name = stringResource(Res.string.system_metric_ping)
@@ -181,11 +168,9 @@ private fun pingTile(pingMs: Int?, unknown: String): SystemTileSpec {
     )
 }
 
-/** 0 ms maps to 0 and 1000 ms to 100, so ordinary latencies barely move the arc. */
 private fun pingLevel(ms: Int): Int =
     if (ms <= 0) 0 else (log10(ms + 1.0) / 3.0 * 100).roundToInt().coerceIn(0, 100)
 
-/** The laptop battery tile, fed by the same flow as the collapsed-pill ring. */
 @Composable
 private fun batteryTile(battery: SystemBattery): SystemTileSpec {
     val name = stringResource(Res.string.system_metric_battery)
@@ -205,7 +190,6 @@ private fun batteryTile(battery: SystemBattery): SystemTileSpec {
     )
 }
 
-/** A 0-100 load tile (CPU/GPU/memory/storage); null draws as a dim dash. */
 @Composable
 private fun percentTile(
     icon: ImageVector,
@@ -224,7 +208,6 @@ private fun percentTile(
     )
 }
 
-/** A throughput tile: log-swept ring, exact rate as the label; null draws as a dim dash. */
 @Composable
 private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long?, unknown: String): SystemTileSpec {
     val name = stringResource(nameRes)
@@ -239,11 +222,6 @@ private fun rateTile(icon: ImageVector, nameRes: StringResource, rate: Long?, un
     )
 }
 
-/**
- * One ring + value + caption. A metric the OS could not report draws a dim
- * ring at zero with an em-dash value instead of a plausible-looking number;
- * the caption stays, so the row's rhythm never changes.
- */
 @Composable
 private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier) {
     val dimmed = spec.level == null
@@ -285,7 +263,6 @@ private fun SystemMetricTile(spec: SystemTileSpec, modifier: Modifier = Modifier
 private fun systemPercent(value: Int?, unknown: String): String =
     value?.let { "$it%" } ?: unknown
 
-/** Accessibility line: "CPU: 23%" / "GPU: unavailable". */
 @Composable
 private fun systemDescription(name: String, value: String?): String =
     if (value == null) {
@@ -294,11 +271,6 @@ private fun systemDescription(name: String, value: String?): String =
         stringResource(Res.string.system_reading, name, value)
     }
 
-/**
- * Throughput as a compact label: "12.4 M/s", "820 K/s", "0". One decimal in
- * the M/G bands (where the eye cares) and a whole number in K, built from
- * integer math so a comma-decimal locale never prints "12,4".
- */
 internal fun systemRate(bytesPerSec: Long): String {
     val kb = bytesPerSec / 1024.0
     val mb = kb / 1024.0
@@ -310,11 +282,6 @@ internal fun systemRate(bytesPerSec: Long): String {
     }
 }
 
-/**
- * Drops the ".0" so a round rate reads "2 M/s", not "2.0 M/s", and drops the
- * decimal once a band is three digits wide ("999 M/s"): a tile is only ~54dp,
- * so the tenth matters below 100 and costs a clipped label above it.
- */
 private fun systemRateBand(value: Double): String {
     val tenths = (value * 10).roundToInt()
     return when {
@@ -323,13 +290,9 @@ private fun systemRateBand(value: Double): String {
     }
 }
 
-/**
- * 1 KB/s maps to 0 and 1 GB/s to 100, so idle traffic barely moves the arc;
- * the label carries the rate.
- */
 internal fun systemRateLevel(bytesPerSec: Long): Int {
     val kb = bytesPerSec / 1024.0
     if (kb <= 1.0) return 0
-    val decades = log10(kb) / 6.0 // 1 KB/s .. 1 GB/s = 6 decades
+    val decades = log10(kb) / 6.0
     return (decades * 100).roundToInt().coerceIn(0, 100)
 }

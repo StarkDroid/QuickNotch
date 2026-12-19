@@ -17,24 +17,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** The fullscreen application the gaming quickview is currently serving. */
 data class GameSession(
-    /** Owner app name (macOS) or process name (Windows); shown to assistive tech. */
     val name: String,
-    /** Foreground process id, used to attach the Windows FPS probe. */
     val pid: Int? = null
 )
 
-/**
- * One StateFlow is the gaming trigger. Windows keeps one long-lived
- * watcher; two misses clear a session.
- */
 object GameDetector {
 
-    /** macOS: cheap in-process probe. */
     private const val MacPollMs = 1_500L
 
-    /** Probe misses tolerated before the session ends (~3 s). */
     private const val MissingProbesBeforeIdle = 2
 
     private const val WindowsScriptResource = "windows/game-detect.ps1"
@@ -73,14 +64,12 @@ object GameDetector {
         _game.value = null
     }
 
-    /** The Behavior toggle: off means no probe at all and no HUD. */
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
         enabled = value
         if (!value) _game.value = null
     }
 
-    /** Logs the one-time outcome of extracting the Windows probe (diagnostics). */
     fun logAvailability() {
         if (HostPlatform.isWindows && NativeResources.extract(WindowsScriptResource, ".ps1") == null) {
             AppLog.line("game-detect.ps1 missing from resources; gaming HUD stays off")
@@ -104,10 +93,6 @@ object GameDetector {
         }
     }
 
-    /**
-     * Translates game-detect.ps1 lines into sessions; a watcher that cannot
-     * start leaves the detector silent.
-     */
     private suspend fun watchWindows() {
         val script = NativeResources.extract(WindowsScriptResource, ".ps1")
         if (script == null) {
@@ -139,10 +124,6 @@ object GameDetector {
         }
     }
 
-    /**
-     * Reads one protocol line per watcher tick. Blocking on purpose: `stop()`
-     * destroys the process, which closes this stream and unblocks the read.
-     */
     private fun consumeWindowsLines(reader: java.io.BufferedReader, isActive: () -> Boolean) {
         var misses = 0
         while (isActive()) {
@@ -151,7 +132,6 @@ object GameDetector {
         }
     }
 
-    /** One protocol line → the updated miss counter (see [consumeWindowsLines]). */
     private fun applyWindowsLine(line: String, misses: Int): Int {
         val session = parseLine(line)
         if (session != null) {
@@ -163,7 +143,6 @@ object GameDetector {
         return next
     }
 
-    /** `1|name|pid` → a session; anything else is a miss. */
     private fun parseLine(line: String): GameSession? = line
         .takeIf { it.contains('|') }
         ?.trim()
@@ -177,7 +156,6 @@ object GameDetector {
             }
         }
 
-    /** StateFlow dedupes, so an unchanged session costs no recomposition. */
     private fun publish(session: GameSession?) {
         if (_game.value?.name != session?.name || _game.value?.pid != session?.pid) {
             _game.value = session

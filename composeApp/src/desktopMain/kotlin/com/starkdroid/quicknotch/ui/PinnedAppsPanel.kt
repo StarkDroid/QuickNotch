@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -94,6 +96,7 @@ import com.starkdroid.quicknotch.theme.AccentRed
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsCard
 import com.starkdroid.quicknotch.theme.SettingsElevated
 import com.starkdroid.quicknotch.theme.TextMuted
@@ -121,13 +124,9 @@ internal fun PinnedAppsTab(
     val filteredApps = remember(scannedApps, searchQuery) {
         if (searchQuery.isBlank()) scannedApps else scannedApps.filter { it.name.contains(searchQuery, ignoreCase = true) }
     }
-    // Precomputed once per favorites change so each row's "already pinned" check
-    // is O(1) during scrolling instead of rescanning the list.
     val pinnedPaths = remember(favorites) {
         favorites.mapTo(HashSet()) { it.executablePath.lowercase() }
     }
-    // Swing's file chooser is not a composable surface, so its strings are
-    // resolved here and captured as plain values.
     val pickMacTitle = stringResource(Res.string.pick_mac_title)
     val pickMacFilter = stringResource(Res.string.pick_mac_filter)
     val pickWindowsFilter = stringResource(Res.string.pick_win_filter)
@@ -141,7 +140,6 @@ internal fun PinnedAppsTab(
         mutableStateListOf<AppItem>().apply { addAll(favorites) }
     }
     LaunchedEffect(favorites) {
-        // Never clobber an in-flight drag; resync once it has committed.
         if (draggingId == null) {
             ordered.clear()
             ordered.addAll(favorites)
@@ -149,8 +147,6 @@ internal fun PinnedAppsTab(
     }
     val reorderGapPx = with(LocalDensity.current) { 6.dp.toPx() }
 
-    // Embedded in the widgets accordion the content gets a fixed height so the
-    // inner LazyColumns are never measured against an unbounded constraint.
     Row(
         modifier = (if (fixedHeight) {
             Modifier.fillMaxWidth().height(430.dp)
@@ -248,9 +244,6 @@ internal fun PinnedAppsTab(
                                     if (current < 0) return@PinnedAppRow
                                     val slot = (rowHeights[draggingId] ?: 0) + reorderGapPx
                                     if (slot <= reorderGapPx) return@PinnedAppRow
-                                    // Swap once the dragged row has travelled past half the
-                                    // neighbour it is entering; loop so one large coalesced
-                                    // delta crosses every slot it passed, not just one.
                                     while (dragOffset > slot / 2f && current < ordered.lastIndex) {
                                         ordered.add(current + 1, ordered.removeAt(current))
                                         dragOffset -= slot
@@ -308,9 +301,6 @@ internal fun PinnedAppsTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Hand-rolled compact search field: Material's OutlinedTextField
-                    // enforces a 56dp minimum height, so pinning it to 44dp clipped
-                    // the placeholder. BasicTextField has no such floor.
                     val searchFocus = remember { FocusRequester() }
                     Box(
                         modifier = Modifier
@@ -385,8 +375,8 @@ internal fun PinnedAppsTab(
                         },
                         modifier = Modifier.height(44.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SettingsElevated),
-                        border = BorderStroke(1.dp, SettingsBorder),
-                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.5.dp, SettingsBorderStrong),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
                         Icon(
@@ -415,8 +405,6 @@ internal fun PinnedAppsTab(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Stable keys let LazyColumn recycle rows without
-                        // discarding their (already loaded) icon state on scroll.
                         items(filteredApps, key = { it.executablePath }, contentType = { "availableRow" }) { app ->
                             AvailableAppRow(
                                 app = app,
@@ -431,10 +419,6 @@ internal fun PinnedAppsTab(
     }
 }
 
-/**
- * Reads the shared icon cache synchronously; only a cold miss loads in the
- * background.
- */
 @Composable
 internal fun rememberAppIcon(app: AppItem): ImageBitmap? {
     var iconBitmap by remember(app.id) { mutableStateOf(AppIconLoader.getCachedIcon(app.id)) }
@@ -446,11 +430,6 @@ internal fun rememberAppIcon(app: AppItem): ImageBitmap? {
     return iconBitmap
 }
 
-/**
- * The icon slot both list rows share: an elevated rounded box that crossfades
- * from the loading shimmer to the resolved bitmap. `key(id)` keeps LazyColumn
- * slot reuse from animating the previous row's icon into the new one.
- */
 @Composable
 internal fun AppIconSlot(
     id: String,
@@ -477,6 +456,8 @@ internal fun AppIconSlot(
                     Image(
                         bitmap = resolved,
                         contentDescription = contentDescription,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.Medium,
                         modifier = Modifier.size(iconSize)
                     )
                 } else {
@@ -623,7 +604,6 @@ internal fun AvailableAppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(SettingsElevated)
-            .border(1.dp, SettingsBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -662,8 +642,8 @@ internal fun AvailableAppRow(
                 onClick = onAdd,
                 modifier = Modifier.height(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SettingsCard),
-                border = BorderStroke(1.dp, SettingsBorder),
-                shape = RoundedCornerShape(7.dp),
+                border = BorderStroke(1.5.dp, SettingsBorderStrong),
+                shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp)
             ) {
                 Icon(AppIcons.Add, addLabel, tint = AccentSolid, modifier = Modifier.size(13.dp))

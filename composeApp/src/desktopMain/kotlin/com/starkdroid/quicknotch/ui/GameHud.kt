@@ -38,27 +38,18 @@ import com.starkdroid.quicknotch.system.GameSession
 import com.starkdroid.quicknotch.system.SystemSnapshot
 import org.jetbrains.compose.resources.stringResource
 
-/** One readout: a big value over a small caps caption. */
 private data class HudCell(
     val label: String,
     val value: String,
-    /** False when the OS could not answer; drawn dim instead of inventing a number. */
     val known: Boolean,
-    /** Load metrics tint at the same threshold the System page's rings use. */
     val alert: Boolean = false
 )
 
 private val HudSidePadding = 10.dp
 private val HudDividerHeight = 14.dp
 
-/** Hard black outline around every HUD glyph, in physical pixels. */
 private const val HudTextOutlinePx = 1f
 
-/**
- * The gaming quickview: a read-only strip ordered frames, loads, network.
- * FPS/load cells drop when the OS has no reading; ping/network keep their
- * cell and draw dimmed, so the strip's rhythm survives a missing probe.
- */
 @Composable
 internal fun GameHud(
     game: GameSession,
@@ -75,9 +66,6 @@ internal fun GameHud(
     val netLabel = stringResource(Res.string.game_hud_net)
     val pingText = system?.pingMs?.let { stringResource(Res.string.game_hud_ping_value, it) }
 
-    // Only the cells the user asked for, and only where the OS has a real
-    // number: a selected metric with no reading still drops its cell rather
-    // than inventing one.
     val cells = listOfNotNull(
         if (metrics.fps) fpsCell(fps, fpsLabel) else null,
         if (metrics.cpu) cpuCell(system, cpuLabel) else null,
@@ -98,7 +86,6 @@ internal fun GameHud(
         verticalAlignment = Alignment.CenterVertically
     ) {
         cells.forEachIndexed { index, cell ->
-            // Transparent mode is metrics only: no hairlines at all.
             if (index > 0 && !transparent) HudDivider()
             HudCellView(cell, transparent, Modifier.weight(1f))
         }
@@ -168,12 +155,6 @@ private fun HudCellView(cell: HudCell, transparent: Boolean, modifier: Modifier 
     }
 }
 
-/**
- * One HUD readout with a crisp 1 px black outline under the fill and the
- * transparent-mode drop shadow. The outline is what keeps the numbers legible
- * over bright game scenery; the shadow lifts them a little further. Two Text
- * layers rather than a shadow-only halo, because a shadow has no hard edge.
- */
 @Composable
 private fun HudText(
     text: String,
@@ -181,9 +162,6 @@ private fun HudText(
     style: TextStyle
 ) {
     Box {
-        // Outline first, fill last: at these small sizes a 1 px stroke drawn on
-        // top would swallow the glyph stems, so the fill gets the final word
-        // and the visible border is the outer half of the stroke.
         Text(
             text = text,
             color = Color.Black,
@@ -204,10 +182,6 @@ private fun HudText(
     }
 }
 
-/**
- * A hairline between cells, drawn only on a solid body. Transparent mode drops
- * every rule, so the strip reads as numbers floating over the game.
- */
 @Composable
 private fun HudDivider() {
     Box(
@@ -218,12 +192,5 @@ private fun HudDivider() {
     )
 }
 
-/**
- * Text shadow only in transparent mode: on a solid or blurred body the island
- * already guarantees contrast, and a shadow there would just smear the glyphs.
- * The transparent HUD has no body to lean on, so the shadow is deliberately
- * deeper than a normal caption shadow — the 1 px outline carries the edge, the
- * shadow carries the separation from busy scenery.
- */
 private fun hudShadow(transparent: Boolean): Shadow? =
     if (transparent) Shadow(Color.Black, Offset(0f, 2f), 8f) else null

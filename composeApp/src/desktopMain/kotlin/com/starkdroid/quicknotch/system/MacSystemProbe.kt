@@ -3,11 +3,6 @@ package com.starkdroid.quicknotch.system
 import java.io.File
 import kotlin.math.roundToInt
 
-/**
- * One macOS probe, already parsed: CPU and GPU load, memory in use, boot-volume
- * fill and the *cumulative* interface byte counters (the poller turns those into
- * a rate by subtracting the previous tick).
- */
 internal data class MacProbe(
     val cpuPercent: Int? = null,
     val gpuPercent: Int? = null,
@@ -18,9 +13,6 @@ internal data class MacProbe(
     val netOutBytes: Long? = null
 )
 
-// The virtual-memory buckets that count as "in use" for the ring: active +
-// wired + compressed. Free/inactive/speculative pages are reclaimable, so
-// including them would report a machine that is always at 90%.
 private val RamUsedKeys = listOf(
     "Pages active:",
     "Pages wired down:",
@@ -29,13 +21,8 @@ private val RamUsedKeys = listOf(
 
 private val GpuUtilisation = Regex("\"Device Utilization %\"=(\\d+)")
 
-/**
- * One /bin/sh per tick for CPU, memory, data-volume fill and GPU, about
- * 40 ms. netstat must be -n, or DNS resolution stalls the probe.
- */
 internal object MacSystemProbe {
 
-    /** Runs the combined probe and parses every section it printed. */
     fun read(): MacProbe? {
         val raw = SystemMetrics.runProcess(listOf("/bin/sh", "-c", probeScript)) ?: return null
         val blocks = sections(raw)
@@ -54,7 +41,6 @@ internal object MacSystemProbe {
         )
     }
 
-    /** Primary GPU name, read once per run: `system_profiler` costs ~300 ms. */
     fun gpuName(): String? =
         SystemMetrics.runProcess(
             listOf("system_profiler", "SPDisplaysDataType", "-detailLevel", "mini"),
@@ -68,10 +54,6 @@ internal object MacSystemProbe {
             ?.takeIf { it.isNotEmpty() }
 }
 
-/**
- * The single shell invocation: every `echo @@NAME` is a section marker the
- * parser splits on, so one process feeds all five readings.
- */
 private val probeScript: String by lazy {
     val volume = if (File("/System/Volumes/Data").canRead()) "/System/Volumes/Data" else "/"
     """
@@ -90,7 +72,6 @@ private val probeScript: String by lazy {
     """.trimIndent()
 }
 
-/** Splits `@@NAME`-marked output into trimmed, empty-line-free blocks. */
 private fun sections(raw: String): Map<String, List<String>> =
     raw.split("@@")
         .mapNotNull { block ->
@@ -103,10 +84,6 @@ private fun sections(raw: String): Map<String, List<String>> =
         }
         .toMap()
 
-/**
- * ps %cpu is per process, so the sum is divided by the core count to get
- * the 0-100 the ring draws.
- */
 private fun cpuPercent(lines: List<String>, cores: Int): Int? {
     if (cores <= 0 || lines.isEmpty()) return null
     val total = lines.sumOf { it.toDoubleOrNull() ?: 0.0 }
@@ -127,10 +104,6 @@ private fun ramUsedBytes(lines: List<String>, totalBytes: Long?): Long? {
     return if (usedPages > 0L) (usedPages * pageSize).coerceAtMost(totalBytes) else null
 }
 
-/**
- * netstat -ib repeats a row per address family; de-duplicate by name and
- * skip lo0.
- */
 private fun parseNetCounters(lines: List<String>): Pair<Long, Long>? {
     val seen = mutableSetOf<String>()
     var inbound = 0L
@@ -161,11 +134,6 @@ private fun parseStoragePercent(lines: List<String>): Int? {
     }
 }
 
-/**
- * Highest `Device Utilization %` across the IOAccelerator nodes. Drivers that
- * publish no such key (some discrete cards, older macOS) simply yield null and
- * the GPU tile stays off the page.
- */
 private fun parseGpuPercent(lines: List<String>): Int? =
     lines
         .mapNotNull { GpuUtilisation.find(it)?.groupValues?.get(1)?.toIntOrNull() }

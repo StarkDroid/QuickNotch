@@ -7,15 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Reads the OS accent colour (macOS `defaults` index, Windows DWM DWORD via
- * `accent.ps1`); a failed probe yields null. */
 object SystemAccent {
 
     private val _accent = MutableStateFlow<Color?>(null)
-    /** Live accent colour; [refresh] publishes new OS values as they are read. */
     val accent: StateFlow<Color?> = _accent.asStateFlow()
 
-    /** Re-reads the OS accent; a failed probe keeps the previous value. */
     fun refresh() {
         val fresh = if (HostPlatform.isMac) readFromMacOS() else readFromWindows()
         if (fresh != null) _accent.value = fresh
@@ -52,19 +48,17 @@ object SystemAccent {
         }.getOrNull()
     }
 
-    /** Maps the macOS `AppleAccentColor` index to the matching system accent. */
     private fun accentFromMacIndex(index: Int): Color = when (index) {
-        -1 -> Color(0xFF8E8E93)   // Graphite
-        0 -> Color(0xFFFF453A)    // Red
-        1 -> Color(0xFFFF9F0A)    // Orange
-        2 -> Color(0xFFFFD60A)    // Yellow
-        3 -> Color(0xFF30D158)    // Green
-        5 -> Color(0xFFBF5AF2)    // Purple
-        6 -> Color(0xFFFF375F)    // Pink
-        else -> Color(0xFF0A84FF) // 4 = Blue (also the unknown default)
+        -1 -> Color(0xFF8E8E93)
+        0 -> Color(0xFFFF453A)
+        1 -> Color(0xFFFF9F0A)
+        2 -> Color(0xFFFFD60A)
+        3 -> Color(0xFF30D158)
+        5 -> Color(0xFFBF5AF2)
+        6 -> Color(0xFFFF375F)
+        else -> Color(0xFF0A84FF)
     }
 
-    /** Parses an "RRGGBB" hex string into an opaque colour. */
     private fun accentFromHexRgb(hex: String): Color? = runCatching {
         val value = hex.trim().toLong(16)
         Color(0xFF000000.toInt() or ((value and 0xFFFFFF).toInt()))

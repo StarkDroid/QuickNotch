@@ -1,30 +1,3 @@
-#
-#  system-metrics.ps1
-#
-#  One poll of the machine's health for the notch's System page. Two modes:
-#
-#    -Static  -> the facts that never change while the app runs:
-#                {"ramTotalBytes":17179869184,"gpuName":"NVIDIA GeForce RTX 3060"}
-#
-#    (none)   -> one PDH sample: CPU, memory available, GPU engine utilization,
-#                network throughput and boot-volume fill:
-#                {"cpuPercent":12,"ramAvailableBytes":6871947673,
-#                 "gpuPercent":7,"netInBps":48213,"netOutBps":11042,
-#                 "diskUsedPercent":61}
-#
-#  Get-Counter is the right tool here: CPU and the network rates are PDH
-#  delta counters, so they need two samples ~1 s apart, and Get-Counter takes
-#  both inside one spawn while it sleeps. Fields the machine cannot report
-#  (GPU counters on a machine without WDDM engine instances, a failed query)
-#  come back null; the app then keeps the previous reading rather than
-#  inventing a zero.
-#
-#  GPU utilization is the 3D engine's Utilization Percentage summed across
-#  engine instances and clamped to 100 — the same approximation Task Manager
-#  presents as "GPU". Loopback/ISATAP/Teredo pseudo-interfaces and Hyper-V
-#  vEthernet adapters are excluded from the network sum: the first never leave
-#  the machine, the second mirror traffic the physical adapter already counts.
-#
 
 param([switch]$Static)
 
@@ -51,9 +24,6 @@ $baseCounters = @(
 )
 $gpuCounter = '\GPU Engine(*)\Utilization Percentage'
 
-# GPU engine counters only exist on WDDM 2.0+ machines. Ask for everything at
-# once; if the batch is rejected, fall back to the four counters every Windows
-# 10 install has, so a machine without the GPU provider still gets a page.
 $samples = $null
 try {
     $samples = Get-Counter -Counter ($baseCounters + $gpuCounter) -SampleInterval 1 -MaxSamples 1 -ErrorAction Stop
@@ -71,8 +41,6 @@ if ($null -eq $samples) {
 
 $all = @($samples.CounterSamples)
 
-# Sums every sample whose counter path matches $pathLike, optionally keeping
-# only instance names matching $include and dropping ones matching $exclude.
 function Get-SampleSum([string]$pathLike, [string]$include, [string]$exclude) {
     $sum = 0.0
     foreach ($sample in $all) {

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starkdroid.quicknotch.AppVersion
+import com.starkdroid.quicknotch.isDevRun
 import com.starkdroid.quicknotch.calendar.GoogleCalendar
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppUpdates
@@ -50,7 +50,7 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.about_version
 import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.changelog
-import com.starkdroid.quicknotch.generated.resources.quicknotch_icon
+import com.starkdroid.quicknotch.generated.resources.dev_replay_onboarding
 import com.starkdroid.quicknotch.generated.resources.reset_defaults
 import com.starkdroid.quicknotch.generated.resources.settings_behavior_desc
 import com.starkdroid.quicknotch.generated.resources.settings_tagline
@@ -82,13 +82,14 @@ import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBg
 import com.starkdroid.quicknotch.theme.SettingsBorder
 import com.starkdroid.quicknotch.theme.SettingsCard
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsCardHover
 import com.starkdroid.quicknotch.theme.SettingsSidebar
 import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
+import com.starkdroid.quicknotch.theme.MonoFontFamily
 import com.starkdroid.quicknotch.theme.TextSecondary
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -96,8 +97,6 @@ fun SettingsScreen(
     repository: FavoritesRepository,
     media: MediaController
 ) {
-    // No screen-level state collects: each tab collects only what it renders,
-    // so a media tick touches one row.
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf(
         stringResource(Res.string.tab_dock_sizing),
@@ -117,9 +116,6 @@ fun SettingsScreen(
     val calendarRefreshing by GoogleCalendar.refreshing.collectAsState()
     val rendererLabel by RendererInfo.label.collectAsState()
 
-    // Setters record the latest value under a lock that guards only the
-    // assignment; one writer drains the snapshots into a single disk write, so
-    // no JSON is torn.
     val onResetDefaults: () -> Unit = {
         val defaults = NotchConfig()
         repository.updateConfig {
@@ -142,18 +138,11 @@ fun SettingsScreen(
     var isScanning by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // With a warm cache the scan returns without suspending, so skip the
-        // spinner entirely instead of flashing it for a frame.
         if (InstalledAppsScanner.isScanPending) isScanning = true
         scannedApps = InstalledAppsScanner.scanAllInstalledApps()
         isScanning = false
     }
 
-    // Warm the shared icon cache in the background as soon as the scan lands, so
-    // a row scrolling into view reads a ready bitmap synchronously instead of
-    // starting a load (and visibly popping) mid-scroll. Deliberately sequential:
-    // each item holds at most one of the loader's permits, so loads demanded by
-    // rows the user is actually looking at always jump ahead of the backlog.
     LaunchedEffect(scannedApps) {
         if (scannedApps.isEmpty()) return@LaunchedEffect
         delay(350)
@@ -174,20 +163,13 @@ fun SettingsScreen(
                     .padding(horizontal = 14.dp, vertical = 18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(Res.drawable.quicknotch_icon),
-                        contentDescription = stringResource(Res.string.app_name),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                    )
+                    BrandMark(modifier = Modifier.size(38.dp))
                     Spacer(modifier = Modifier.width(11.dp))
                     Column {
                         Text(
                             text = stringResource(Res.string.app_name),
-                            style = AppTypography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            style = AppTypography.titleMedium,
+                            fontSize = 16.sp,
                             color = TextPrimary
                         )
                         Text(
@@ -226,6 +208,7 @@ fun SettingsScreen(
                         Text(
                             text = rendererLabel,
                             style = AppTypography.labelSmall,
+                            fontFamily = MonoFontFamily,
                             color = TextMuted,
                             fontSize = 10.5.sp
                         )
@@ -233,10 +216,22 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(Res.string.about_version, AppVersion.VERSION),
                             style = AppTypography.labelSmall,
+                            fontFamily = MonoFontFamily,
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
                     }
+                }
+                if (isDevRun()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SidebarNavItem(
+                        icon = AppIcons.Refresh,
+                        label = stringResource(Res.string.dev_replay_onboarding),
+                        selected = false,
+                        onClick = {
+                            repository.updateConfig { it.copy(onboardingDone = false) }
+                        }
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 ChangelogNavItem(onClick = { showChangelogDialog = true })
@@ -286,8 +281,6 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Tab body with a gentle directional slide so switching tabs
-                // feels like moving through the sidebar, not swapping cards.
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
@@ -336,9 +329,9 @@ private fun ContentHeaderReset(onReset: () -> Unit) {
     Box(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (hoverPress.hovered) SettingsCardHover else SettingsCard)
-            .border(1.dp, SettingsBorder, RoundedCornerShape(9.dp))
+            .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(8.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = onReset)
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -361,8 +354,6 @@ private fun ContentHeaderReset(onReset: () -> Unit) {
     }
 }
 
-// Enum labels resolve from composeResources at the UI layer, keeping the model
-// enums free of user-facing text.
 @Composable
 internal fun NotchStyle.label(): String = stringResource(
     when (this) {
@@ -397,11 +388,6 @@ internal fun VisualiserStyle.label(): String = stringResource(
     }
 )
 
-/**
- * The Changelog entry owns its own update subscription: the badge flips only
- * when the updater's coarse state changes, so a download's progress ticks never
- * recompose the settings screen around it.
- */
 @Composable
 private fun ChangelogNavItem(onClick: () -> Unit) {
     val update by AppUpdates.state.collectAsState()

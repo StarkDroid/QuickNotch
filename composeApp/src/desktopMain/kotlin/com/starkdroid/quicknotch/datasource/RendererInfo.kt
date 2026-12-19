@@ -6,13 +6,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.jetbrains.skiko.GraphicsApi
 
-/**
- * The renderer Skiko actually selected, not the one we asked for.
- *
- * A driver or remote session can silently fall back to software; the frame
- * diagnostics would then be measuring the wrong pipeline. Attach once per
- * Compose window and the Settings footer reflects the live answer.
- */
 internal object RendererInfo {
     private val platform = when {
         HostPlatform.isMac -> "macOS"
