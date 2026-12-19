@@ -46,7 +46,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -65,6 +67,7 @@ import com.starkdroid.quicknotch.calendar.calendarUpcomingCount
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.datasource.BlurRadiusMax
 import com.starkdroid.quicknotch.datasource.BlurRadiusMin
+import com.starkdroid.quicknotch.datasource.frostSigmaDp
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.MacAppKit
 import com.starkdroid.quicknotch.datasource.MacContentBlur
@@ -96,6 +99,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Point
 import kotlin.math.roundToInt
+import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.ImageFilter
+import org.jetbrains.skia.Paint
 import org.jetbrains.compose.resources.stringResource
 
 private fun hugCollapsedWidth(
@@ -586,9 +592,12 @@ internal fun FloatingNotchOverlay(
             ) {
                 val frostBlur = if (frostActive) windowsBlur else null
                 if (frostBlur != null) {
+                    val frostStrength = blurIntensity / BlurRadiusMax.toFloat()
                     WindowsFrost(
                         blur = frostBlur,
-                        strength = blurIntensity / BlurRadiusMax.toFloat(),
+                        strength = frostStrength,
+                        grainStrength = frostStrength * frostAlpha(frostStrength) * FrostGrainScale,
+                        sigmaPx = with(density) { frostSigmaDp(blurIntensity).dp.toPx() },
                         modifier = Modifier.matchParentSize()
                     )
                     if (config.blurTint) {
@@ -877,6 +886,8 @@ internal fun FloatingNotchOverlay(
 private fun WindowsFrost(
     blur: WindowsBackdropBlur,
     strength: Float,
+    grainStrength: Float,
+    sigmaPx: Float,
     modifier: Modifier = Modifier
 ) {
     val frame by blur.frame.collectAsState()
@@ -886,10 +897,39 @@ private fun WindowsFrost(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alpha = frostAlpha(strength),
-            modifier = modifier
+            modifier = modifier.frostGlass(sigmaPx, grainStrength)
         )
     }
 }
+
+private fun Modifier.frostGlass(sigmaPx: Float, grainStrength: Float): Modifier = drawWithContent {
+    if (sigmaPx >= MinGpuBlurPx) {
+        drawIntoCanvas { canvas ->
+            val skia = canvas.nativeCanvas
+            val paint = Paint().apply {
+                imageFilter = ImageFilter.makeBlur(sigmaPx, sigmaPx, FilterTileMode.CLAMP)
+            }
+            try {
+                skia.saveLayer(null, paint)
+                try {
+                    drawContent()
+                } finally {
+                    skia.restore()
+                }
+            } finally {
+                paint.close()
+            }
+        }
+    } else {
+        drawContent()
+    }
+    if (grainStrength > 0f) {
+        drawRect(brush = IslandSurface.grainBrush, alpha = IslandSurface.grainAlpha(grainStrength))
+    }
+}
+
+private const val MinGpuBlurPx = 0.15f
+private const val FrostGrainScale = 0.4f
 
 private fun frostAlpha(strength: Float): Float {
     val t = (strength / FrostFadeFloor).coerceIn(0f, 1f)

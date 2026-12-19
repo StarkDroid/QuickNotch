@@ -8,11 +8,14 @@ import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.ui.flushBottomRadius
 import com.sun.jna.Memory
+import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.GDI32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinGDI
+import com.sun.jna.win32.StdCallLibrary
+import com.sun.jna.win32.W32APIOptions
 import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.Window
@@ -45,6 +48,8 @@ internal class WindowsBackdropBlur private constructor(
     @Volatile
     private var closed = false
 
+    private val excludedFromCapture: Boolean = excludeFromCapture(overlayHwnd)
+
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
     val frame: StateFlow<ImageBitmap?> = _frame.asStateFlow()
 
@@ -64,6 +69,7 @@ internal class WindowsBackdropBlur private constructor(
 
     fun close() {
         closed = true
+        if (excludedFromCapture) restoreCapture(overlayHwnd)
     }
 
     private fun captureLoop() {
@@ -87,9 +93,8 @@ internal class WindowsBackdropBlur private constructor(
         val located = User32.INSTANCE.GetWindowRect(overlayHwnd, origin)
         val islandX = origin.left + rect.x
         val islandY = origin.top + rect.y
-        val normalized = intensity / BlurRadiusMax.toFloat()
-        val sigmaDp = FrostRadiusMaxDp * normalized * normalized.pow(FrostRampExponent - 1f)
-        val strength = normalized
+        val sigmaDp = frostSigmaDp(intensity)
+        val strength = intensity / BlurRadiusMax.toFloat()
         val inflate = ((sigmaDp * FrostSigmaReach + FrostInflateMarginDp) * scale)
             .roundToInt()
             .coerceAtLeast(1)
@@ -125,10 +130,12 @@ internal class WindowsBackdropBlur private constructor(
         paintCover?.let { cover ->
             hole.add(Rectangle(cover.x - capX, cover.y - capY, cover.width, cover.height))
         }
-        inpaintHole(captured, cap, hole)
-        blurArgb(captured, cap, sigmaDp * scale)
+        if (!excludedFromCapture) {
+            val fillSigmaPx = (FillSigmaFloor + (1f - FillSigmaFloor) * strength) *
+                minOf(hole.width, hole.height) * FillSigmaFraction
+            inpaintHole(captured, cap, hole, fillSigmaPx, pad)
+        }
         addVibrancy(captured, cap)
-        addGrain(captured, cap, strength)
         _frame.value = cropBuffer(
             pixels = captured,
             cap = cap,
@@ -174,17 +181,137 @@ internal class WindowsBackdropBlur private constructor(
             }.getOrNull()
         }
 
-    private fun inpaintHole(pixels: IntArray, cap: Rectangle, hole: Rectangle) {
+    private fun inpaintHole(
+        pixels: IntArray,
+        cap: Rectangle,
+        hole: Rectangle,
+        fillSigmaPx: Float,
+        featherPx: Int
+    ) {
         val x0 = hole.x.coerceIn(0, cap.width)
         val x1 = (hole.x + hole.width).coerceIn(0, cap.width)
         val y0 = hole.y.coerceIn(0, cap.height)
         val y1 = (hole.y + hole.height).coerceIn(0, cap.height)
         if (x1 <= x0 || y1 <= y0) return
-        FrostGlass.harmonic(pixels, cap, Rectangle(x0, y0, x1 - x0, y1 - y0))
+        val target = Rectangle(x0, y0, x1 - x0, y1 - y0)
+        FrostGlass.harmonic(pixels, cap, target)
+        if (fillSigmaPx < 0.5f) return
+        val dense = pixels.copyOf()
+        FrostMaterial.blur(dense, cap, fillSigmaPx)
+        blendHole(pixels, dense, cap, target, featherPx)
     }
 
-    private fun blurArgb(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
-        if (sigmaPx < 0.3f || cap.width < 3 || cap.height < 3) return
+    private fun blendHole(pixels: IntArray, dense: IntArray, cap: Rectangle, target: Rectangle, featherPx: Int) {
+        val feather = featherPx.coerceAtLeast(1).toFloat()
+        val xEnd = target.x + target.width
+        val yEnd = target.y + target.height
+        for (y in target.y until yEnd) {
+            val row = y * cap.width
+            for (x in target.x until xEnd) {
+                val dist = edgeDistance(cap, target, x, y)
+                val weight = if (dist == Int.MAX_VALUE) 1f else (dist / feather).coerceIn(0f, 1f)
+                val idx = row + x
+                pixels[idx] = lerpArgb(pixels[idx], dense[idx], weight)
+            }
+        }
+    }
+
+    private fun edgeDistance(cap: Rectangle, target: Rectangle, x: Int, y: Int): Int {
+        val left = if (target.x > 0) x - target.x else Int.MAX_VALUE
+        val right = if (target.x + target.width < cap.width) {
+            target.x + target.width - 1 - x
+        } else {
+            Int.MAX_VALUE
+        }
+        val top = if (target.y > 0) y - target.y else Int.MAX_VALUE
+        val bottom = if (target.y + target.height < cap.height) {
+            target.y + target.height - 1 - y
+        } else {
+            Int.MAX_VALUE
+        }
+        return minOf(left, right, top, bottom)
+    }
+
+    companion object {
+        private const val Srccopy = 0x00CC0020
+        private const val Captureblt = 0x40000000
+        private const val DibRgbColors = 0
+
+        private const val SmXVirtualScreen = 76
+        private const val SmYVirtualScreen = 77
+        private const val SmCxVirtualScreen = 78
+        private const val SmCyVirtualScreen = 79
+
+        private const val CaptureFrameMs = 50L
+        private const val IdlePollMs = 120L
+
+        fun install(window: Window?): WindowsBackdropBlur? {
+            val handle = if (window != null && HostPlatform.isWindows) {
+                resolvePeerLong(windowPeer(window), "getHWnd")
+            } else {
+                null
+            }
+            if (handle == null || handle == 0L) {
+                if (HostPlatform.isWindows) {
+                    System.err.println("QuickNotch: Windows backdrop blur off (no HWND)")
+                }
+                return null
+            }
+            val scale = runCatching {
+                Toolkit.getDefaultToolkit().screenResolution / 96f
+            }.getOrDefault(1f).coerceAtLeast(1f)
+            return WindowsBackdropBlur(
+                overlayHwnd = WinDef.HWND(Pointer(handle)),
+                scale = scale
+            )
+        }
+    }
+}
+
+private val gdi32 = GDI32.INSTANCE
+
+private const val WdaExcludeFromCapture = 0x11
+
+private interface User32DisplayAffinity : StdCallLibrary {
+    companion object {
+        val INSTANCE: User32DisplayAffinity =
+            Native.load("user32", User32DisplayAffinity::class.java, W32APIOptions.DEFAULT_OPTIONS)
+    }
+
+    @Suppress("FunctionNaming")
+    fun SetWindowDisplayAffinity(hWnd: WinDef.HWND, dwAffinity: Int): Boolean
+}
+
+private fun excludeFromCapture(hwnd: WinDef.HWND): Boolean =
+    runCatching {
+        User32DisplayAffinity.INSTANCE.SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture)
+    }.getOrDefault(false)
+
+private fun restoreCapture(hwnd: WinDef.HWND) {
+    runCatching { User32DisplayAffinity.INSTANCE.SetWindowDisplayAffinity(hwnd, 0) }
+}
+
+private const val OpaqueAlpha = 0xFF000000.toInt()
+
+private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
+
+private class HarmonicGrid(val target: Rectangle, val cap: Rectangle) {
+    private val step = ((maxOf(target.width, target.height) + GridLongEdge - 1) / GridLongEdge)
+        .coerceAtLeast(1)
+    val gw = (target.width / step).coerceAtLeast(MinGridEdge)
+    val gh = (target.height / step).coerceAtLeast(MinGridEdge)
+    val size = gw * gh
+}
+
+private class ColorGrid(val red: FloatArray, val green: FloatArray, val blue: FloatArray)
+
+private const val GridLongEdge = 40
+private const val MinGridEdge = 2
+private const val RelaxIterations = 160
+
+private object FrostMaterial {
+    fun blur(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
+        if (sigmaPx < 0.5f || cap.width < 3 || cap.height < 3) return
         val count = cap.width * cap.height
         val red = FloatArray(count)
         val green = FloatArray(count)
@@ -241,63 +368,7 @@ internal class WindowsBackdropBlur private constructor(
                     scratch[(y - radius).coerceIn(0, height - 1)]
             }
         }
-    }
-
-    companion object {
-        private const val Srccopy = 0x00CC0020
-        private const val Captureblt = 0x40000000
-        private const val DibRgbColors = 0
-
-        private const val SmXVirtualScreen = 76
-        private const val SmYVirtualScreen = 77
-        private const val SmCxVirtualScreen = 78
-        private const val SmCyVirtualScreen = 79
-
-        private const val CaptureFrameMs = 50L
-        private const val IdlePollMs = 120L
-
-        fun install(window: Window?): WindowsBackdropBlur? {
-            val handle = if (window != null && HostPlatform.isWindows) {
-                resolvePeerLong(windowPeer(window), "getHWnd")
-            } else {
-                null
-            }
-            if (handle == null || handle == 0L) {
-                if (HostPlatform.isWindows) {
-                    System.err.println("QuickNotch: Windows backdrop blur off (no HWND)")
-                }
-                return null
-            }
-            val scale = runCatching {
-                Toolkit.getDefaultToolkit().screenResolution / 96f
-            }.getOrDefault(1f).coerceAtLeast(1f)
-            return WindowsBackdropBlur(
-                overlayHwnd = WinDef.HWND(Pointer(handle)),
-                scale = scale
-            )
-        }
-    }
-}
-
-private val gdi32 = GDI32.INSTANCE
-
-private const val OpaqueAlpha = 0xFF000000.toInt()
-
-private fun Rectangle?.drawableOrNull(): Rectangle? = this?.takeIf { it.width > 0 && it.height > 0 }
-
-private class HarmonicGrid(val target: Rectangle, val cap: Rectangle) {
-    private val step = ((maxOf(target.width, target.height) + GridLongEdge - 1) / GridLongEdge)
-        .coerceAtLeast(1)
-    val gw = (target.width / step).coerceAtLeast(MinGridEdge)
-    val gh = (target.height / step).coerceAtLeast(MinGridEdge)
-    val size = gw * gh
-}
-
-private class ColorGrid(val red: FloatArray, val green: FloatArray, val blue: FloatArray)
-
-private const val GridLongEdge = 40
-private const val MinGridEdge = 2
-private const val RelaxIterations = 160
+    }}
 
 private object FrostGlass {
     fun harmonic(pixels: IntArray, cap: Rectangle, target: Rectangle) {
@@ -430,25 +501,15 @@ private fun glassChannel(luma: Float, channel: Float): Int {
     return hazed.roundToInt().coerceIn(0, 255)
 }
 
-private fun addGrain(pixels: IntArray, cap: Rectangle, strength: Float) {
-    val amplitude = GrainFloor + (1f - GrainFloor) * strength
-    for (y in 0 until cap.height) {
-        val row = y * cap.width
-        for (x in 0 until cap.width) {
-            var h = x * 374761393 + y * 668265263
-            h = h xor (h ushr 13)
-            h *= 1274126177
-            val delta = ((((h ushr 24) and 0xFF) - 128) / FrostGrainDivisor.toFloat() * amplitude)
-                .roundToInt()
-            if (delta == 0) continue
-            val idx = row + x
-            val p = pixels[idx]
-            val r = ((p and 0xFF) + delta).coerceIn(0, 255)
-            val g = (((p shr 8) and 0xFF) + delta).coerceIn(0, 255)
-            val b = (((p shr 16) and 0xFF) + delta).coerceIn(0, 255)
-            pixels[idx] = OpaqueAlpha or (b shl 16) or (g shl 8) or r
-        }
-    }
+private fun lerpArgb(from: Int, to: Int, t: Float): Int {
+    val u = t.coerceIn(0f, 1f)
+    val fr = from and 0xFF
+    val fg = (from shr 8) and 0xFF
+    val fb = (from shr 16) and 0xFF
+    val r = (fr + ((to and 0xFF) - fr) * u).roundToInt().coerceIn(0, 255)
+    val g = (fg + (((to shr 8) and 0xFF) - fg) * u).roundToInt().coerceIn(0, 255)
+    val b = (fb + (((to shr 16) and 0xFF) - fb) * u).roundToInt().coerceIn(0, 255)
+    return OpaqueAlpha or (b shl 16) or (g shl 8) or r
 }
 
 private fun gaussianBoxes(sigma: Float): IntArray {
@@ -479,11 +540,16 @@ private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): Buffe
 private const val FrostRadiusMaxDp = 12f
 private const val FrostRampExponent = 1.25f
 
+internal fun frostSigmaDp(intensity: Int): Float {
+    val normalized = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax) / BlurRadiusMax.toFloat()
+    return FrostRadiusMaxDp * normalized * normalized.pow(FrostRampExponent - 1f)
+}
+
 private const val VibrancySaturation = 1.2f
 private const val FrostHaze = 0.03f
 
-private const val FrostGrainDivisor = 30
-private const val GrainFloor = 0.12f
+private const val FillSigmaFloor = 0.25f
+private const val FillSigmaFraction = 0.3f
 
 
 
