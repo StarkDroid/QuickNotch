@@ -589,3 +589,4 @@ internal class MacContentBlur(window: Window?) {
 
 internal const val BlurRadiusMin = 0
 internal const val BlurRadiusMax = 40
+internal const val MacBlurIntensity = 20

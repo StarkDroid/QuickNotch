@@ -21,10 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.datasource.BlurRadiusMax
-import com.starkdroid.quicknotch.datasource.BlurRadiusMin
 import com.starkdroid.quicknotch.generated.resources.ai_agents_title
-import com.starkdroid.quicknotch.generated.resources.blur_intensity_title
 import com.starkdroid.quicknotch.generated.resources.blur_tint_title
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
 import com.starkdroid.quicknotch.generated.resources.clock_24h
@@ -64,17 +61,6 @@ private fun BlurControls(
     config: NotchConfig,
     onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
 ) {
-    if (HostPlatform.isMac) {
-        val blur = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
-        MinimalistSliderRow(
-            title = stringResource(Res.string.blur_intensity_title),
-            valueLabel = blur.toString(),
-            value = blur.toFloat(),
-            valueRange = BlurRadiusMin.toFloat()..BlurRadiusMax.toFloat(),
-            onValueChange = { onUpdate { cfg -> cfg.copy(blurRadius = it.toInt()) } }
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-    }
     BehaviorSwitchRow(
         title = stringResource(Res.string.blur_tint_title),
         checked = config.blurTint,

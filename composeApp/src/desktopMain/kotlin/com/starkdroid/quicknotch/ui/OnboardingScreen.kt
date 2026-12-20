@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -998,7 +999,7 @@ private fun DockStepContent(repository: FavoritesRepository, modifier: Modifier 
 private fun StepHighlights(step: OnboardingStep) {
     val items = highlightStrings(step)
     Column(
-        modifier = Modifier.width(430.dp),
+        modifier = Modifier.widthIn(max = 430.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         items.forEach { item ->

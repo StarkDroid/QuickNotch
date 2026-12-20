@@ -67,6 +67,7 @@ import com.starkdroid.quicknotch.calendar.calendarUpcomingCount
 import com.starkdroid.quicknotch.datasource.AppLauncher
 import com.starkdroid.quicknotch.datasource.BlurRadiusMax
 import com.starkdroid.quicknotch.datasource.BlurRadiusMin
+import com.starkdroid.quicknotch.datasource.MacBlurIntensity
 import com.starkdroid.quicknotch.datasource.frostSigmaDp
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.MacAppKit
@@ -362,11 +363,7 @@ internal fun FloatingNotchOverlay(
     val blurSurface = !gameTransparent &&
         config.surface == NotchSurface.TRANSLUCENT &&
         blurNative
-    val blurIntensity = if (HostPlatform.isWindows) {
-        BlurRadiusMax
-    } else {
-        config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
-    }
+    val blurIntensity = if (HostPlatform.isWindows) BlurRadiusMax else MacBlurIntensity
     val blurActive = blurSurface && blurIntensity > BlurRadiusMin
     val frostActive = blurActive && windowsBlur != null
     val surface = remember(config.surface, accent, blurSurface, config.blurTint, gameTransparent) {
