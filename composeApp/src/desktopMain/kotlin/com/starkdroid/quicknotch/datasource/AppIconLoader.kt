@@ -18,7 +18,7 @@ object AppIconLoader {
     internal const val cachedIconMaxPx = 128
 
     private val iconLoadGate = Semaphore(
-        permits = minOf(8, maxOf(4, Runtime.getRuntime().availableProcessors() / 2))
+        permits = minOf(4, maxOf(2, Runtime.getRuntime().availableProcessors() / 4))
     )
 
     fun getCachedIcon(id: String): ImageBitmap? {

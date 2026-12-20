@@ -362,8 +362,12 @@ internal fun FloatingNotchOverlay(
     val blurSurface = !gameTransparent &&
         config.surface == NotchSurface.TRANSLUCENT &&
         blurNative
-    val blurActive = blurSurface && config.blurRadius > BlurRadiusMin
-    val blurIntensity = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
+    val blurIntensity = if (HostPlatform.isWindows) {
+        BlurRadiusMax
+    } else {
+        config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
+    }
+    val blurActive = blurSurface && blurIntensity > BlurRadiusMin
     val frostActive = blurActive && windowsBlur != null
     val surface = remember(config.surface, accent, blurSurface, config.blurTint, gameTransparent) {
         IslandSurface.styleFor(config.surface, accent, blurSurface, config.blurTint, gameTransparent)

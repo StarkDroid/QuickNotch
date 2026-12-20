@@ -220,6 +220,7 @@
     <string name="clock_date_separator">·</string>
 
     <string name="pinned_items">Pinned Items</string>
+    <string name="no_apps_pinned_notch">No apps pinned</string>
     <string name="no_apps_pinned">No apps pinned.
 Add apps from the list on the right.</string>
     <string name="add_applications">Add Applications</string>

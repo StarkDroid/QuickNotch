@@ -59,6 +59,31 @@ import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import org.jetbrains.compose.resources.stringResource
 
+@Composable
+private fun BlurControls(
+    config: NotchConfig,
+    onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
+) {
+    if (HostPlatform.isMac) {
+        val blur = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
+        MinimalistSliderRow(
+            title = stringResource(Res.string.blur_intensity_title),
+            valueLabel = blur.toString(),
+            value = blur.toFloat(),
+            valueRange = BlurRadiusMin.toFloat()..BlurRadiusMax.toFloat(),
+            onValueChange = { onUpdate { cfg -> cfg.copy(blurRadius = it.toInt()) } }
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+    }
+    BehaviorSwitchRow(
+        title = stringResource(Res.string.blur_tint_title),
+        checked = config.blurTint,
+        onCheckedChange = { checked ->
+            onUpdate { cfg -> cfg.copy(blurTint = checked) }
+        }
+    )
+}
+
 private const val DeviceBatteryPreviewLevel = 58
 
 private val IndicatorTileWidth = 92.dp
@@ -117,22 +142,7 @@ internal fun DockSizingTab(
                     }
                     if (config.surface == NotchSurface.TRANSLUCENT) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        val blur = config.blurRadius.coerceIn(BlurRadiusMin, BlurRadiusMax)
-                        MinimalistSliderRow(
-                            title = stringResource(Res.string.blur_intensity_title),
-                            valueLabel = blur.toString(),
-                            value = blur.toFloat(),
-                            valueRange = BlurRadiusMin.toFloat()..BlurRadiusMax.toFloat(),
-                            onValueChange = { onUpdate { cfg -> cfg.copy(blurRadius = it.toInt()) } }
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        BehaviorSwitchRow(
-                            title = stringResource(Res.string.blur_tint_title),
-                            checked = config.blurTint,
-                            onCheckedChange = { checked ->
-                                onUpdate { cfg -> cfg.copy(blurTint = checked) }
-                            }
-                        )
+                        BlurControls(config = config, onUpdate = onUpdate)
                     }
                 }
             }

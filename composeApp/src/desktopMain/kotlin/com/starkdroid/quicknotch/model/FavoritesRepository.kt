@@ -91,8 +91,7 @@ class FavoritesRepository(
         return try {
             if (favoritesFile.exists()) {
                 val content = favoritesFile.readText()
-                val list = json.decodeFromString<List<AppItem>>(content)
-                if (list.isNotEmpty()) list else getDefaultFavorites()
+                json.decodeFromString<List<AppItem>>(content)
             } else {
                 val defaults = getDefaultFavorites()
                 saveFavoritesDirect(defaults)

@@ -74,6 +74,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.no_apps_pinned_notch
+import org.jetbrains.compose.resources.stringResource
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.AppIconLoader
@@ -507,11 +510,20 @@ private fun Dock(
         verticalArrangement = Arrangement.Center
     ) {
         if (config.showTooltips) DockLabel(closestName)
-        Row(
-            modifier = pointerModifier,
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) { icons() }
+        if (favorites.isEmpty()) {
+            Text(
+                text = stringResource(Res.string.no_apps_pinned_notch),
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        } else {
+            Row(
+                modifier = pointerModifier,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) { icons() }
+        }
     }
 }
 

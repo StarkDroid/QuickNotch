@@ -38,6 +38,8 @@ internal object DockLayout {
 
     const val QuickViewWidthDp: Int = 136
 
+    val EmptyDockWidth: Dp = 136.dp
+
     const val ExpandedHeightDp: Int = 78
 
     val HugMinWidth: Dp = 32.dp
@@ -100,9 +102,13 @@ internal fun computeNotchMetrics(
 
     val appsAlong =
         if (config.widgets.pinnedAppsEnabled) {
-            DockLayout.ContentPadding +
-                DockLayout.iconSlot(base) * count +
-                DockLayout.AlongSafety
+            if (count == 0) {
+                DockLayout.EmptyDockWidth
+            } else {
+                DockLayout.ContentPadding +
+                    DockLayout.iconSlot(base) * count +
+                    DockLayout.AlongSafety
+            }
         } else 0.dp
     val musicAlong = if (musicActive) DockLayout.NowPlayingWidth else 0.dp
     val weatherAlong = if (weatherActive) DockLayout.WeatherPageWidth else 0.dp

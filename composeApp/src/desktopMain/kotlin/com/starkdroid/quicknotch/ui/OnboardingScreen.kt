@@ -214,6 +214,9 @@ internal fun OnboardingScreen(
     val needsNotificationPermission = HostPlatform.isMac && notificationCount == null
     val steps = remember { onboardingSteps() }
     var step by remember { mutableStateOf(OnboardingStep.Welcome) }
+    LaunchedEffect(Unit) {
+        InstalledAppsScanner.scanAllInstalledApps()
+    }
 
     fun finish() {
         repository.updateConfig { it.copy(onboardingDone = true) }
@@ -689,18 +692,6 @@ private fun DaySample() {
         DayTile(label = "16 Dec", count = 2)
         DayTile(label = "18 Dec", count = 1)
         DayTile(label = "19 Dec", count = 3)
-        Spacer(modifier = Modifier.weight(1f))
-        Icon(
-            imageVector = AppIcons.WbSunny,
-            contentDescription = null,
-            tint = SunAmber,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = "23°",
-            style = AppTypography.labelMedium,
-            color = OnDarkSecondary
-        )
     }
 }
 
