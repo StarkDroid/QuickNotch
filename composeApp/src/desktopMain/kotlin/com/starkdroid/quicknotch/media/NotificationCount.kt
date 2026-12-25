@@ -6,11 +6,14 @@ import com.starkdroid.quicknotch.datasource.HostPlatform
 import java.io.File
 import java.nio.file.ClosedWatchServiceException
 import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
 import java.nio.file.StandardWatchEventKinds.ENTRY_DELETE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
 import java.nio.file.WatchKey
 import java.nio.file.WatchService
+import java.sql.DriverManager
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlin.coroutines.coroutineContext
 
 internal object NotificationCount {
 
@@ -52,24 +56,37 @@ internal object NotificationCount {
 
     fun start() {
         stop()
-        if (!HostPlatform.isMac) {
+        if (!HostPlatform.isMac && !HostPlatform.isWindows) {
             return
         }
         val active = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = active
-        job = active.launch {
-            watcher = tryRegister()
-            query()?.let { _count.value = it }
-            while (isActive) {
-                val service = watcher
-                if (service == null) {
-                    delay(BackstopMs)
-                    watcher = tryRegister()
-                    query()?.let { _count.value = it }
-                } else {
-                    awaitChange(service)
-                }
+        job = if (HostPlatform.isMac) {
+            active.launch { watchMac() }
+        } else {
+            active.launch { pollWindows() }
+        }
+    }
+
+    private suspend fun watchMac() {
+        watcher = tryRegister()
+        query()?.let { _count.value = it }
+        while (coroutineContext.isActive) {
+            val service = watcher
+            if (service == null) {
+                delay(BackstopMs)
+                watcher = tryRegister()
+                query()?.let { _count.value = it }
+            } else {
+                awaitChange(service)
             }
+        }
+    }
+
+    private suspend fun pollWindows() {
+        while (coroutineContext.isActive) {
+            queryWindows()?.let { _count.value = it }
+            delay(WindowsPollMs)
         }
     }
 
@@ -83,12 +100,14 @@ internal object NotificationCount {
     }
 
     fun poke() {
-        if (!HostPlatform.isMac) return
         val active = scope ?: return
-        if (active.isActive) {
-            active.launch {
+        if (!active.isActive) return
+        active.launch {
+            if (HostPlatform.isMac) {
                 if (watcher == null) watcher = tryRegister()
                 query()?.let { _count.value = it }
+            } else if (HostPlatform.isWindows) {
+                queryWindows()?.let { _count.value = it }
             }
         }
     }
@@ -292,6 +311,49 @@ internal object NotificationCount {
         }.getOrNull()
     }
 
+    private fun queryWindows(): Int? = runCatching {
+        val local = System.getenv("LOCALAPPDATA") ?: return@runCatching null
+        val dir = File(local, "Microsoft/Windows/Notifications")
+        if (!File(dir, "wpndatabase.db").isFile) return@runCatching null
+        val work = Files.createTempDirectory("quicknotch-wpn").toFile()
+        try {
+            for (name in WatchedWindowsDbFiles) {
+                val src = File(dir, name)
+                if (src.isFile) {
+                    Files.copy(
+                        src.toPath(),
+                        File(work, name).toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+            }
+            countActionCenterToasts(File(work, "wpndatabase.db"))
+        } finally {
+            work.deleteRecursively()
+        }
+    }.getOrNull()
+
+    private fun countActionCenterToasts(db: File): Int? = runCatching {
+        DriverManager.getConnection("jdbc:sqlite:${db.absolutePath}").use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(
+                    "select ExpiryTime from Notification where Type='toast'"
+                ).use { rows ->
+                    val now = System.currentTimeMillis() * 10_000L + WindowsFiletimeOffset
+                    var visible = 0
+                    while (rows.next()) {
+                        val expiry = rows.getLong(1)
+                        if (expiry == 0L || expiry > now) visible++
+                    }
+                    visible
+                }
+            }
+        }
+    }.getOrNull()
+
     private val BundleIdRe = Regex("""[A-Za-z0-9][A-Za-z0-9.\-]*""")
     private const val AppleEpochMillis = 978_307_200_000L
+    private const val WindowsPollMs = 8_000L
+    private const val WindowsFiletimeOffset = 11_644_473_600_000L
+    private val WatchedWindowsDbFiles = listOf("wpndatabase.db", "wpndatabase.db-wal", "wpndatabase.db-shm")
 }
