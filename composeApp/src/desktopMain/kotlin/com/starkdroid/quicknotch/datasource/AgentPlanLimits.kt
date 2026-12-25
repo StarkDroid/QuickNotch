@@ -1,13 +1,22 @@
 package com.starkdroid.quicknotch.datasource
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import org.sqlite.SQLiteConfig
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.sql.DriverManager
+import java.time.Duration
 import kotlin.math.roundToInt
 
 internal object AgentPlanLimits {
@@ -24,10 +33,10 @@ internal object AgentPlanLimits {
     private var codexFile: File? = null
     private var codexModified = Long.MIN_VALUE
     private var codexPercent: Int? = null
-
     fun percent(kind: AiAgentKind): Int? = when (kind) {
         AiAgentKind.CLAUDE_CODE -> claudePercent()
         AiAgentKind.CODEX -> codexPercent()
+        AiAgentKind.OPENCODE -> OpenCodeUsage.percent()
         else -> null
     }
 
@@ -155,5 +164,75 @@ internal object AgentPlanLimits {
         }
         visit(root, 0)
         return out
+    }
+}
+
+private object OpenCodeUsage {
+
+    private const val ScanIntervalMs = 60_000L
+    private const val UsageUrl = "https://opencode.ai/zen/go/v1/usage"
+
+    private var scanAt = 0L
+    private var percent: Int? = null
+
+    private val http: HttpClient by lazy {
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    }
+
+    fun percent(): Int? {
+        val now = System.currentTimeMillis()
+        if (now - scanAt >= ScanIntervalMs) {
+            scanAt = now
+            percent = runCatching { readMonthly() }.getOrNull()
+        }
+        return percent
+    }
+
+    private fun readMonthly(): Int? = credential()?.let { key ->
+        val request = HttpRequest.newBuilder(URI.create(UsageUrl))
+            .timeout(Duration.ofSeconds(10))
+            .header("Authorization", "Bearer " + key)
+            .GET()
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() == 200) parseMonthly(response.body()) else null
+    }
+
+    private fun parseMonthly(body: String): Int? {
+        val usage = Json.parseToJsonElement(body).jsonObject["usage"]?.jsonObject
+        return usage?.get("monthly")?.jsonObject?.get("percent")?.jsonPrimitive?.intOrNull
+            ?.coerceIn(0, 100)
+    }
+
+    private fun credential(): String? = runCatching {
+        val db = database() ?: return null
+        Class.forName("org.sqlite.JDBC")
+        val config = SQLiteConfig()
+        config.setReadOnly(true)
+        config.setBusyTimeout(2_000)
+        DriverManager.getConnection("jdbc:sqlite:" + db.absolutePath, config.toProperties())
+            .use { connection ->
+                connection.prepareStatement(
+                    "select value from credential where integration_id='opencode-go' " +
+                        "and active=1 limit 1;"
+                ).use { statement ->
+                    statement.executeQuery().use { rows ->
+                        if (rows.next()) {
+                            Json.parseToJsonElement(rows.getString(1).orEmpty())
+                                .jsonObject["key"]?.jsonPrimitive?.contentOrNull
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+    }.getOrNull()
+
+    private fun database(): File? {
+        val envDb = System.getenv("OPENCODE_DB")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        if (envDb?.isFile == true) return envDb
+        val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+        val base = if (xdg != null) File(xdg) else File(System.getProperty("user.home"), ".local/share")
+        return File(base, "opencode/opencode.db").takeIf { it.isFile }
     }
 }

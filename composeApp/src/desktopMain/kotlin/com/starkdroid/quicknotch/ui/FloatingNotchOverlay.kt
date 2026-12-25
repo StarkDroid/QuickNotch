@@ -4,6 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -95,6 +99,7 @@ import com.starkdroid.quicknotch.system.SystemMetrics
 import com.starkdroid.quicknotch.weather.Weather
 import com.starkdroid.quicknotch.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,6 +168,12 @@ internal fun FloatingNotchOverlay(
     val favorites by repository.favorites.collectAsState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+
+    val charge = remember { Animatable(0f) }
+    val burst = remember { Animatable(1f) }
+    var charging by remember { mutableStateOf(false) }
+    var chargeJob by remember { mutableStateOf<Job?>(null) }
+    val chargeJitter = rememberChargeJitter(charging) { charge.value }
 
     var welcomeVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -242,8 +253,39 @@ internal fun FloatingNotchOverlay(
         }
     }
 
+    fun cancelCharge() {
+        if (chargeJob == null) return
+        chargeJob?.cancel()
+        chargeJob = null
+        charging = false
+        scope.launch { charge.animateTo(0f, tween(ChargeReleaseMs)) }
+    }
+
+    var burstToken by remember { mutableStateOf(0) }
+    LaunchedEffect(burstToken) {
+        if (burstToken == 0) return@LaunchedEffect
+        burst.snapTo(0f)
+        burst.animateTo(1f, tween(config.chargeBurstMs, easing = LinearOutSlowInEasing))
+    }
+
+    fun startCharge() {
+        charging = true
+        chargeJob = scope.launch {
+            charge.snapTo(0f)
+            charge.animateTo(1f, tween(ChargeMs, easing = FastOutSlowInEasing))
+            onExpandedChange(true)
+            burstToken++
+            charge.animateTo(0f, tween(ChargeReleaseMs, easing = LinearOutSlowInEasing))
+            charging = false
+            chargeJob = null
+        }
+    }
+
     fun setHovered(hovered: Boolean) {
-        if (!hovered) return
+        if (!hovered) {
+            cancelCharge()
+            return
+        }
         if (noticeItem != null) {
             pages.indexOf(WidgetPage.Notifications).takeIf { it >= 0 }?.let { index ->
                 pager.pageIndex.value = index
@@ -254,7 +296,15 @@ internal fun FloatingNotchOverlay(
                 pager.pageIndex.value = index
             }
         }
-        onExpandedChange(true)
+        if (isExpanded) {
+            onExpandedChange(true)
+        } else if (chargeJob == null) {
+            if (config.chargeOnHover) startCharge() else onExpandedChange(true)
+        }
+    }
+
+    LaunchedEffect(config.chargeOnHover) {
+        if (!config.chargeOnHover) cancelCharge()
     }
 
     LaunchedEffect(pages.size) {
@@ -556,6 +606,14 @@ internal fun FloatingNotchOverlay(
         )
     }
 
+    val chargeFrame: () -> ChargeFrame = {
+        ChargeFrame(
+            island = with(density) {
+                Size(effectiveWidth.value.toPx(), animatedHeight.value.toPx())
+            },
+            shake = chargeJitter.value
+        )
+    }
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         val sharedScope = this
         Box(
@@ -568,12 +626,26 @@ internal fun FloatingNotchOverlay(
                 },
                 contentAlignment = Alignment.TopCenter
             ) {
+            ChargeGlow(
+                energy = { ChargeEnergy(charge.value, burst.value) },
+                frame = chargeFrame,
+                color = LiveAccent,
+                modifier = Modifier.matchParentSize()
+            )
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(0, noticeFloat.value.roundToPx()) }
+                    .offset {
+                        val shake = chargeJitter.value
+                        IntOffset(shake.x.roundToInt(), noticeFloat.value.roundToPx() + shake.y.roundToInt())
+                    }
                     .animatedIslandSize(effectiveWidth, animatedHeight)
                     .onGloballyPositioned { coords ->
                         publishTouchTarget(coords)
+                    }
+                    .graphicsLayer {
+                        val energy = charge.value
+                        scaleX = 1f + ChargeSquash * energy
+                        scaleY = 1f - ChargeSquash * energy
                     }
                     .clip(shape)
                     .then(
@@ -726,6 +798,10 @@ internal fun FloatingNotchOverlay(
                         }
                     }
                 }
+                ChargeNoise(
+                    charge = { charge.value },
+                    modifier = Modifier.matchParentSize()
+                )
             }
             liveNow?.let { session ->
                 if (showOutline) {
@@ -862,6 +938,17 @@ internal fun FloatingNotchOverlay(
                 }
             }
 
+            BurstRipple(
+                burst = { burst.value },
+                frame = chargeFrame,
+                shape = shape,
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset {
+                        val shake = chargeJitter.value
+                        IntOffset(shake.x.roundToInt(), shake.y.roundToInt())
+                    }
+            )
             val glow = HoverGlow
             Box(
                 modifier = Modifier

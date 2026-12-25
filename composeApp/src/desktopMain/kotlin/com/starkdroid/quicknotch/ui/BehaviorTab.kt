@@ -2,7 +2,9 @@ package com.starkdroid.quicknotch.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,6 +17,10 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.always_on_top_title
 import com.starkdroid.quicknotch.generated.resources.autostart_title_mac
 import com.starkdroid.quicknotch.generated.resources.autostart_title_windows
+import com.starkdroid.quicknotch.generated.resources.charge_burst_title
+import com.starkdroid.quicknotch.generated.resources.charge_hover_hint
+import com.starkdroid.quicknotch.generated.resources.charge_hover_title
+import com.starkdroid.quicknotch.generated.resources.value_ms
 import com.starkdroid.quicknotch.generated.resources.collapse_on_launch_title
 import com.starkdroid.quicknotch.generated.resources.light_mode_title
 import com.starkdroid.quicknotch.generated.resources.system_accent_title
@@ -83,6 +89,9 @@ private fun BehaviorSettingsCard(
         )
 
         SettingsDivider()
+        ChargeHoverRow(config = config, onUpdate = onUpdate)
+
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.WbSunny,
             title = stringResource(Res.string.light_mode_title),
@@ -102,6 +111,31 @@ private fun BehaviorSettingsCard(
             }
         )
     }
+}
+
+@Composable
+private fun ChargeHoverRow(
+    config: NotchConfig,
+    onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
+) {
+    BehaviorSwitchRow(
+        icon = AppIcons.Activity,
+        title = stringResource(Res.string.charge_hover_title),
+        subtitle = stringResource(Res.string.charge_hover_hint),
+        checked = config.chargeOnHover,
+        onCheckedChange = { checked ->
+            onUpdate { it.copy(chargeOnHover = checked) }
+        }
+    )
+    if (!config.chargeOnHover) return
+    Spacer(modifier = Modifier.height(10.dp))
+    MinimalistSliderRow(
+        title = stringResource(Res.string.charge_burst_title),
+        valueLabel = stringResource(Res.string.value_ms, config.chargeBurstMs.toString()),
+        value = config.chargeBurstMs.toFloat(),
+        valueRange = ChargeBurstMin.toFloat()..ChargeBurstMax.toFloat(),
+        onValueChange = { value -> onUpdate { it.copy(chargeBurstMs = value.toInt()) } }
+    )
 }
 
 

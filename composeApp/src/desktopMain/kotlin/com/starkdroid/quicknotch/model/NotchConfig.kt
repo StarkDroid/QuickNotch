@@ -144,6 +144,8 @@ data class NotchConfig(
     val alwaysOnTop: Boolean = true,
     val showTooltips: Boolean = true,
     val hideOnAppLaunch: Boolean = false,
+    val chargeOnHover: Boolean = false,
+    val chargeBurstMs: Int = 1300,
     val collapseDelayMs: Long = 400L,
     val clockDate: Boolean = true,
     val clockTime: Boolean = true,
