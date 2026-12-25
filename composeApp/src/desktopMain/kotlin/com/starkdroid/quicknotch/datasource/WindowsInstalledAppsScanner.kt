@@ -6,23 +6,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * A deliberately curated Windows application list.
- *
- * The old scanner walked every Start Menu shortcut, desktop shortcut and
- * uninstall registry key. That surfaces launchers, uninstallers, redistributables,
- * documentation and administrative MMCs next to real apps. `Get-StartApps` is
- * the shell's own Start Menu index: it already knows Win32 apps and Store/UWP
- * apps (Settings, Xbox, Store) and excludes most of the installer debris.
- *
- * We still keep a small curated system-tool set, because a few tools are not
- * Start Menu entries, and a strict Start-Menu fallback for old/blocked
- * PowerShell hosts. The fallback is intentionally shallow; it is not the old
- * registry walk.
- */
 object WindowsInstalledAppsScanner {
 
-    /** Name fragments that read as installer/help/admin debris, not apps. */
     private val NOISE_NAME_TERMS = listOf(
         "uninstall", "remove", "repair", "modify", "check for updates", "update",
         "help", "readme", "release notes", "license", "website", "about ",
@@ -43,25 +28,21 @@ object WindowsInstalledAppsScanner {
         "reset preferences"
     )
 
-    /** Short names that are inherently not launchable apps. */
     private val NOISE_EXACT_NAMES = setOf(
         "contacts", "services", "task scheduler", "system configuration",
         "local security policy", "windows firewall", "windows powershell ise", "run"
     )
 
-    /** Path fragments that mark a shortcut/registry artefact as non-app content. */
     private val NOISE_PATH_TERMS = listOf(
         "\\examples\\", "\\samples\\", "\\support\\", "\\documentation\\",
         "\\inno setup", "\\visual c++", "\\administrative tools", "\\windows kits",
         "\\redist", "\\uninstall", "\\help"
     )
 
-    /** Only top-level Start Menu shortcuts are considered in the fallback. */
     private const val START_MENU_MAX_DEPTH = 2
 
     private const val SETTINGS_URI = "ms-settings:"
 
-    /** Shell help/document shortcuts occasionally survive as Start entries. */
     private val NON_APP_EXTENSIONS = setOf("chm", "htm", "html", "url", "pdf", "txt", "msc")
 
     suspend fun scanAllInstalledApps(): List<AppItem> = withContext(Dispatchers.IO) {
@@ -76,11 +57,6 @@ object WindowsInstalledAppsScanner {
     }
 
 
-    /**
-     * `Get-StartApps` returns both Win32 and packaged apps with a launchable
-     * AppID. Writing to a file avoids pipe-buffer blocking on machines with
-     * many apps; the command is one-shot and the scan is cached.
-     */
     private fun scanStartApps(results: MutableMap<String, AppItem>): Boolean {
         val output = queryStartApps() ?: return false
         var sawApp = false
@@ -92,8 +68,6 @@ object WindowsInstalledAppsScanner {
             if (name.isBlank() || appId.isBlank() || isNoise(name, appId)) return@forEach
             val item = toAppItem(name, appId) ?: return@forEach
             sawApp = true
-            // The curated PowerShell tool and the Start Menu's "Windows
-            // PowerShell" are the same app; let the curated row win.
             val key = if (name.equals("Windows PowerShell", true)) {
                 "powershell"
             } else {
@@ -137,11 +111,6 @@ object WindowsInstalledAppsScanner {
         }
     }
 
-    /**
-     * Resolve a shell AppID to either a real executable (Win32 Start Menu
-     * entries on known folders) or an `AppsFolder` launch id (packaged apps,
-     * Control Panel, Settings, Xbox, Store).
-     */
     private fun toAppItem(name: String, appId: String): AppItem? {
         val resolved = ShellAppIdResolver.resolve(appId) ?: return null
         val launchPath = if (resolved.isUwp) "shell:AppsFolder\\$appId" else resolved.path
@@ -169,11 +138,6 @@ object WindowsInstalledAppsScanner {
     }
 
 
-    /**
-     * A few launchable tools are not Start Menu entries (or need a stable
-     * path rather than an AppID). Start Menu entries of the same name do not
-     * replace these because they are inserted first.
-     */
     private fun scanSystemTools(map: MutableMap<String, AppItem>) {
         val winDir = System.getenv("WINDIR") ?: "C:\\Windows"
         val system32 = "$winDir\\System32"
@@ -225,12 +189,6 @@ object WindowsInstalledAppsScanner {
     )
 
 
-    /**
-     * Only used when `Get-StartApps` yields nothing. The old recursive
-     * desktop/registry walk is deliberately gone: this scans two Start Menu
-     * levels, skips installer/help folders, and never invents a main exe from
-     * an uninstall registry entry.
-     */
     private fun scanStartMenuFallback(map: MutableMap<String, AppItem>) {
         val appData = System.getenv("APPDATA")
         val progData = System.getenv("ProgramData")
@@ -272,27 +230,16 @@ object WindowsInstalledAppsScanner {
     }
 }
 
-/**
- * Turns a `Get-StartApps` AppID into something `AppLauncher` can start.
- *
- * AppIDs come in four shapes: packaged/UWP ids (`Name!App`), shell namespace
- * ids (`Microsoft.Windows.ControlPanel`), known-folder paths
- * (`{GUID}\Vendor\App.exe`) and plain executable paths.
- */
 private object ShellAppIdResolver {
 
     data class Launch(val path: String, val isUwp: Boolean)
 
     fun resolve(appId: String): Launch? = when {
-        // Packaged apps and shell-owned entries (Settings, Control Panel,
-        // Explorer, Store, Xbox, auto-generated Start entries).
         appId.contains('!') || appId.startsWith("Microsoft.", true) ||
             appId.startsWith("windows.", true) -> Launch(appId, isUwp = true)
         appId.startsWith("file:///", true) -> fileUriLaunch(appId)
         appId.startsWith("{") -> knownFolderLaunch(appId)
         appId.contains('\\') || appId.contains('/') -> executable(appId)
-        // A simple shell id (e.g. Adobe.CreativeCloud) is launchable through
-        // the AppsFolder namespace, same as a packaged app.
         else -> Launch(appId, isUwp = true)
     }
 

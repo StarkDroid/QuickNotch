@@ -18,13 +18,11 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Output of `system-battery.ps1` / `pmset -g batt` (macOS). */
 @Serializable
 private data class SystemBatteryProbe(
     @SerialName("present") val present: Boolean = false,
     @SerialName("level") val level: Int? = null,
     @SerialName("charging") val charging: Boolean = false,
-    /** On wall power, including a full/idle battery (BatteryStatus 2/3). */
     @SerialName("ac") val onAc: Boolean = false
 )
 
@@ -33,14 +31,9 @@ private val systemBatteryJson: Json = Json {
     isLenient = true
 }
 
-/**
- * The machine's battery level and charging state, polled from pmset or
- * Win32_Battery. Null on desktops and on a failed read.
- */
 data class SystemBattery(
     val levelPercent: Int,
     val charging: Boolean,
-    /** On wall power, including a full or idle battery. */
     val onAc: Boolean = charging
 ) {
     companion object {
@@ -52,7 +45,6 @@ data class SystemBattery(
         private val _state = MutableStateFlow<SystemBattery?>(null)
         val state: StateFlow<SystemBattery?> = _state.asStateFlow()
 
-        /** Whether the machine has a battery; gates the settings toggle so desktops never offer a dead control. */
         private val _hasBattery = MutableStateFlow(false)
         val hasBattery: StateFlow<Boolean> = _hasBattery.asStateFlow()
 
@@ -85,7 +77,6 @@ data class SystemBattery(
             scope = null
         }
 
-        /** Forces an immediate probe so the ring is fresh the moment the notch opens. */
         fun poke() {
             val active = scope ?: return
             active.launch { probe() }
@@ -118,7 +109,6 @@ data class SystemBattery(
             _state.value = SystemBattery(level.coerceIn(0, 100), snap.charging, snap.onAc)
         }
 
-        /** Parses `pmset -g batt` output, e.g. "87%; charging; 0:00 remaining present: true". */
         private fun probeMac() {
             val raw = runProcess(listOf("pmset", "-g", "batt"), MacProbeTimeoutMs) ?: return
             val parsed = parseMacBattery(raw)
@@ -128,13 +118,11 @@ data class SystemBattery(
 
         private fun parseMacBattery(raw: String): SystemBattery? {
             val lines = raw.lineSequence().toList()
-            // "No batteries available." carries no percentage.
             if (lines.none { it.contains('%') }) return null
             val onAc = lines.any { it.contains("AC Power") }
             val batteryLine = lines.firstOrNull { it.contains('%') } ?: return null
             val level = Regex("(\\d+)%").find(batteryLine)?.groupValues?.get(1)?.toIntOrNull() ?: return null
             if (level !in 0..100) return null
-            // "charged" (full, on AC) is not charging; "charging"/"finishing charge" is.
             val charging = onAc && (batteryLine.contains("charging") || batteryLine.contains("finishing charge"))
             return SystemBattery(level, charging, onAc)
         }

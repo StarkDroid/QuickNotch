@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -73,18 +74,17 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starkdroid.quicknotch.generated.resources.Res
+import com.starkdroid.quicknotch.generated.resources.no_apps_pinned_notch
+import org.jetbrains.compose.resources.stringResource
 import com.starkdroid.quicknotch.calendar.CalendarState
 import com.starkdroid.quicknotch.datasource.AiAgentSnapshot
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.AppLauncher
-import com.starkdroid.quicknotch.generated.resources.Res
-import com.starkdroid.quicknotch.generated.resources.music_mute
-import com.starkdroid.quicknotch.generated.resources.music_unmute
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.MediaController
 import com.starkdroid.quicknotch.media.MediaSession
 import com.starkdroid.quicknotch.media.PlaybackState
-import com.starkdroid.quicknotch.media.SystemVolume
 import com.starkdroid.quicknotch.model.AppItem
 
 import com.starkdroid.quicknotch.model.NotchConfig
@@ -92,18 +92,11 @@ import com.starkdroid.quicknotch.system.SystemSnapshot
 import com.starkdroid.quicknotch.weather.WeatherState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 
 internal enum class WidgetPage { Apps, Music, Agents, Calendar, Weather, System, Notifications }
 
-/**
- * The active page and its near neighbours stay composed so the pager never measures the music
- * page mid-animation; pages further out are not composed at all (alpha would be 0 anyway), so
- * expanding composes only the page being revealed instead of every page's tree at once. Only the
- * page under the pointer gets input.
- */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun WidgetPages(
@@ -128,29 +121,20 @@ internal fun WidgetPages(
     weatherState: WeatherState?,
     weatherFetching: Boolean,
     fahrenheit: Boolean,
-    /** Latest CPU/GPU/memory/storage/network reading for the System page. */
     system: SystemSnapshot?,
     aiAgents: List<AiAgentSnapshot>,
-    /** Transient notification preview, present only while a banner is held. */
     notice: com.starkdroid.quicknotch.media.IslandNotice? = null,
-    /**
-     * Per-page expanded island sizes for pages that outgrow the shared size.
-     * A sized page lays out at exactly its island size (top-centred, matching
-     * the island clip); pages without an entry fill the dock box as before.
-     */
     pageSizes: Map<WidgetPage, DpSize> = emptyMap(),
     onRefreshWeather: () -> Unit,
-    /** A click anywhere on the System page hands off to the OS task inspector. */
     onOpenSystemMonitor: () -> Unit,
     onLaunch: (AppItem) -> Unit
 ) {
+    val parentRevealed = LocalLevelRingRevealed.current
     Box(Modifier.fillMaxSize()) {
         pages.forEachIndexed { index, page ->
             val isActive by remember(index) {
                 derivedStateOf { abs(index - pagePosition.value) < 0.5f }
             }
-            // At rest exactly one page is within a step; the next composes the moment a pager
-            // spring starts moving toward it, early in the slide rather than at the end.
             val shouldCompose by remember(index) {
                 derivedStateOf { abs(index - pagePosition.value) < 1f }
             }
@@ -171,54 +155,52 @@ internal fun WidgetPages(
                         translationY = 0.35f * relative * size.height
                     }
             ) {
-                when (page) {
-                    WidgetPage.Apps -> Dock(
-                        favorites = favorites,
-                        config = config,
-                        iconBitmaps = iconBitmaps,
-                        density = density,
-                        interactive = interactive && isActive,
-                        onLaunch = onLaunch
-                    )
-                    WidgetPage.Calendar -> CalendarNotchPage(
-                        state = calendarState,
-                        refreshing = calendarRefreshing,
-                        // Only the page under the cursor may own the hit path: an alpha-0 page
-                        // would otherwise swallow clicks meant for the page beneath it.
-                        interactive = interactive && isActive
-                    )
-                    WidgetPage.Weather -> WeatherNotchPage(
-                        state = weatherState ?: WeatherState.Loading,
-                        fetching = weatherFetching,
-                        fahrenheit = fahrenheit,
-                        // The retry chip is the only pointer target here, gated
-                        // like every other page's controls (pitfall 24).
-                        interactive = interactive && isActive,
-                        onRefresh = onRefreshWeather
-                    )
-                    // The whole page is the click target: hand off to the OS
-                    // task inspector (see SystemNotchPage).
-                    WidgetPage.System -> SystemNotchPage(
-                        system, interactive && isActive, onOpenSystemMonitor,
-                        visibility = SystemTileVisibility(config.widgets)
-                    )
-                    WidgetPage.Agents -> AiAgentsPage(
-                        snapshots = aiAgents
-                    )
-                    WidgetPage.Notifications -> notice?.let { IslandNoticePreviewPage(it) }
-                    WidgetPage.Music -> if (session != null) {
-                        MusicContent(
-                            session = session,
-                            media = media,
-                            battery = battery,
-                            volumePercent = volumePercent,
-                            volumeMuted = volumeMuted,
+                CompositionLocalProvider(
+                    LocalLevelRingRevealed provides (parentRevealed && isActive)
+                ) {
+                    when (page) {
+                        WidgetPage.Apps -> Dock(
+                            favorites = favorites,
+                            config = config,
+                            iconBitmaps = iconBitmaps,
+                            density = density,
                             interactive = interactive && isActive,
-                            discModifier = discModifier,
-                            titleModifier = titleModifier,
-                            volumeRingModifier = volumeRingModifier,
-                            batteryRingModifier = batteryRingModifier
+                            onLaunch = onLaunch
                         )
+                        WidgetPage.Calendar -> CalendarNotchPage(
+                            state = calendarState,
+                            refreshing = calendarRefreshing,
+                            interactive = interactive && isActive
+                        )
+                        WidgetPage.Weather -> WeatherNotchPage(
+                            state = weatherState ?: WeatherState.Loading,
+                            fetching = weatherFetching,
+                            fahrenheit = fahrenheit,
+                            interactive = interactive && isActive,
+                            onRefresh = onRefreshWeather
+                        )
+                        WidgetPage.System -> SystemNotchPage(
+                            system, interactive && isActive, onOpenSystemMonitor,
+                            visibility = SystemTileVisibility(config.widgets)
+                        )
+                        WidgetPage.Agents -> AiAgentsPage(
+                            snapshots = aiAgents
+                        )
+                        WidgetPage.Notifications -> notice?.let { IslandNoticePreviewPage(it) }
+                        WidgetPage.Music -> if (session != null) {
+                            MusicContent(
+                                session = session,
+                                media = media,
+                                battery = battery,
+                                volumePercent = volumePercent,
+                                volumeMuted = volumeMuted,
+                                interactive = interactive && isActive,
+                                discModifier = discModifier,
+                                titleModifier = titleModifier,
+                                volumeRingModifier = volumeRingModifier,
+                                batteryRingModifier = batteryRingModifier
+                            )
+                        }
                     }
                 }
             }
@@ -226,12 +208,6 @@ internal fun WidgetPages(
     }
 }
 
-/**
- * Album-led player: the spinning vinyl sits in an art-tinted halo, the metadata
- * and seekable playhead own the middle, and the transport cluster anchors the
- * right edge under a small glass pill holding the level rings. The title block
- * crossfades on track change.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MusicContent(
@@ -251,7 +227,6 @@ private fun MusicContent(
     val duration = session.durationMs.coerceAtLeast(0L)
     val elapsed = session.displayedPositionMs(nowMs).coerceAtLeast(0L)
         .coerceAtMost(if (duration > 0L) duration else Long.MAX_VALUE)
-    // Subtitle joins artist and album; either half alone reads fine, a track with neither stays one line.
     val subtitle = remember(session.artist, session.album) {
         listOf(session.artist, session.album)
             .map { it.trim() }
@@ -277,13 +252,10 @@ private fun MusicContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // The vinyl slot swaps records on a track change: keyed on the artwork, so the entrance
-        // fires when the next cover decodes and a cover that lands a poll late still gets one.
         Box(
             modifier = discModifier.size(66.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Ambient halo tinted by the cover's dominant colour (accent cyan with no cover).
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -294,8 +266,6 @@ private fun MusicContent(
             AnimatedContent(
                 targetState = session.artwork,
                 transitionSpec = {
-                    // Both covers travel left, the old one out through the clipped island edge and
-                    // the new in from beyond it; offset/alpha/scale only, so SOFTWARE never relayouts.
                     (slideInHorizontally(
                         initialOffsetX = { -it * 3 },
                         animationSpec = spring(
@@ -322,8 +292,6 @@ private fun MusicContent(
                     art = art,
                     playing = playing,
                     size = 60.dp,
-                    // null while inactive: the clickable modifier only exists when onClick != null,
-                    // so an inactive page contributes no hit node.
                     onClick = if (interactive) {
                         { AppLauncher.openMediaProvider(session.sourceId, session.source) }
                     } else {
@@ -331,7 +299,6 @@ private fun MusicContent(
                     }
                 )
             }
-            // Live dot overlapping the halo (no layout cost): accent while the record turns, dimmed on pause.
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -341,7 +308,7 @@ private fun MusicContent(
                         if (playing) LiveAccent
                         else Color.White.copy(alpha = 0.30f)
                     )
-                    .border(2.dp, Color(0xFF0B0D12).copy(alpha = 0.9f), CircleShape)
+                    .border(2.dp, Color(0xFF14110C).copy(alpha = 0.9f), CircleShape)
             )
         }
 
@@ -353,8 +320,6 @@ private fun MusicContent(
                 .background(Color.White.copy(alpha = 0.09f))
         )
 
-        // Title block floats above the progress strip, which hugs the bottom edge to share the
-        // transport cluster's baseline.
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -367,8 +332,6 @@ private fun MusicContent(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                // Keyed on the track identity (not the bitmap): the words glide
-                // on every song change even when the cover arrives a poll late.
                 AnimatedContent(
                     targetState = session.contentId,
                     transitionSpec = {
@@ -418,9 +381,6 @@ private fun MusicContent(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Level rings sit in a small glass pill above the transport cluster; both reuse
-        // the quickview's shapes so volume and battery read the same everywhere. The fixed
-        // stack (pill ~34dp + transport 40dp) fits the minimum island depth.
         Column(
             modifier = Modifier.fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -433,35 +393,19 @@ private fun MusicContent(
                         .background(Color.White.copy(alpha = 0.055f))
                         .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (volumePercent != null) {
-                        // The expanded ring doubles as the mute toggle: one click flips the OS mute and
-                        // the ring empties to level 0 with a dimmed glyph.
-                        val mutedNow = volumeMuted == true
-                        val muteLabel = stringResource(
-                            if (mutedNow) Res.string.music_unmute else Res.string.music_mute
-                        )
-                        Box(
-                            modifier = volumeRingModifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (interactive) {
-                                        Modifier.clickable(role = Role.Button) { SystemVolume.toggleMute() }
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            VolumeLevelRing(volumePercent, mutedNow, muteLabel, Modifier.size(28.dp))
-                        }
-                    }
-                    if (battery != null) {
-                        AudioBatteryRing(battery, batteryRingModifier.size(28.dp))
-                    }
+                    NowPlayingLevelRings(
+                        volumePercent = volumePercent,
+                        volumeMuted = volumeMuted,
+                        battery = battery,
+                        ringSize = 28.dp,
+                        interactive = interactive,
+                        showVolume = true,
+                        showBattery = true,
+                        volumeRingModifier = volumeRingModifier,
+                        batteryRingModifier = batteryRingModifier
+                    )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -501,8 +445,6 @@ private fun Dock(
     interactive: Boolean,
     onLaunch: (AppItem) -> Unit
 ) {
-    // Pointer position and icon centres share the icon container's local pixel
-    // space, so the fisheye tracks the cursor with exact accuracy.
     val centers = remember { mutableStateMapOf<Int, Float>() }
     val pointer = remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(interactive) {
@@ -511,8 +453,6 @@ private fun Dock(
     val radiusPx = with(density) { config.baseIconSizeDp.dp.toPx() * FisheyeRadiusFactor }
     val liftPx = with(density) { IconLift.toPx() }
 
-    // Held as State (not delegated) so only the label reads it: crossing between
-    // icons recomposes the label alone, never the whole dock.
     val closestName: State<String?> = remember(favorites, radiusPx) {
         derivedStateOf {
             val p = pointer.value ?: return@derivedStateOf null
@@ -530,8 +470,6 @@ private fun Dock(
         }
     }
 
-    // The dock stays in the tree while hidden, so pointer tracking and clicks must be gated:
-    // an invisible dock must not swallow events meant for the quickview.
     val pointerModifier = if (interactive) {
         Modifier
             .onPointerEvent(PointerEventType.Move) { change ->
@@ -539,14 +477,9 @@ private fun Dock(
             }
             .onPointerEvent(PointerEventType.Exit) { pointer.value = null }
     } else {
-        // Hidden dock: no tracking, and child clickables are disabled below,
-        // so events fall through untouched.
         Modifier
     }
 
-    // One sweep clock for the whole row's loading placeholders, ticking only
-    // while some icon is actually missing: the reveal animation never waits
-    // on the loader, it just paints over each slot as its bitmap lands.
     val shimmerProgress = rememberShimmerProgress(
         active = favorites.any { iconBitmaps[it.id] == null }
     )
@@ -571,19 +504,26 @@ private fun Dock(
         }
     }
 
-    // Centred on the depth axis so no dead strip piles up under the icons or above the label,
-    // and the label's descenders stay clear of the window border.
     Column(
         modifier = Modifier.fillMaxSize().padding(PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         if (config.showTooltips) DockLabel(closestName)
-        Row(
-            modifier = pointerModifier,
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) { icons() }
+        if (favorites.isEmpty()) {
+            Text(
+                text = stringResource(Res.string.no_apps_pinned_notch),
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        } else {
+            Row(
+                modifier = pointerModifier,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) { icons() }
+        }
     }
 }
 
@@ -604,20 +544,14 @@ private fun DockIcon(
     onPositioned: (Float) -> Unit,
     onClick: () -> Unit
 ) {
-    // Fast path when the loader finished before the overlay's map saw it: the
-    // first frame already carries the real icon instead of a shimmer flash.
     val cachedBitmap = remember(app.id) { AppIconLoader.getCachedIcon(app.id) }
     val shownBitmap = iconBitmap ?: cachedBitmap
-    // Read the pointer here, not in the dock body, so recomposition stays local to each icon;
-    // derivedStateOf drops frames whose scale is unchanged (icons outside the radius).
     val targetScale by remember(enabled, center, radiusPx, peakScale) {
         derivedStateOf {
             if (enabled) fisheyeScale(pointer.value, center, radiusPx, peakScale) else 1f
         }
     }
     val animatedScale by animateFloatAsState(targetScale, iconSpring(), label = "dockScale")
-    // Staggered reveal: each icon pops up a beat after the one before it, so
-    // the dock lands as a wave rather than a single scaled sheet.
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, revealIndex) {
         if (enabled) {
@@ -645,14 +579,10 @@ private fun DockIcon(
             .graphicsLayer {
                 scaleX = animatedScale * revealScale
                 scaleY = animatedScale * revealScale
-                // Magnified icons lift toward the screen centre (down for a
-                // top-centred notch).
                 translationY = (animatedScale - 1f) * liftPx
             }
             .clip(RoundedCornerShape(11.dp))
             .then(
-                // Only install the clickable while interactive: clickable(enabled = false) still
-                // hit-tests, so a disabled icon would occupy the hit path of the page beneath.
                 if (enabled) {
                     Modifier.clickable(
                         interactionSource = interaction,
@@ -676,13 +606,10 @@ private fun DockIcon(
                     bitmap = bitmap,
                     contentDescription = app.name,
                     contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
+                    filterQuality = FilterQuality.Medium,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Shared-clock shimmer while the off-thread load runs: the slot
-                // paints immediately and crossfades to the icon whenever the
-                // bitmap lands, never holding the reveal up.
                 ShimmerBox(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(11.dp),
@@ -697,8 +624,6 @@ private fun DockIcon(
 private fun DockLabel(nameState: State<String?>) {
     val labelSize = (DockLayout.ExpandedHeightDp * DockLabelFontSizeFactor).sp
     val lineHeight = (labelSize.value * 1.15f).sp
-    // The slot is always one line tall so icons never shift when the label appears; the snug
-    // line height keeps descenders clear of the border.
     val slotHeight = with(LocalDensity.current) { lineHeight.toDp() }
     Box(
         modifier = Modifier
@@ -708,7 +633,6 @@ private fun DockLabel(nameState: State<String?>) {
     ) {
         Text(
             text = nameState.value.orEmpty(),
-            // The dock sits on the notch's dark glass, which ignores the app theme.
             color = Color.White.copy(alpha = 0.9f),
             fontSize = labelSize,
             lineHeight = lineHeight,

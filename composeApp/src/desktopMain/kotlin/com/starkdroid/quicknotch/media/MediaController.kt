@@ -22,15 +22,9 @@ import java.util.Base64
 import kotlin.math.abs
 import javax.imageio.ImageIO
 
-/**
- * One system-wide "now playing" feed for the whole app. Exactly one instance
- * exists (created by [MediaControllerFactory]) and only ever polls in the
- * background; the UI observes [session] and issues transport commands.
- */
 interface MediaController {
     val session: StateFlow<MediaSession?>
 
-    /** Whether the current backend supports arbitrary seeking. */
     val supportsSeek: Boolean
 
     fun start()
@@ -63,16 +57,8 @@ internal object MediaJson {
     const val artworkMaxPx = 256
 }
 
-/**
- * How long an empty player holds the last session. The hold ends on a
- * timer because the bridge de-dups lines and may never send another.
- */
 private const val EMPTY_GRACE_MS = 4_000L
 
-/**
- * JSON parsing, monotonic stamping and per-id art decoding shared by every
- * backend.
- */
 internal abstract class MediaControllerBase : MediaController {
     protected val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _session = MutableStateFlow<MediaSession?>(null)
@@ -80,52 +66,34 @@ internal abstract class MediaControllerBase : MediaController {
 
     private var artworkKey: String? = null
     private var artworkCache: ImageBitmap? = null
-    // The waveform tint rides the artwork cache: one histogram pass per track,
-    // on the poller's worker thread, never again until the cover changes.
     private var artworkTintCache: Color? = null
-    // The poller and the detached artwork fetcher share the cache above from
-    // different IO coroutines; every read/write below takes this lock.
     private val artLock = Any()
 
-    /** Raw `pos`/`id` of the last published PLAYING sample, used to detect
-     *  bridges whose timeline position is pinned instead of advancing. */
     private var previousPlayingRawPosition: Long? = null
     private var previousPlayingRawId: String? = null
 
-    /**
-     * Last playable snapshot and its arrival time, held for EMPTY_GRACE_MS
-     * so a track change does not unmount the music page.
-     */
     private var lastSnapshot: MediaSnapshot? = null
     private var lastPlayableAtMs: Long = 0L
 
-    /**
-     * Serialises session writes from the poller and the reap timer. Lock order
-     * is publishLock then artLock.
-     */
     private val publishLock = Any()
 
-    /** Pending one-shot reap for the current hold; see [armHoldExpiry]. */
     private var holdExpiryJob: Job? = null
 
-    /**
-     * Parses one bridge line under publishLock. A playable line refreshes
-     * the hold; anything else serves the held snapshot and arms the reap.
-     */
     private fun playableSnapshot(jsonLine: String): MediaSnapshot? {
         val snapshot = runCatching {
             MediaJson.parser.decodeFromString(MediaSnapshot.serializer(), jsonLine)
         }.getOrNull()
         val playable = snapshot != null &&
             stateOf(snapshot) != PlaybackState.NONE && snapshot.title.isNotBlank()
+        val rejected = snapshot != null && playable && !snapshot.isGenuineMedia()
         val nowMs = System.nanoTime() / 1_000_000
-        return if (playable) {
+        return if (playable && !rejected) {
             holdExpiryJob?.cancel()
             holdExpiryJob = null
             lastSnapshot = snapshot
             lastPlayableAtMs = nowMs
             snapshot
-        } else if (lastSnapshot != null && nowMs - lastPlayableAtMs < EMPTY_GRACE_MS) {
+        } else if (!rejected && lastSnapshot != null && nowMs - lastPlayableAtMs < EMPTY_GRACE_MS) {
             armHoldExpiry()
             lastSnapshot
         } else {
@@ -136,10 +104,6 @@ internal abstract class MediaControllerBase : MediaController {
         }
     }
 
-    /**
-     * Arms the clock-driven reap. The bridge de-dups identical lines, so a
-     * force-quit would otherwise leave the pill on the dead track forever.
-     */
     private fun armHoldExpiry() {
         if (holdExpiryJob?.isActive == true) return
         val deadlineMs = lastPlayableAtMs + EMPTY_GRACE_MS
@@ -155,10 +119,6 @@ internal abstract class MediaControllerBase : MediaController {
         }
     }
 
-    /**
-     * The only place the empty session is written, so the reap timer and an
-     * expired line cannot drift. Caller holds publishLock.
-     */
     private fun reapHeldSnapshot() {
         previousPlayingRawPosition = null
         previousPlayingRawId = null
@@ -166,22 +126,14 @@ internal abstract class MediaControllerBase : MediaController {
         lastSnapshot = null
     }
 
-    /**
-     * Writes one snapshot under publishLock so the reap cannot fall between
-     * the hold check and the write; returns it when a session was produced.
-     */
     protected fun publish(jsonLine: String): MediaSnapshot? = synchronized(publishLock) {
         val snapshot = playableSnapshot(jsonLine)
         if (snapshot == null) return null
         val state = stateOf(snapshot)
 
-        // Chrome and Edge pin Position while playing, so a repeated raw value
-        // for the same content is extrapolated instead of snapping the playhead
-        // back to the start.
         val sampledAt = System.nanoTime() / 1_000_000
         val positionMs = extrapolatedPosition(state, snapshot, sampledAt)
 
-        // Bridges may omit artwork for an unchanged track id; the cache carries it.
         val art = decodeArtworkBytes(snapshot.artworkBase64, snapshot.contentId)
         _session.value = MediaSession(
             source = snapshot.source,
@@ -200,11 +152,6 @@ internal abstract class MediaControllerBase : MediaController {
         snapshot
     }
 
-    /**
-     * Pins the last PLAYING sample's raw position/id so the next sample can
-     * tell a genuinely advancing timeline from a pinned one, and extrapolates
-     * the playhead forward when it is pinned.
-     */
     private fun extrapolatedPosition(
         state: PlaybackState,
         snapshot: MediaSnapshot,
@@ -230,16 +177,10 @@ internal abstract class MediaControllerBase : MediaController {
         return positionMs
     }
 
-    /**
-     * Fills in late cover art, dropping bytes when the track already moved on
-     * or another source supplied art.
-     */
     protected fun publishArtwork(contentId: String, base64: String) {
         if (base64.isBlank() || contentId.isBlank()) return
         val art = decodeArtworkBytes(base64, contentId)
         if (art.bitmap == null) return
-        // Read-check-write under the publish lock: a late cover that raced the
-        // hold-expiry reap must not graft art onto a session that just cleared.
         synchronized(publishLock) {
             val current = _session.value
             if (current != null && current.contentId == contentId && current.artwork == null) {
@@ -248,13 +189,8 @@ internal abstract class MediaControllerBase : MediaController {
         }
     }
 
-    /**
-     * Decodes base64 art straight to display size, cached by contentId; a
-     * blank or failed decode keeps the placeholder.
-     */
     private fun decodeArtworkBytes(base64: String?, contentId: String): DecodedArtwork {
         if (base64.isNullOrBlank()) return cachedArtwork(contentId)
-        // Cache read fast-path, shared by the poller and the artwork fetcher.
         val cached = synchronized(artLock) {
             if (artworkKey == contentId && artworkCache != null) {
                 DecodedArtwork(artworkCache, artworkTintCache)
@@ -265,14 +201,9 @@ internal abstract class MediaControllerBase : MediaController {
         return cached ?: decodeAndStore(base64, contentId) ?: cachedArtwork(contentId)
     }
 
-    /** Full decode plus one cache write; null when the bytes do not rasterize. */
     private fun decodeAndStore(base64: String, contentId: String): DecodedArtwork? {
         val decoded = runCatching {
             decodeArtBytes(Base64.getMimeDecoder().decode(base64))?.let { img ->
-                // The histogram reads the *downscaled* image we are about to
-                // ship, so the tint is sampled from exactly the pixels the pill
-                // draws rather than from a 1200px original that is thrown away
-                // a moment later.
                 val small = scaleToMax(img, MediaJson.artworkMaxPx)
                 small.toComposeImageBitmap() to dominantArtTint(small)
             }
@@ -298,7 +229,6 @@ internal abstract class MediaControllerBase : MediaController {
     }
 }
 
-/** Wire `state` string → [PlaybackState]; anything unknown reads as NONE. */
 private fun stateOf(snapshot: MediaSnapshot): PlaybackState =
     when (snapshot.state.lowercase()) {
         "playing" -> PlaybackState.PLAYING
@@ -307,10 +237,6 @@ private fun stateOf(snapshot: MediaSnapshot): PlaybackState =
         else -> PlaybackState.NONE
     }
 
-/**
- * Picks a cover's dominant colour by population and chroma, skipping
- * near-black and near-white bins, then keeps it legible against the island.
- */
 private fun dominantArtTint(img: BufferedImage): Color? {
     val w = img.width
     val h = img.height
@@ -360,7 +286,6 @@ private fun dominantArtTint(img: BufferedImage): Color? {
     if (bestBin < 0) return null
 
     val n = population[bestBin]
-    // `java.awt.Color` is spelled out: the imported `Color` is the Compose one.
     val hsb = FloatArray(3)
     java.awt.Color.RGBtoHSB(sumRed[bestBin] / n, sumGreen[bestBin] / n, sumBlue[bestBin] / n, hsb)
     hsb[1] = hsb[1].coerceAtLeast(0.5f)
@@ -373,7 +298,6 @@ private fun dominantArtTint(img: BufferedImage): Color? {
     )
 }
 
-/** Decodes art straight to 256 px with sourceSubsampling. */
 private fun decodeArtBytes(bytes: ByteArray): BufferedImage? {
     val stream = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))
     if (stream == null) return ImageIO.read(ByteArrayInputStream(bytes))
@@ -387,8 +311,6 @@ private fun decodeArtBytes(bytes: ByteArray): BufferedImage? {
             val height = reader.getHeight(0)
             val longest = maxOf(width, height)
             if (longest > MediaJson.artworkMaxPx) {
-                // Integer subsampling keeps the result an exact fraction of the
-                // source, which is what the DCT-scaling JPEG path wants.
                 val factor = (longest + MediaJson.artworkMaxPx - 1) / MediaJson.artworkMaxPx
                 val param = reader.defaultReadParam.apply {
                     setSourceSubsampling(factor.coerceIn(1, 8).toInt(), factor.coerceIn(1, 8).toInt(), 0, 0)

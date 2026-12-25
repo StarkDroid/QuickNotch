@@ -4,14 +4,6 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
-/**
- * Opt-in frame pacing telemetry for the overlay.
- *
- * Enable it with `-Dquicknotch.diagnostics=true`, `QUICKNOTCH_DIAGNOSTICS=1`,
- * or a `diagnostics` file in the config dir. Reports land in `quicknotch.log`
- * while the island is visible; the passthrough counters show how often the
- * island geometry moved.
- */
 internal object FrameDiagnostics {
     private const val Capacity = 240
     private const val HitchNanos = 25_000_000L
@@ -47,7 +39,6 @@ internal object FrameDiagnostics {
         if (delta >= HitchNanos) hitches++
     }
 
-    /** A pause between sampling bursts is not a rendered frame. */
     @Synchronized
     fun beginBurst() {
         lastFrameNanos = 0L
@@ -80,7 +71,6 @@ internal object FrameDiagnostics {
         lastFrameNanos = 0L
     }
 
-    /** A quiet interval still proves the idle overlay is not doing input work. */
     @Synchronized
     fun logPassthrough() {
         if (!enabled) return

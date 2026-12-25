@@ -32,7 +32,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,8 +60,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starkdroid.quicknotch.theme.AccentHover
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AccentSoft
+import com.starkdroid.quicknotch.theme.HardShadow
+import com.starkdroid.quicknotch.theme.OnAccent
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
 import com.starkdroid.quicknotch.theme.SettingsBorderStrong
@@ -90,11 +95,6 @@ internal fun Modifier.trackHoverPress(state: HoverPressState): Modifier = this
     .onPointerEvent(PointerEventType.Press) { state.pressed = true }
     .onPointerEvent(PointerEventType.Release) { state.pressed = false }
 
-/**
- * Clickable without a ripple — settings/onboarding signal interaction through
- * background/border/scale animation instead, so a Material ripple would
- * double-announce every press.
- */
 @Composable
 internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this
     .pointerHoverIcon(PointerIcon.Hand)
@@ -104,10 +104,6 @@ internal fun Modifier.plainClickable(onClick: () -> Unit): Modifier = this
     onClick = onClick
 )
 
-/**
- * Footer link with GhostButton chrome, so it reads as a link rather than a
- * second Cancel.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
@@ -116,6 +112,11 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
         targetValue = if (hoverPress.hovered) SettingsCardHover else Color.Transparent,
         animationSpec = tween(120),
         label = "linkBg"
+    )
+    val linkColor by animateColorAsState(
+        targetValue = if (hoverPress.hovered) AccentHover else AccentSolid,
+        animationSpec = tween(120),
+        label = "linkColor"
     )
     Box(
         modifier = Modifier
@@ -130,7 +131,7 @@ internal fun SettingsLinkButton(label: String, onClick: () -> Unit) {
             text = label,
             style = AppTypography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = AccentSolid,
+            color = linkColor,
             fontSize = 11.sp
         )
     }
@@ -151,10 +152,23 @@ internal fun hoverPressScale(
     return scale
 }
 
-/** The hairline between settings rows/cards. */
 @Composable
 internal fun SettingsDivider() {
-    HorizontalDivider(color = SettingsBorder.copy(alpha = 0.7f))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .drawBehind {
+                val dash = 7.dp.toPx()
+                drawLine(
+                    color = SettingsBorder,
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = size.height,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.7f), 0f)
+                )
+            }
+    )
 }
 
 @Composable
@@ -162,13 +176,22 @@ internal fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = SettingsCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SettingsBorder),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(20.dp), content = content)
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 4.dp, y = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(HardShadow)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = SettingsCard),
+            border = androidx.compose.foundation.BorderStroke(1.5.dp, SettingsBorderStrong),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), content = content)
+        }
     }
 }
 
@@ -228,7 +251,7 @@ internal fun SidebarNavItem(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp)
@@ -277,27 +300,58 @@ internal fun PrimaryButton(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val bg by animateColorAsState(
-        targetValue = if (hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "primaryBg"
     )
-    val scale = hoverPressScale(hoverPress)
+    val lift by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 2.dp
+            hovered -> (-1).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "primaryLift"
+    )
+    val shadowOffset by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 1.dp
+            hovered -> 5.dp
+            else -> 4.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "primaryShadow"
+    )
     Box(
-        modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .trackHoverPress(hoverPress)
-            .plainClickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+        modifier = modifier.graphicsLayer {
+            translationX = lift.toPx()
+            translationY = lift.toPx()
+        }
     ) {
-        Text(
-            text = text,
-            style = AppTypography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF14161F)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HardShadow)
         )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg)
+                .border(1.5.dp, HardShadow, RoundedCornerShape(8.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = AppTypography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = OnAccent
+            )
+        }
     }
 }
 
@@ -311,25 +365,58 @@ internal fun GhostButton(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val bg by animateColorAsState(
-        targetValue = if (hovered) SettingsCardHover else Color.Transparent,
+        targetValue = if (hovered) SettingsCardHover else SettingsCard,
         animationSpec = tween(120),
         label = "ghostBg"
     )
+    val lift by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 2.dp
+            hovered -> (-1).dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "ghostLift"
+    )
+    val shadowOffset by animateDpAsState(
+        targetValue = when {
+            hoverPress.pressed -> 1.dp
+            hovered -> 4.dp
+            else -> 3.dp
+        },
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "ghostShadow"
+    )
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .trackHoverPress(hoverPress)
-            .plainClickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+        modifier = modifier.graphicsLayer {
+            translationX = lift.toPx()
+            translationY = lift.toPx()
+        }
     ) {
-        Text(
-            text = text,
-            style = AppTypography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = TextSecondary
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HardShadow)
         )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg)
+                .border(1.5.dp, SettingsBorderStrong, RoundedCornerShape(8.dp))
+                .trackHoverPress(hoverPress)
+                .plainClickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = AppTypography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            )
+        }
     }
 }
 
@@ -374,7 +461,7 @@ internal fun <T> AppearanceDropdown(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(SettingsElevated)
-                .border(1.dp, border, RoundedCornerShape(10.dp))
+                .border(if (expanded) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
                 .trackHoverPress(hoverPress)
                 .plainClickable(onClick = { expanded = true })
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -547,13 +634,10 @@ internal fun MinimalistSwitch(
             .plainClickable(onClick = { onCheckedChange(!checked) }),
         contentAlignment = Alignment.CenterStart
     ) {
-        // No track padding: the thumb's 3dp inset comes from its own offsets,
-        // so the checked thumb ends 3dp short of the edge instead of touching it.
         MinimalistSwitchThumb(thumbOffset, thumb, checkAlpha)
     }
 }
 
-/** The pill switch's floating thumb: shadowed circle, check fades in when on. */
 @Composable
 private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
     Box(
@@ -577,7 +661,6 @@ private fun MinimalistSwitchThumb(offset: Dp, color: Color, checkAlpha: Float) {
 }
 
 
-// Shared section chrome (used by multiple tabs).
 
 @Composable
 internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? = null) {
@@ -601,9 +684,8 @@ internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String? =
         Column {
             Text(
                 text = title,
-                style = AppTypography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                style = AppTypography.titleMedium,
+                fontSize = 15.sp,
                 color = TextPrimary
             )
             if (subtitle != null) {
@@ -629,24 +711,21 @@ internal fun IndicatorToggleBox(
     modifier: Modifier = Modifier
 ) {
     IndicatorCell(title = title, checked = checked, onClick = onClick, modifier = modifier) {
+        val glyphColor = if (checked) TextPrimary else TextSecondary
         LevelRing(
             level = level,
             icon = icon,
             contentDescription = title,
             modifier = Modifier.size(26.dp),
-            tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
-            ringColor = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.35f),
-            trackColor = if (checked) LevelRingTrack else LevelRingTrack.copy(alpha = 0.7f),
+            tint = glyphColor,
+            ringColor = glyphColor,
+            trackColor = glyphColor.copy(alpha = 0.2f),
             strokeWidth = 2.5.dp,
             iconFraction = 0.56f
         )
     }
 }
 
-/**
- * Notifications tile in the indicators grid. No badge here: a hardcoded
- * count would misstate the live Notification Center value.
- */
 @Composable
 internal fun NotificationToggleBox(
     title: String,
@@ -659,7 +738,7 @@ internal fun NotificationToggleBox(
             Icon(
                 imageVector = AppIcons.Bell,
                 contentDescription = null,
-                tint = if (checked) LevelRingGlyph else LevelRingGlyph.copy(alpha = 0.45f),
+                tint = if (checked) TextPrimary else TextSecondary,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -701,7 +780,7 @@ private fun IndicatorCell(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(if (checked) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
             .trackHoverPress(hoverPress)
             .plainClickable(onClick = { onClick(!checked) })
             .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -734,7 +813,7 @@ internal fun NotificationGrantRow(
     val hoverPress = rememberHoverPressState()
     val hovered = hoverPress.hovered
     val btnBg by animateColorAsState(
-        targetValue = if (hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "grantBg"
     )
@@ -754,6 +833,7 @@ internal fun NotificationGrantRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(btnBg)
+                .border(1.5.dp, HardShadow, RoundedCornerShape(8.dp))
                 .trackHoverPress(hoverPress)
                 .plainClickable(onClick = onGrant)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -762,17 +842,12 @@ internal fun NotificationGrantRow(
                 text = button,
                 style = AppTypography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF14161F)
+                color = OnAccent
             )
         }
     }
 }
 
-/**
- * The notification sample's inline action: a small muted note with a plain
- * text button under it, both starting flush with the card's content edge (no
- * button fill or horizontal padding to indent them).
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun NotificationTestRow(
@@ -782,11 +857,15 @@ internal fun NotificationTestRow(
 ) {
     val hoverPress = rememberHoverPressState()
     val buttonColor by animateColorAsState(
-        targetValue = if (hoverPress.hovered) Color(0xFF939BFF) else AccentSolid,
+        targetValue = if (hoverPress.hovered) AccentHover else AccentSolid,
         animationSpec = tween(120),
         label = "testButtonColor"
     )
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+    ) {
         Text(
             text = hint,
             style = AppTypography.bodySmall,
@@ -813,10 +892,6 @@ internal fun NotificationTestRow(
     }
 }
 
-/**
- * Start inset aligning full-width text with [BehaviorSwitchRow] titles
- * (row padding 6 + icon 26 + gap 9).
- */
 internal val SwitchTitleIndent = 41.dp
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -888,10 +963,6 @@ internal fun BehaviorSwitchRow(
     }
 }
 
-/**
- * Collapsible widget section: a header row (icon, title, enable switch,
- * chevron) that expands [content] below it.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WidgetAccordion(
@@ -922,8 +993,8 @@ internal fun WidgetAccordion(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SettingsCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, border),
-        shape = RoundedCornerShape(14.dp)
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, border),
+        shape = RoundedCornerShape(20.dp)
     ) {
         Column {
             Row(
@@ -985,10 +1056,6 @@ internal fun WidgetAccordion(
     }
 }
 
-/**
- * Staggered entrance for tab sections: fade + vertical expand with a
- * per-index delay, so a tab lands as a cascade instead of a flat pop.
- */
 @Composable
 internal fun TabEntrance(
     index: Int,

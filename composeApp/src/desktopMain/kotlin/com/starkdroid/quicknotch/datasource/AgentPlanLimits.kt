@@ -1,23 +1,24 @@
 package com.starkdroid.quicknotch.datasource
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import org.sqlite.SQLiteConfig
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.sql.DriverManager
+import java.time.Duration
 import kotlin.math.roundToInt
 
-/**
- * Reads the plan limits each agent service keeps on this Mac, one binding
- * percentage per agent. Claude's desktop app records its plan percentages;
- * Codex writes its rate-limit windows into each session log. OpenCode, Cursor
- * and Gemini only report usage server-side, so they answer null rather than
- * inventing a limit. Everything here is best-effort file reading: a missing,
- * stale or unknown file just means no ring.
- */
 internal object AgentPlanLimits {
 
     private const val ScanIntervalMs = 60_000L
@@ -32,23 +33,14 @@ internal object AgentPlanLimits {
     private var codexFile: File? = null
     private var codexModified = Long.MIN_VALUE
     private var codexPercent: Int? = null
-
-    /** The binding used percent of the agent's own windows, or null when unknown. */
     fun percent(kind: AiAgentKind): Int? = when (kind) {
         AiAgentKind.CLAUDE_CODE -> claudePercent()
         AiAgentKind.CODEX -> codexPercent()
+        AiAgentKind.OPENCODE -> OpenCodeUsage.percent()
         else -> null
     }
 
-    // ---------- Claude ----------
 
-    /**
-     * `plan-usage-history.json` keeps a month of samples, each a timestamp and
-     * a percent per window (`fh` five-hour session, `sd` weekly, `so`/`sn`
-     * model-scoped weeks). The newest sample is used while it can still say
-     * something: a session reading expires with its five hours, a weekly one
-     * after a day without a renewal date to reason about.
-     */
     private fun claudePercent(): Int? {
         val file = if (HostPlatform.isMac) {
             File(homeDir(), "Library/Application Support/Claude/plan-usage-history.json")
@@ -72,7 +64,6 @@ internal object AgentPlanLimits {
         }?.jsonObject ?: return null
         val at = newest["t"]?.jsonPrimitive?.longOrNull ?: return null
         val age = System.currentTimeMillis() - at
-        // v1 kept its windows beside the time; v2 nests them under u.
         val values = newest["u"]?.jsonObject ?: newest
         val session = values["fh"]?.jsonPrimitive?.doubleOrNull?.takeIf { age < SessionWindowMs }
         val weekly = listOf("sd", "so", "sn").mapNotNull { key ->
@@ -81,9 +72,7 @@ internal object AgentPlanLimits {
         return listOfNotNull(session, weekly).maxOrNull()?.roundToInt()?.coerceIn(0, 100)
     }
 
-    // ---------- Codex ----------
 
-    /** The newest session log, scanned at most once a minute, carries the latest windows. */
     private fun codexPercent(): Int? {
         val now = System.currentTimeMillis()
         if (now - codexScanAt >= ScanIntervalMs) {
@@ -102,12 +91,6 @@ internal object AgentPlanLimits {
         return codexPercent
     }
 
-    /**
-     * Each `token_count` event repeats `rate_limits` with `primary` and
-     * `secondary` windows (`used_percent`), or a Business account's own
-     * individual allowance as `remaining_percent`. The tightest window is the
-     * one the ring shows.
-     */
     private fun readCodexLimit(file: File): Int? {
         val text = readTail(file)
         val marker = text.lastIndexOf("\"rate_limits\"")
@@ -139,7 +122,6 @@ internal object AgentPlanLimits {
         }
     }
 
-    /** The `{...}` object starting at [start], tolerant of braces inside strings. */
     private fun balancedObjectAt(text: String, start: Int): String? {
         var depth = 0
         var inString = false
@@ -168,7 +150,6 @@ internal object AgentPlanLimits {
         return null
     }
 
-    // ---------- files ----------
 
     private fun homeDir(): File = File(System.getProperty("user.home"))
 
@@ -183,5 +164,75 @@ internal object AgentPlanLimits {
         }
         visit(root, 0)
         return out
+    }
+}
+
+private object OpenCodeUsage {
+
+    private const val ScanIntervalMs = 60_000L
+    private const val UsageUrl = "https://opencode.ai/zen/go/v1/usage"
+
+    private var scanAt = 0L
+    private var percent: Int? = null
+
+    private val http: HttpClient by lazy {
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    }
+
+    fun percent(): Int? {
+        val now = System.currentTimeMillis()
+        if (now - scanAt >= ScanIntervalMs) {
+            scanAt = now
+            percent = runCatching { readMonthly() }.getOrNull()
+        }
+        return percent
+    }
+
+    private fun readMonthly(): Int? = credential()?.let { key ->
+        val request = HttpRequest.newBuilder(URI.create(UsageUrl))
+            .timeout(Duration.ofSeconds(10))
+            .header("Authorization", "Bearer " + key)
+            .GET()
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() == 200) parseMonthly(response.body()) else null
+    }
+
+    private fun parseMonthly(body: String): Int? {
+        val usage = Json.parseToJsonElement(body).jsonObject["usage"]?.jsonObject
+        return usage?.get("monthly")?.jsonObject?.get("percent")?.jsonPrimitive?.intOrNull
+            ?.coerceIn(0, 100)
+    }
+
+    private fun credential(): String? = runCatching {
+        val db = database() ?: return null
+        Class.forName("org.sqlite.JDBC")
+        val config = SQLiteConfig()
+        config.setReadOnly(true)
+        config.setBusyTimeout(2_000)
+        DriverManager.getConnection("jdbc:sqlite:" + db.absolutePath, config.toProperties())
+            .use { connection ->
+                connection.prepareStatement(
+                    "select value from credential where integration_id='opencode-go' " +
+                        "and active=1 limit 1;"
+                ).use { statement ->
+                    statement.executeQuery().use { rows ->
+                        if (rows.next()) {
+                            Json.parseToJsonElement(rows.getString(1).orEmpty())
+                                .jsonObject["key"]?.jsonPrimitive?.contentOrNull
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+    }.getOrNull()
+
+    private fun database(): File? {
+        val envDb = System.getenv("OPENCODE_DB")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        if (envDb?.isFile == true) return envDb
+        val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+        val base = if (xdg != null) File(xdg) else File(System.getProperty("user.home"), ".local/share")
+        return File(base, "opencode/opencode.db").takeIf { it.isFile }
     }
 }

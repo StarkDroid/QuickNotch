@@ -10,13 +10,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/**
- * The app's glyphs: Lucide icons (ISC, lucide-static 1.88.0,
- * lucide.dev), vendored as [ImageVector] data so no icon
- * artifact is packaged. Lucide draws on a 24dp grid with a 2dp
- * round-capped stroke; [Icon][androidx.compose.material3.Icon]
- * tints recolour the black stroke.
- */
 internal object AppIcons {
     val Add: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
@@ -711,11 +704,6 @@ internal object AppIcons {
         }.build()
     }
 
-    /**
-     * A calendar with today's cell filled: the date indicator's mark, kept
-     * distinct from [CalendarMonth]'s dotted grid (upcoming events) while
-     * still reading as a calendar at 13dp.
-     */
     val Today: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(
             name = "Today",
@@ -1928,11 +1916,6 @@ internal object AppIcons {
         }.build()
     }
 
-    /**
-     * The Lucide cpu chip. [Memory] carries the same vector under the name the
-     * settings System section uses; this alias lets notch call sites say what
-     * the glyph draws.
-     */
     val Cpu: ImageVector
         get() = Memory
 

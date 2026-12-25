@@ -4,32 +4,20 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 
-/** State of the host media session, normalized across platforms. */
 enum class PlaybackState { PLAYING, PAUSED, STOPPED, NONE }
 
-/**
- * One now-playing sample. sampledAt is monotonic, so the position
- * extrapolates at frame rate without polling.
- */
 @Immutable
 data class MediaSession(
     val source: String,
-    /** Launch identifier for the owning app (bundle id on macOS); blank when unknown. */
     val sourceId: String,
     val title: String,
     val artist: String,
     val album: String,
     val state: PlaybackState,
-    /** Playback position at [sampledAt], in milliseconds. */
     val positionMs: Long,
     val durationMs: Long,
     val sampledAt: Long,
     val artwork: ImageBitmap?,
-    /**
-     * Dominant colour of [artwork], derived once per track on the controller's
-     * worker thread (never in composition). Null when there is no artwork or the
-     * cover is effectively achromatic — callers fall back to their own default.
-     */
     val artTint: Color? = null,
     val contentId: String
 ) {
@@ -50,11 +38,6 @@ data class MediaSession(
         else (displayedPositionMs(nowMs).toFloat() / durationMs).coerceIn(0f, 1f)
 }
 
-/**
- * The wire format both platform bridges emit (JSON per line / per poll). It is
- * intentionally identical across the macOS helper and the Windows PowerShell
- * script so a single decoder feeds both controllers.
- */
 @kotlinx.serialization.Serializable
 internal data class MediaSnapshot(
     @kotlinx.serialization.SerialName("state") val state: String = "none",
@@ -66,5 +49,26 @@ internal data class MediaSnapshot(
     @kotlinx.serialization.SerialName("pos") val positionMs: Long = 0,
     @kotlinx.serialization.SerialName("dur") val durationMs: Long = 0,
     @kotlinx.serialization.SerialName("art") val artworkBase64: String? = null,
-    @kotlinx.serialization.SerialName("id") val contentId: String = ""
+    @kotlinx.serialization.SerialName("id") val contentId: String = "",
+    @kotlinx.serialization.SerialName("cat") val category: String = "",
+    @kotlinx.serialization.SerialName("live") val alwaysLive: Boolean = false
 )
+
+private const val LongFormMinMs = 60_000L
+private const val ShortFormMetadataMinMs = 30_000L
+private const val SocialCategory = "social-networking"
+private val MediaCategoryNouns = setOf("music", "video", "entertainment", "books")
+
+internal fun MediaSnapshot.isGenuineMedia(): Boolean {
+    val noun = category.trim().substringAfterLast('.', "").lowercase()
+    val hasMusicMetadata = artist.isNotBlank() || album.isNotBlank()
+    val metadataDurationOk = durationMs <= 0L || durationMs >= ShortFormMetadataMinMs
+    return title.isNotBlank() &&
+        noun != SocialCategory &&
+        (
+            noun in MediaCategoryNouns ||
+                alwaysLive ||
+                durationMs >= LongFormMinMs ||
+                (hasMusicMetadata && metadataDurationOk)
+            )
+}
