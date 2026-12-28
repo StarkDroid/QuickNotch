@@ -133,7 +133,7 @@ jobs:
             platform: windows
             artifact: QuickNotch-windows
           - name: macOS (Apple silicon)
-            runner: macos-latest
+            runner: macos-15
             platform: macos
             arch: arm64
             artifact: QuickNotch-macos-arm64
