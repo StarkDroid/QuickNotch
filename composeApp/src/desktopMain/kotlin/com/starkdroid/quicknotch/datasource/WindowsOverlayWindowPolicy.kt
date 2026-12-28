@@ -14,22 +14,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * Re-asserts `HWND_TOPMOST` on a reconcile tick: AWT sets `WS_EX_TOPMOST` once and a fullscreen
- * game re-raises into that band, leaving the notch underneath. Exclusive fullscreen cannot be overlaid.
- */
 internal class WindowsOverlayWindowPolicy private constructor(
     private val window: Window
 ) : AutoCloseable {
 
-    /** AWT peer HWND, re-resolved if the peer is ever recreated. */
     @Volatile
     private var handle: WinDef.HWND? = resolveHandle()
 
     @Volatile
     private var wantedAlwaysOnTop = false
 
-    /** Whether this policy (not AWT) put the window into the topmost band. */
     @Volatile
     private var forcedTopmost = false
 
@@ -43,7 +37,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
 
     init {
         if (handle == null) {
-            // Peer is usually present by now; if not, currentHandle() retries on every tick.
             System.err.println("QuickNotch: Windows overlay z-order keeper waiting for HWND")
         }
         scope.launch {
@@ -51,14 +44,12 @@ internal class WindowsOverlayWindowPolicy private constructor(
                 try {
                     apply()
                 } catch (_: Throwable) {
-                    // Fail soft: one bad tick must never take the overlay down.
                 }
                 delay(if (gaming) GamingTickMs else IdleTickMs)
             }
         }
     }
 
-    /** Re-targets the policy; [gaming] only changes how often the band is re-asserted. */
     fun update(alwaysOnTop: Boolean, gaming: Boolean) {
         wantedAlwaysOnTop = alwaysOnTop
         this.gaming = gaming
@@ -67,7 +58,6 @@ internal class WindowsOverlayWindowPolicy private constructor(
 
     private fun apply() {
         val wanted = wantedAlwaysOnTop
-        // Only undo our own raise: re-asserting NOTOPMOST every tick would keep shoving us below other windows.
         if (!wanted && !forcedTopmost) return
         val hwnd = currentHandle() ?: return
         val flags = WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE or WinUser.SWP_NOACTIVATE or
@@ -99,14 +89,10 @@ internal class WindowsOverlayWindowPolicy private constructor(
     }
 
     companion object {
-        /** Idle re-assert: cheap insurance against a window change demoting us. */
         private const val IdleTickMs = 1_500L
 
-        /** While a game owns the screen, recover from a game re-raise fast. */
         private const val GamingTickMs = 250L
 
-        // `Pointer(-1L)`, not `Pointer.createConstant(-1)`: the latter arrives as an invalid handle
-        // (SetWindowPos fails 1400), the exact silent no-op this policy exists to prevent.
         private val HWND_TOPMOST = WinDef.HWND(Pointer(-1L))
         private val HWND_NOTOPMOST = WinDef.HWND(Pointer(-2L))
 

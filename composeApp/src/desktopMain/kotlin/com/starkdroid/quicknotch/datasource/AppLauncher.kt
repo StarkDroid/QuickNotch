@@ -7,7 +7,6 @@ import java.awt.Desktop
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Launches pinned applications; Windows uses cmd/UWP shell, macOS uses `open`. */
 object AppLauncher {
 
     suspend fun launch(app: AppItem): Result<Unit> = withContext(Dispatchers.IO) {
@@ -101,7 +100,6 @@ object AppLauncher {
         builder.start()
     }
 
-    /** Brings a media provider forward by bundle id (macOS, e.g. `com.apple.Music`) or app name. */
     fun openMediaProvider(sourceId: String, sourceName: String) {
         runCatching {
             if (HostPlatform.isMac) {
@@ -116,10 +114,6 @@ object AppLauncher {
         }
     }
 
-    /**
-     * Opens a URL in the browser. `open` goes first because [Desktop.browse] can return normally
-     * without a browser having opened, and both outcomes are logged for the packaged app.
-     */
     fun browse(url: String) {
         if (HostPlatform.isMac) {
             if (spawnAndReap("open", url)) return
@@ -137,10 +131,8 @@ object AppLauncher {
         }
     }
 
-    /** Spawns the hand-off and reaps it; `open` exits non-zero when it cannot pass the URL on. */
     private fun spawnAndReap(vararg command: String): Boolean = runCatching {
         val process = ProcessBuilder(*command).start()
-        // Drain the child's pipes so a chatty one cannot fill them and wedge.
         process.inputStream.close()
         process.errorStream.close()
         if (!process.waitFor(10, TimeUnit.SECONDS)) {

@@ -31,15 +31,6 @@ import com.starkdroid.quicknotch.theme.SettingsBorder
 import kotlin.math.PI
 import kotlin.math.sin
 
-/**
- * Material 3 wavy slider for the settings rows: a sine track in the accent
- * colour up to the thumb, faded behind it, with a round thumb. Drawn in the
- * same language as the notch's playhead, so the island and the settings read
- * as one app. A press or drag updates the value continuously. Only while a
- * press/drag is in flight (the thumb is grabbed) does the wave ease into a
- * straight lane so the thumb is easy to aim; releasing restores it. Mere
- * hover leaves the wave untouched.
- */
 @Composable
 internal fun WavySlider(
     value: Float,
@@ -53,9 +44,6 @@ internal fun WavySlider(
     val activeColor = AccentSolid
     val inactiveColor = SettingsBorder
     var pressed by remember { mutableStateOf(false) }
-    // 1 = full wave, 0 = straight lane. Animated so the track visibly glides
-    // between the two instead of snapping under the pointer. Straight only
-    // while pressed/dragging; hover keeps the wave.
     val waveStrength = animateFloatAsState(
         targetValue = if (pressed) 0f else 1f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -98,7 +86,6 @@ internal fun WavySlider(
     }
 }
 
-/** Geometry of the slider's sine track, shared by both drawn segments. */
 private data class WaveLane(
     val left: Float,
     val laneW: Float,
@@ -108,10 +95,6 @@ private data class WaveLane(
     val stepPx: Float
 )
 
-/**
- * The track from [left] up to [endX], tapered at both ends so it meets the
- * thumb and the row edge without a visible step.
- */
 private fun WaveLane.pathTo(endX: Float): Path {
     val path = Path()
     var x = left
@@ -127,11 +110,6 @@ private fun WaveLane.pathTo(endX: Float): Path {
     return path
 }
 
-/**
- * Press and drag along the slider lane, reporting the value under the
- * pointer and whether a press is in flight (the track stays straight while
- * it is, even if the pointer wanders off the row mid-drag).
- */
 private fun Modifier.sliderDrag(
     valueRange: ClosedFloatingPointRange<Float>,
     span: Float,

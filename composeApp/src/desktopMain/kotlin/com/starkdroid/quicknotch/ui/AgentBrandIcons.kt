@@ -8,13 +8,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/**
- * Agent brand marks, vendored as filled [ImageVector] paths so the tiles and
- * the collapsed ring show each agent's real logo. Path data follows the
- * Simple Icons set (CC0-1.0; the OpenAI mark is from simple-icons v13, its
- * last release before the brand was withdrawn upstream). Icon tints
- * recolour the black fill to the agent accent.
- */
 internal object AgentBrandIcons {
     val BrandAnthropic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(

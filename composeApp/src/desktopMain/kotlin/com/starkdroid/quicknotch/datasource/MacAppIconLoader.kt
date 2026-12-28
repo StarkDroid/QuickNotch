@@ -11,10 +11,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
-/**
- * Loads macOS app icons in-process from the `.icns` in each bundle, so a list refresh spawns no sips/qlmanage.
- * Modern icons are bare PNG chunks [ImageIO] decodes; the shell tools remain a last resort.
- */
 object MacAppIconLoader {
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
     private val iconCacheDir: File by lazy {
@@ -23,7 +19,6 @@ object MacAppIconLoader {
         dir
     }
 
-    /** ICNS chunk type -> pixel size for the PNG representations an archive can hold. */
     private val ICNS_PNG_SIZES = mapOf(
         "ic04" to 16, "icp4" to 16, "ic05" to 32, "icp5" to 32, "icp6" to 64,
         "ic11" to 64, "ic07" to 128, "ic08" to 256, "ic12" to 256,
@@ -63,10 +58,6 @@ object MacAppIconLoader {
         return MacInstalledAppsScanner.bundleIconFile(bundle)
     }
 
-    /**
-     * Decodes the smallest PNG chunk that covers the cache cap (a 1024px decode for a 38dp draw is what
-     * made scrolling stutter); JPEG2000-only archives return null so [convertWithSips] takes over.
-     */
     private fun parseIcnsPng(icns: File?): ImageBitmap? {
         if (icns == null || !icns.isFile) return null
 
@@ -80,7 +71,6 @@ object MacAppIconLoader {
             (bytes[2].toInt() and 0xFF) != 0x6E || (bytes[3].toInt() and 0xFF) != 0x73
         ) return null
 
-        // Chunks appear in no order: scan once, keeping the smallest chunk that meets the cap and the largest.
         var idealSize = Int.MAX_VALUE
         var idealStart = -1
         var idealEnd = -1
@@ -130,7 +120,6 @@ object MacAppIconLoader {
     }
 
     private fun convertWithSips(icns: File, size: Int = 128): ImageBitmap? {
-        // Include the source path: many apps ship an identical "AppIcon.icns" with the same timestamp.
         val out = File(iconCacheDir, "${icns.absolutePath.hashCode()}-${icns.name}-${icns.lastModified()}-$size.png")
         if (out.isFile && out.length() > 0) {
             return ImageIO.read(out)?.toComposeImageBitmap()

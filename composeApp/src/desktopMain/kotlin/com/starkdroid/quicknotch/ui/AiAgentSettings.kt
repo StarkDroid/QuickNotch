@@ -1,6 +1,5 @@
 package com.starkdroid.quicknotch.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -18,11 +17,6 @@ import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.TextMuted
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The AI Agents accordion: done-notifications and built-in detection
- * toggles. Anything an agent exposes locally (process, transcripts, limits)
- * is read from disk only — no account sign-in.
- */
 @Composable
 internal fun AiAgentSettingsContent(
     config: NotchConfig,

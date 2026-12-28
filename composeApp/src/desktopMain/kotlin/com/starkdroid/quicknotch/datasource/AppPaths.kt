@@ -2,7 +2,6 @@ package com.starkdroid.quicknotch.datasource
 
 import java.io.File
 
-/** The per-user app-data directory, resolved here so every writer and reader agrees on it. */
 object AppPaths {
     val configDir: File by lazy {
         val dir = when {

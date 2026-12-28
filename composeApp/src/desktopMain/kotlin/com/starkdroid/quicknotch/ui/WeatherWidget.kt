@@ -96,10 +96,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * WMO groups to condition glyphs; clear and partly resolve to the moon
- * variant after dark.
- */
 internal enum class WeatherCondition {
     CLEAR, PARTLY, CLOUDY, FOG, RAIN, SNOW, STORM;
 
@@ -116,7 +112,6 @@ internal enum class WeatherCondition {
     }
 }
 
-/** Lucide condition glyph; clear/partly resolve to the moon variant after dark. */
 internal fun WeatherCondition.icon(isDay: Boolean = true): ImageVector = when (this) {
     WeatherCondition.CLEAR -> if (isDay) AppIcons.WbSunny else AppIcons.Moon
     WeatherCondition.PARTLY -> if (isDay) AppIcons.CloudSun else AppIcons.CloudMoon
@@ -143,22 +138,13 @@ internal fun WeatherCondition.label(isDay: Boolean = true): String = stringResou
 )
 
 
-/** Display temperature: the feed is always metric, Fahrenheit is a render conversion. */
 internal fun weatherTemp(celsius: Double, fahrenheit: Boolean): String {
     val value = if (fahrenheit) celsius * 9.0 / 5.0 + 32.0 else celsius
     return "${value.roundToInt()}°"
 }
 
-/**
- * Scale letter appended after [weatherTemp] (which already carries the degree
- * mark): "21°" + "F", never "°F", or the mark prints twice.
- */
 internal fun weatherTempUnitLetter(fahrenheit: Boolean): String = if (fahrenheit) "F" else "C"
 
-/**
- * Condition glyph and temperature, left of the date; hidden until a
- * forecast loads.
- */
 @Composable
 internal fun WeatherQuickChip(
     data: WeatherData,
@@ -192,7 +178,6 @@ internal fun WeatherQuickChip(
     }
 }
 
-/** Accessibility label for the chip: "21°, Clear sky". */
 @Composable
 internal fun weatherChipDescription(data: WeatherData, fahrenheit: Boolean): String =
     stringResource(
@@ -201,10 +186,6 @@ internal fun weatherChipDescription(data: WeatherData, fahrenheit: Boolean): Str
         WeatherCondition.of(data.now.code).label(data.now.isDay)
     )
 
-/**
- * Current conditions plus one tile per outlook day, mirroring the
- * calendar page. Loading and failure never block the page.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WeatherNotchPage(
@@ -224,18 +205,12 @@ internal fun WeatherNotchPage(
             AccentSpinner()
         }
         data == null -> {
-            // Failed with nothing cached: an honest error plus a retry that
-            // only exists while the page is the one under the cursor (an
-            // alpha-0 clickable would steal hits from the page beneath it).
             WeatherErrorPage(
                 interactive = interactive,
                 onRefresh = onRefresh
             )
         }
         else -> Box(modifier = Modifier.fillMaxSize()) {
-            // One-shot flourish behind the content whenever this page is the
-            // one under the pager in the expanded notch (interactive is exactly
-            // that: dock open and this page centred).
             WeatherEffectOverlay(
                 condition = WeatherCondition.of(data.now.code),
                 isDay = data.now.isDay,
@@ -443,10 +418,6 @@ private fun weatherDow(dateIso: String): String = runCatching {
     LocalDate.parse(dateIso).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 }.getOrNull() ?: dateIso
 
-/**
- * Live status, refresh, location picker and unit. The widget toggle lives
- * on the accordion header.
- */
 @Composable
 internal fun WeatherSettings(
     state: WeatherState,
@@ -490,11 +461,6 @@ internal fun WeatherSettings(
     }
 }
 
-/**
- * Live status (place + sync age) with the manual refresh at its side. The chip
- * becomes the spinner for exactly as long as the fetch runs, so pressing
- * refresh is never a silent no-op.
- */
 @Composable
 private fun WeatherStatusRow(
     state: WeatherState,
@@ -555,8 +521,6 @@ private fun WeatherLocationSection(
     var results by remember { mutableStateOf<List<WeatherPlace>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
-    // Restarting on every keystroke cancels the in-flight wait, so only a
-    // pause actually queries.
     LaunchedEffect(query) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
@@ -651,11 +615,6 @@ private fun WeatherLocationHeader(
     }
 }
 
-/**
- * Compact search box in the pinned-apps style (Material's text field enforces
- * a 56dp floor, so this is a hand-rolled 40dp BasicTextField instead). The
- * whole box focuses the field; a spinner replaces the clear button mid-search.
- */
 @Composable
 private fun WeatherLocationField(
     query: String,

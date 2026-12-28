@@ -19,11 +19,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
-/**
- * One IP-located forecast on a half-hourly loop with a disk cache. A
- * failed fetch keeps the last day; only a launch with no cache reports
- * Failed.
- */
 sealed interface WeatherState {
     data object Loading : WeatherState
     data class Ready(val data: WeatherData) : WeatherState
@@ -47,12 +42,10 @@ object Weather {
 
     private var pollJob: Job? = null
     private var position: GeoPosition? = null
-    // Last manual place applied (dedupes config re-emits). Null = automatic.
     private var lastManualPlace: WeatherPlace? = null
 
     private val cacheFile: File get() = File(AppPaths.configDir, "weather.json")
 
-    // Paint the cached day first, but only when it belongs to the active position.
     fun start(manualPlace: WeatherPlace? = null) {
         if (pollJob != null) return
         lastManualPlace = manualPlace
@@ -82,21 +75,12 @@ object Weather {
         pollJob = null
     }
 
-    /**
-     * One immediate fetch (settings refresh). Serialized by a mutex because
-     * the button outruns the round trip and overlapping refreshes would race
-     * the cache file.
-     */
     fun refresh() {
         scope.launch {
             refreshMutex.withLock { refreshBlocking() }
         }
     }
 
-    /**
-     * Applies a place change at runtime; null returns to IP location. One
-     * immediate fetch follows under the mutex.
-     */
     fun setManualPlace(place: WeatherPlace?) {
         scope.launch {
             refreshMutex.withLock {
@@ -108,11 +92,6 @@ object Weather {
         }
     }
 
-    /**
-     * City/state search for the settings picker. Empty query or any failure
-     * answers with no places rather than an error — the picker just shows
-     * "no places found".
-     */
     suspend fun searchPlaces(query: String): List<WeatherPlace> =
         when (val found = api.searchPlaces(query.trim())) {
             is GeocodeResult.Ok -> found.places
@@ -122,11 +101,6 @@ object Weather {
             }
         }
 
-    /**
-     * Resolve the position (cached fix wins, IP lookup only when there is
-     * none) and fetch the forecast into it. Null keeps the previous state —
-     * "could not fetch" is never reported as an empty sky.
-     */
     private suspend fun refreshBlocking() {
         val fix = position ?: locate() ?: run {
             if (_state.value !is WeatherState.Ready) _state.value = WeatherState.Failed
@@ -135,8 +109,6 @@ object Weather {
         position = fix
         _fetching.value = true
         try {
-            // Always fetched metric; Fahrenheit is a display conversion, so a
-            // unit toggle never costs a round trip.
             when (val outcome = api.forecast(fix.latitude, fix.longitude)) {
                 is WeatherResult.Ok -> {
                     val data = outcome.data.copy(place = fix.city)
@@ -153,7 +125,6 @@ object Weather {
         }
     }
 
-    /** IP-geolocate once; a failure with a cached fix still leaves that fix. */
     private suspend fun locate(): GeoPosition? {
         return when (val found = api.locate()) {
             is LocationResult.Found ->

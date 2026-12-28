@@ -2,7 +2,6 @@ package com.starkdroid.quicknotch.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +60,6 @@ import com.starkdroid.quicknotch.generated.resources.view_source
 import com.starkdroid.quicknotch.generated.resources.about_description
 import com.starkdroid.quicknotch.generated.resources.about_product_name
 import com.starkdroid.quicknotch.generated.resources.about_version
-import com.starkdroid.quicknotch.generated.resources.app_name
 import com.starkdroid.quicknotch.generated.resources.changelog_downloading
 import com.starkdroid.quicknotch.generated.resources.changelog_empty
 import com.starkdroid.quicknotch.generated.resources.changelog_error
@@ -80,7 +78,6 @@ import com.starkdroid.quicknotch.generated.resources.changelog_up_to_date
 import com.starkdroid.quicknotch.generated.resources.changelog_updating
 import com.starkdroid.quicknotch.generated.resources.changelog_view_release
 import com.starkdroid.quicknotch.generated.resources.close
-import com.starkdroid.quicknotch.generated.resources.quicknotch_icon
 import com.starkdroid.quicknotch.theme.AccentSolid
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.SettingsBorder
@@ -92,13 +89,8 @@ import com.starkdroid.quicknotch.theme.TextSecondary
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The changelog stops at the running version; offline it shows the
- * cached history rather than inventing an empty release.
- */
 @Composable
 internal fun ChangelogDialog(onDismiss: () -> Unit) {
     val feed by Changelog.feed.collectAsState()
@@ -239,11 +231,7 @@ private fun DialogHeader(onDismiss: () -> Unit) {
 @Composable
 private fun ProductHeader() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painter = painterResource(Res.drawable.quicknotch_icon),
-            contentDescription = stringResource(Res.string.app_name),
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(13.dp))
-        )
+        BrandMark(modifier = Modifier.size(52.dp))
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

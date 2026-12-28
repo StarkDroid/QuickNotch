@@ -5,21 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/**
- * Fullscreen-game detection for the gaming quickview.
- *
- * A "game" here is the only signal macOS exposes without Screen Recording or
- * Accessibility permission: some process that is not ours, not a system shell,
- * owns a layer-0 window covering the whole main display. Games (and any other
- * app the user made fullscreen) satisfy that exactly; ordinary windows, the
- * Dock, the menu bar and our own overlay never do. Window *titles* need
- * permission on modern macOS, but owner names and bounds do not, which is why
- * this bridge reads those and nothing else.
- *
- * Returns 1 and writes the owner's app name (UTF-8, truncated to outLen) when a
- * fullscreen window is found, 0 otherwise. Fail-soft by construction: a missing
- * window server connection simply reports "no game".
- */
 
 static BOOL QNIsShellOwner(NSString *name) {
     if (name.length == 0) return YES;
@@ -48,8 +33,6 @@ int qn_fullscreen_game(char *out, int outLen) {
     if (windows == NULL) return 0;
 
     const pid_t self = getpid();
-    // Two points of slack: a "maximised" window that still shows the menu bar
-    // is not fullscreen, and a real fullscreen window is exact to the pixel.
     const CGFloat tolerance = 2.0;
     int found = 0;
 
@@ -60,8 +43,6 @@ int qn_fullscreen_game(char *out, int outLen) {
         CFNumberRef layerRef = CFDictionaryGetValue(window, kCGWindowLayer);
         int layer = 0;
         if (layerRef == NULL || !CFNumberGetValue(layerRef, kCFNumberIntType, &layer)) continue;
-        // Normal app windows only: menu bar (24/25), Dock and overlays live
-        // above or below this band and would otherwise read as "fullscreen".
         if (layer != 0) continue;
 
         CFDictionaryRef boundsRef = CFDictionaryGetValue(window, kCGWindowBounds);

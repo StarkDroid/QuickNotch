@@ -15,29 +15,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/**
- * JVM front for `passthrough_bridge.m`: click-through, window policy and Dock presence.
- * Without the dylib (a non-macOS build) every call is a silent no-op.
- */
 internal object MacAppKit {
 
-    /** NSAccessory equivalent: no Dock icon, no app menu bar (pure agent). */
     const val ACTIVATION_REGULAR = 0
-    /** Accessory agent: the notch's resting state. */
     const val ACTIVATION_ACCESSORY = 1
 
-    /** One step below normal: every app window covers it, and unlike level 0
-     *  the menu bar does not clamp it back below its own strip. */
     const val LEVEL_BELOW_NORMAL = -1
-    /** NSStatusWindowLevel: the band the menu bar occupies — above every normal
-     *  app window and the menu bar itself, still below alert/modal levels. */
     const val LEVEL_STATUS_BAR = 25
 
-    /** canJoinAllSpaces | stationary | ignoresCycle. */
     const val COLLECTION_DESKTOP: Long =
         (1L shl 0) or (1L shl 4) or (1L shl 12)
 
-    /** [COLLECTION_DESKTOP] plus fullScreenAuxiliary: rides over full-screen apps. */
     const val COLLECTION_NOTCH: Long =
         COLLECTION_DESKTOP or (1L shl 8)
 
@@ -58,11 +46,9 @@ internal object MacAppKit {
         try {
             fn(name)?.invoke(java.lang.Void::class.java, arrayOf(*args))
         } catch (_: Throwable) {
-            // Fail soft: a single bad message must never take the overlay down.
         }
     }
 
-    /** "Is this pointer really an NSWindow that understands our setters?" */
     fun windowResponds(ptr: Long): Boolean =
         (fn("quicknotch_window_responds")?.invokeInt(arrayOf(ptr)) ?: 1) == 1
 
@@ -82,15 +68,9 @@ internal object MacAppKit {
         call("quicknotch_set_frame_top_gap", ptr, topGap)
     }
 
-    /**
-     * The window's top-left in real CG screen coordinates (top-left origin, points). AWT's
-     * `locationOnScreen` reports a cached position whose y=0 sits 30pt below the true top.
-     */
     private val originXBuf: Memory by lazy { Memory(8) }
     private val originYBuf: Memory by lazy { Memory(8) }
 
-    // Synchronized: the passthrough poll (30 ms) and the drift poller share
-    // the buffers below from IO threads, and interleaved writes would mix origins.
     @Synchronized
     fun windowCgOrigin(ptr: Long): Point? {
         val getter = fn("quicknotch_get_window_cg_origin") ?: return null
@@ -103,10 +83,6 @@ internal object MacAppKit {
         }
     }
 
-    /**
-     * How far AWT's cached `locationOnScreen` strays from the window's real CG origin; screen-space
-     * hover checks must shift by this delta. Null means no reliable origin, fall back to AWT.
-     */
     fun screenOriginDelta(window: java.awt.Window): Point? {
         val ptr = resolveMacWindowPtr(window) ?: return null
         val real = windowCgOrigin(ptr) ?: return null
@@ -122,10 +98,6 @@ internal object MacAppKit {
         call("quicknotch_set_activation_policy", policy)
     }
 
-    /**
-     * Backdrop blur via the island-sized helper window (the bridge owns it); fire-and-forget on
-     * AppKit's main queue, no-op without the bridge.
-     */
     fun setContentBlur(ptr: Long, enabled: Boolean, frame: BlurFrame) {
         call(
             "quicknotch_set_content_blur",
@@ -140,7 +112,6 @@ internal object MacAppKit {
         )
     }
 
-    /** Post a notification through the bridge (app-icon branded); false when the bridge is absent. */
     fun postNotification(title: String, body: String, sound: Boolean): Boolean {
         val poster = fn("quicknotch_post_notification") ?: return false
         return try {
@@ -155,10 +126,6 @@ internal object MacAppKit {
     }
 }
 
-/**
- * macOS-only controller that parks the notch flush at the true top of the screen, above the menu bar,
- * on every Space. AWT re-parks the window 30pt low, so a 700ms loop re-asserts level and frame.
- */
 internal class MacOverlayWindowPolicy private constructor(
     private val window: Window
 ) : AutoCloseable {
@@ -185,7 +152,6 @@ internal class MacOverlayWindowPolicy private constructor(
         }
     }
 
-    /** Re-targets the policy; applied on the next reconcile tick. */
     fun update(alwaysOnTop: Boolean, edgeGapDp: Int) {
         wantedAlwaysOnTop = alwaysOnTop
         wantedEdgeGapDp = edgeGapDp
@@ -196,7 +162,6 @@ internal class MacOverlayWindowPolicy private constructor(
         val ptr = nsWindowPtr
         if (ptr == 0L) return
         val onTop = wantedAlwaysOnTop
-        // Off drops the full-screen band too: an ordinary window should not ride above a game.
         MacAppKit.setCollectionBehavior(
             ptr,
             if (onTop) MacAppKit.COLLECTION_NOTCH else MacAppKit.COLLECTION_DESKTOP
@@ -205,7 +170,6 @@ internal class MacOverlayWindowPolicy private constructor(
             ptr,
             if (onTop) MacAppKit.LEVEL_STATUS_BAR else MacAppKit.LEVEL_BELOW_NORMAL
         )
-        // The frame is identical in both states: the toggle changes stacking, never position.
         MacAppKit.setFrameTopGap(ptr, wantedEdgeGapDp.toDouble())
     }
 
@@ -227,16 +191,11 @@ internal class MacOverlayWindowPolicy private constructor(
     }
 }
 
-/**
- * Dock/application presence tied to the Settings window: accessory agent at rest, Regular plus a
- * single activation while Settings is open. The loop re-asserts policy only, never activation.
- */
 internal object MacDockPresence {
 
     @Volatile private var settingsVisible = false
     @Volatile private var running = false
 
-    /** One-shot focus request, armed when Settings opens and consumed by the next [applyPolicy]. */
     @Volatile private var pendingActivate = false
     private var scope: CoroutineScope? = null
 
@@ -262,7 +221,6 @@ internal object MacDockPresence {
         if (!running) return
         MacAppKit.setActivationPolicy(if (settingsVisible) MacAppKit.ACTIVATION_REGULAR else MacAppKit.ACTIVATION_ACCESSORY)
         if (settingsVisible && pendingActivate) {
-            // Front the app once per open transition: re-firing every tick makes other apps unclickable.
             pendingActivate = false
             MacAppKit.activateApp()
         }
@@ -270,7 +228,6 @@ internal object MacDockPresence {
 
     fun setSettingsVisible(visible: Boolean) {
         settingsVisible = visible
-        // Only the transition into visible arms an activation; staying open never re-fires it.
         if (visible) pendingActivate = true
         scope?.launch { applyPolicy() }
     }

@@ -34,22 +34,11 @@ import com.starkdroid.quicknotch.generated.resources.sacramento
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.Font
 
-/**
- * Launch greeting in the spirit of the iPhone's first-boot "hello": a script
- * word written on from left to right at a constant pen speed, with a glowing
- * pen tip riding the ink edge. Shown only while the overlay first composes;
- * the QuickView takes the pill when it leaves.
- */
 @Composable
 internal fun WelcomeGreeting(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    // Font(Res.font...) resolves asynchronously: the placeholder typeface is
-    // emitted first and the real one swaps in when loading finishes. Starting
-    // the pen on the placeholder burned the opening strokes invisibly, so the
-    // write is gated on that swap (with a timeout in case it is ever cached
-    // from the first frame) and begins on the next vsync.
     val scriptFont = Font(Res.font.sacramento)
     val script = FontFamily(scriptFont)
     var fontEmissions by remember { mutableIntStateOf(0) }
@@ -100,17 +89,11 @@ internal fun WelcomeGreeting(
     }
 }
 
-/** Ink edge position (0..1 of the text width) with a hair of lead-in and lead-out. */
 private fun writeRevealEdge(progress: Float): Float = progress * 1.04f - 0.02f
 
-/** Pen travel time: a constant writing speed, scaled by word length. */
 private fun welcomeWriteDurationMs(charCount: Int): Int =
     (charCount * WelcomeMsPerChar).coerceIn(WelcomeMinWriteMs, WelcomeMaxWriteMs)
 
-/**
- * Draws [content], then multiplies its alpha by a left-to-right gradient mask
- * that is opaque behind the pen edge and transparent ahead of it.
- */
 private fun DrawScope.drawRevealMask(
     edge: Float,
     content: () -> Unit
@@ -127,7 +110,6 @@ private fun DrawScope.drawRevealMask(
     drawContext.canvas.restore()
 }
 
-/** The warm glow riding the ink edge, so the eye follows the pen as it writes. */
 private fun DrawScope.drawPenTip(edge: Float) {
     val center = Offset((edge * size.width).coerceIn(0f, size.width), size.height * PenTipHeightFraction)
     val radius = size.height * PenTipRadiusFraction

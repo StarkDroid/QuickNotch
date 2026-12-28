@@ -43,15 +43,6 @@ import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total
 import com.starkdroid.quicknotch.generated.resources.ai_agent_tokens_total_label
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Expanded agents page: one usage tile per agent in a row — name and small logo
- * across the top, the headline usage figure (credits when known, else today's
- * tokens, else spend) in the centre with a different secondary figure under
- * it (never the same number twice), and time spent at the bottom. A single
- * agent gets the whole rectangle instead of a lone narrow tile. No
- * live-status chrome: this page is about consumption, the pill ring carries
- * the live signal.
- */
 @Composable
 internal fun AiAgentsPage(
     snapshots: List<AiAgentSnapshot>,
@@ -85,11 +76,6 @@ internal fun AiAgentsPage(
     }
 }
 
-/**
- * The one-agent layout: the brand mark leads at full size, the name and the
- * headline figure sit beside it, and the time used closes the row on the
- * right, so the page reads as a card rather than a stretched tile.
- */
 @Composable
 private fun SingleAgentPanel(snap: AiAgentSnapshot, modifier: Modifier = Modifier) {
     val accent = agentAccent(snap.kind)
@@ -121,7 +107,6 @@ private fun SingleAgentPanel(snap: AiAgentSnapshot, modifier: Modifier = Modifie
     }
 }
 
-/** The agent's brand mark at full size, on its accent-tinted plate. */
 @Composable
 private fun AgentBrandMark(snap: AiAgentSnapshot, accent: Color) {
     Box(
@@ -141,7 +126,6 @@ private fun AgentBrandMark(snap: AiAgentSnapshot, accent: Color) {
     }
 }
 
-/** Name (with the working dot) over the headline figure and its caption. */
 @Composable
 private fun SingleAgentIdentity(
     snap: AiAgentSnapshot,
@@ -202,10 +186,6 @@ private data class CenterMetric(val value: String, val caption: String)
 private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
     val credits = snap.creditsRemaining
     val spent = snap.spentCost
-    // The caption under the headline figure always carries a different metric
-    // (tokens when the headline is money/credits, spend when it is tokens);
-    // with nothing else available it degrades to a bare label instead of
-    // repeating the headline number.
     val tokensCaption = when {
         snap.tokensToday > 0 -> stringResource(
             Res.string.ai_agent_tokens_today, formatTokenCount(snap.tokensToday)
@@ -245,8 +225,6 @@ private fun centerMetric(snap: AiAgentSnapshot): CenterMetric {
 private fun AgentTile(snap: AiAgentSnapshot) {
     val accent = agentAccent(snap.kind)
     val metric = centerMetric(snap)
-    // Daily cumulative runtime (persisted across restarts), falling back to
-    // this process's uptime until today's accumulation has anything in it.
     val shownMs = snap.usedTodayMs.takeIf { it > 0 } ?: snap.processElapsedMs
     val timeLine = shownMs?.let {
         stringResource(Res.string.ai_agent_time_used, formatElapsed(it))
@@ -281,8 +259,6 @@ private fun AgentTile(snap: AiAgentSnapshot) {
                 imageVector = agentGlyph(snap.kind),
                 contentDescription = null,
                 tint = if (snap.running || snap.tokensToday > 0) accent else Color.White.copy(alpha = 0.35f),
-                // Filled brand marks carry more visual weight than stroke
-                // glyphs at the same size, so the logo runs small.
                 modifier = Modifier.size(14.dp)
             )
         }

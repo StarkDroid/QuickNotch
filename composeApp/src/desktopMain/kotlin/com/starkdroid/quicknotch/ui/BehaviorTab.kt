@@ -15,6 +15,7 @@ import com.starkdroid.quicknotch.generated.resources.Res
 import com.starkdroid.quicknotch.generated.resources.always_on_top_title
 import com.starkdroid.quicknotch.generated.resources.autostart_title_mac
 import com.starkdroid.quicknotch.generated.resources.autostart_title_windows
+import com.starkdroid.quicknotch.generated.resources.charge_hover_title
 import com.starkdroid.quicknotch.generated.resources.collapse_on_launch_title
 import com.starkdroid.quicknotch.generated.resources.light_mode_title
 import com.starkdroid.quicknotch.generated.resources.system_accent_title
@@ -26,8 +27,6 @@ import org.jetbrains.compose.resources.stringResource
 internal fun BehaviorTab(
     repository: FavoritesRepository
 ) {
-    // The tab owns its config subscription so toggling a switch recomposes
-    // only this tab.
     val config by repository.config.collectAsState()
     val onUpdate: ((NotchConfig) -> NotchConfig) -> Unit = { transform ->
         repository.updateConfig(transform)
@@ -85,6 +84,9 @@ private fun BehaviorSettingsCard(
         )
 
         SettingsDivider()
+        ChargeHoverRow(config = config, onUpdate = onUpdate)
+
+        SettingsDivider()
         BehaviorSwitchRow(
             icon = AppIcons.WbSunny,
             title = stringResource(Res.string.light_mode_title),
@@ -104,6 +106,21 @@ private fun BehaviorSettingsCard(
             }
         )
     }
+}
+
+@Composable
+private fun ChargeHoverRow(
+    config: NotchConfig,
+    onUpdate: ((NotchConfig) -> NotchConfig) -> Unit
+) {
+    BehaviorSwitchRow(
+        icon = AppIcons.Activity,
+        title = stringResource(Res.string.charge_hover_title),
+        checked = config.chargeOnHover,
+        onCheckedChange = { checked ->
+            onUpdate { it.copy(chargeOnHover = checked) }
+        }
+    )
 }
 
 

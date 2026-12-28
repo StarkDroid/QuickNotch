@@ -15,12 +15,6 @@ private const val TailNanos = 900_000_000L
 private const val ReportEveryNanos = 5_000_000_000L
 private const val PassthroughEveryMs = 15_000L
 
-/**
- * Samples the frame clock while the island is expanded, plus a short tail so
- * the collapse spring is included. The loop only exists when diagnostics are
- * explicitly enabled, so the normal idle overlay never subscribes to the
- * frame clock.
- */
 @Composable
 internal fun FrameDiagnosticsSampler(active: Boolean) {
     if (!FrameDiagnostics.enabled) return

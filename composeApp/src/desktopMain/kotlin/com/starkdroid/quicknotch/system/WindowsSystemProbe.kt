@@ -5,14 +5,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** The one-time facts `system-metrics.ps1 -Static` reports. */
 @Serializable
 private data class WindowsStaticInfo(
     @SerialName("ramTotalBytes") val ramTotalBytes: Long = 0L,
     @SerialName("gpuName") val gpuName: String? = null
 )
 
-/** One PDH sample from `system-metrics.ps1`. */
 @Serializable
 private data class WindowsCounters(
     @SerialName("cpuPercent") val cpuPercent: Int? = null,
@@ -28,16 +26,11 @@ private val windowsJson: Json = Json {
     isLenient = true
 }
 
-/**
- * One system-metrics.ps1 per tick over PDH, plus DriveInfo for the disk.
- * GPU is the summed 3D-engine utilization; no counters means no tile.
- */
 internal object WindowsSystemProbe {
 
     @Volatile
     private var totalRamBytes: Long = 0L
 
-    /** Static facts once per run; returns the primary GPU name when one exists. */
     fun readStatic(script: File?): String? {
         val info = runScript(script, static = true)
             ?.decode(WindowsStaticInfo.serializer())
@@ -71,8 +64,6 @@ internal object WindowsSystemProbe {
         script?.let { file ->
             SystemMetrics.runProcess(powershell(file, static))
                 ?.lineSequence()
-                // Get-Counter warnings ride stderr (merged into stdout); the
-                // payload is the one line that opens a JSON object.
                 ?.firstOrNull { it.trimStart().startsWith("{") }
         }
 }

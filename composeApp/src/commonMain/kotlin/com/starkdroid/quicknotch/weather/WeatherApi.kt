@@ -15,11 +15,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * Open-Meteo and ip-api, both keyless, over Ktor CIO for the jlink
- * reason. Result types keep refusals, unreachable networks and bad
- * payloads apart so the last known day can stand.
- */
 class WeatherApi(
     private val client: HttpClient = defaultClient()
 ) {
@@ -27,10 +22,6 @@ class WeatherApi(
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
 
-    /**
-     * City-granularity position from the egress IP. Free tier is HTTP-only
-     * (no TLS on the keyless endpoint), which Ktor handles like anything else.
-     */
     suspend fun locate(): LocationResult {
         val body = runCatching {
             client.get("$GEO_ENDPOINT?fields=status,message,lat,lon,city,countryCode").bodyAsText()
@@ -45,10 +36,6 @@ class WeatherApi(
     }
 
 
-    /**
-     * Current conditions plus a 7-day outlook; timezone=auto makes today the
-     * place's day.
-     */
     suspend fun forecast(latitude: Double, longitude: Double): WeatherResult {
         val body = runCatching {
             client.get(
@@ -61,10 +48,6 @@ class WeatherApi(
         }.getOrNull() ?: return WeatherResult.Unreachable
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return WeatherResult.Malformed
-        // An error payload carries no `current` key — same trap as the
-        // calendar's refusal body with no `items`: parsing alone would turn a
-        // refusal into a blank-but-valid day, so check the status first and
-        // treat "could not fetch" and "nothing to show" as different answers.
         val current = root["current"]?.jsonObject ?: return WeatherResult.Malformed
         val daily = root["daily"]?.jsonObject ?: return WeatherResult.Malformed
         val now = WeatherNow(
@@ -72,7 +55,6 @@ class WeatherApi(
                 ?: return WeatherResult.Malformed,
             humidity = current["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
             code = current["weather_code"]?.jsonPrimitive?.intOrNull ?: 0,
-            // Open-Meteo answers 1/0; absent (older cache shape) means day.
             isDay = current["is_day"]?.jsonPrimitive?.intOrNull != 0
         )
         val dates = daily["time"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
@@ -103,9 +85,6 @@ class WeatherApi(
     }
 
 
-    /**
-     * Keyless Open-Meteo geocoding for the manual-location picker.
-     */
     suspend fun searchPlaces(query: String): GeocodeResult {
         if (query.isBlank()) return GeocodeResult.Ok(emptyList())
         val body = fetchGeocodeBody(query) ?: return GeocodeResult.Unreachable
@@ -121,7 +100,6 @@ class WeatherApi(
         }.bodyAsText()
     }.getOrNull()
 
-    /** No match is `{}` with no `results` key — an empty list, not a failure. */
     private fun parsePlaces(body: String): GeocodeResult {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return GeocodeResult.Malformed
@@ -145,11 +123,6 @@ class WeatherApi(
         const val GEO_ENDPOINT = "http://ip-api.com/json/"
         const val GEOCODE_ENDPOINT = "https://geocoding-api.open-meteo.com/v1/search"
 
-        /**
-         * Timeouts live here rather than being set per call, and are generous:
-         * these run on a half-hourly poll, so a request that needs a second try
-         * is cheaper than a day that silently fails to update.
-         */
         fun defaultClient(): HttpClient = HttpClient(CIO) {
             expectSuccess = false
             install(HttpTimeout) {
@@ -161,18 +134,12 @@ class WeatherApi(
     }
 }
 
-/** One position fix: city-granularity, from the egress IP. */
 data class GeoPosition(
     val latitude: Double,
     val longitude: Double,
     val city: String = ""
 )
 
-/**
- * A user-picked weather place: display label plus coordinates. Stored in the
- * config when set (null there means the automatic IP position), so it must
- * stay `@Serializable` with defaults — old files simply load null.
- */
 @Serializable
 data class WeatherPlace(
     val name: String = "",
@@ -184,14 +151,9 @@ data class WeatherNow(
     val temperature: Double,
     val humidity: Int? = null,
     val code: Int = 0,
-    /** Open-Meteo `is_day` flag — picks the sun vs. moon glyph. Defaults to day. */
     val isDay: Boolean = true
 )
 
-/**
- * One outlook day. `dateIso` is `yyyy-MM-dd` in the *position's* timezone;
- * the UI layer renders the weekday name in the system locale.
- */
 data class WeatherDay(
     val dateIso: String,
     val code: Int = 0,
@@ -208,7 +170,6 @@ data class WeatherData(
     val fetchedAtMillis: Long = 0L
 )
 
-/** The outcomes of a location lookup. */
 sealed interface LocationResult {
     data class Found(val latitude: Double, val longitude: Double, val city: String = "") : LocationResult
     data object Refused : LocationResult
@@ -216,7 +177,6 @@ sealed interface LocationResult {
     data object Malformed : LocationResult
 }
 
-/** The outcomes of a place search. */
 sealed interface GeocodeResult {
     data class Ok(val places: List<WeatherPlace>) : GeocodeResult
     data object Unreachable : GeocodeResult

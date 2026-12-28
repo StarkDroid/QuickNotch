@@ -1,17 +1,3 @@
-#
-#  volume.ps1
-#
-#  Prints the current system master volume as one plain line:
-#    "<percent>,<muted>"   e.g. "40,False"
-#  or, when invoked with `-Action mute|unmute`, sets the mute flag of
-#  the default render device (no output). SMTC carries no volume, so the music
-#  widget reads this from the OS directly — the same endpoint the volume
-#  flyout reflects (the default render device's master volume + mute).
-#
-#  The CoreAudio COM API (MMDeviceEnumerator -> IAudioEndpointVolume) is not
-#  scriptable from PowerShell, so the whole read/write lives in a tiny C#
-#  helper compiled on the fly with Add-Type and driven through COM interop.
-#
 
 param([string]$Action = "get")
 
@@ -69,7 +55,7 @@ namespace QuickNotchAudio {
         private static IAudioEndpointVolume OpenEndpoint() {
             var manager = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             IMMDevice device;
-            manager.GetDefaultAudioEndpoint(0, 1, out device); // eRender, eMultimedia
+            manager.GetDefaultAudioEndpoint(0, 1, out device);
             Guid iid = EndpointVolumeIid;
             IntPtr unk = device.Activate(ref iid, 0x17, IntPtr.Zero);
             var endpoint = (IAudioEndpointVolume)Marshal.GetObjectForIUnknown(unk);

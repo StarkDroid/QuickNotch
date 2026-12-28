@@ -2,14 +2,8 @@ package com.starkdroid.quicknotch.datasource
 
 import java.io.File
 
-/**
- * Replaces the running install with a downloaded package.
- * jpackage upgrades its own app (MSI upgrade UUID, DMG bundle rsync), and a process cannot
- * replace files it runs from, so a detached script waits for this PID and installs.
- */
 object AppInstaller {
 
-    /** Set only by a jpackage launcher; a Gradle-run JVM has no path and must never replace itself. */
     private val packagedPath: String? =
         System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
@@ -63,7 +57,6 @@ object AppInstaller {
             .start()
     }
 
-    /** `/Applications/QuickNotch.app` (or wherever this copy lives). */
     private fun appBundle(): File? {
         var cursor = packagedPath?.let(::File)
         while (cursor != null && !cursor.name.endsWith(".app", ignoreCase = true)) {
@@ -74,7 +67,6 @@ object AppInstaller {
 
     private val MAC_SCRIPT = """
         #!/bin/sh
-        # Waits for QuickNotch to quit, then swaps the bundle in place.
         set -u
         pid="${'$'}1"; pkg="${'$'}2"; target="${'$'}3"
         while kill -0 "${'$'}pid" 2>/dev/null; do sleep 1; done
@@ -90,8 +82,6 @@ object AppInstaller {
             open "${'$'}pkg"
             exit 1
         fi
-        # rsync, not cp -R/ditto: those leave an empty bundle behind on this
-        # exact layout, which reads as "the update ate my app".
         if ! rsync -a "${'$'}app/Contents/" "${'$'}target/Contents/"; then
             open "${'$'}pkg"
             exit 1
@@ -102,12 +92,9 @@ object AppInstaller {
 
     private val WINDOWS_SCRIPT = """
         param([int]${'$'}ProcessId, [string]${'$'}Package, [string]${'$'}Exe)
-        # Wait-Process tolerates the app already being gone.
         Wait-Process -Id ${'$'}ProcessId -ErrorAction SilentlyContinue
         if (${'$'}Package -like '*.msi') {
             ${'$'}quiet = Start-Process msiexec.exe -ArgumentList @('/i', "`"${'$'}Package`"", '/qn', '/norestart') -Wait -PassThru
-            # 3010 = success, restart required. Anything else gets the normal UI
-            # rather than a silent no-op the user cannot see.
             if (${'$'}quiet.ExitCode -ne 0 -and ${'$'}quiet.ExitCode -ne 3010) {
                 Start-Process msiexec.exe -ArgumentList @('/i', "`"${'$'}Package`"") -Wait
             }

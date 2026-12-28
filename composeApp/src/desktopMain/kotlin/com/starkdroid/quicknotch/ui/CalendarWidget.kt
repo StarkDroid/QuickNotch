@@ -3,6 +3,7 @@ package com.starkdroid.quicknotch.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -72,8 +73,11 @@ import com.starkdroid.quicknotch.generated.resources.calendar_never_synced
 import com.starkdroid.quicknotch.generated.resources.calendar_refresh
 import com.starkdroid.quicknotch.generated.resources.calendar_section_title
 import com.starkdroid.quicknotch.theme.AccentSolid
+import com.starkdroid.quicknotch.theme.HardShadow
+import com.starkdroid.quicknotch.theme.OnAccent
 import com.starkdroid.quicknotch.theme.AppTypography
 import com.starkdroid.quicknotch.theme.NotchBorder
+import com.starkdroid.quicknotch.theme.SettingsBorderStrong
 import com.starkdroid.quicknotch.theme.SettingsElevated
 import com.starkdroid.quicknotch.theme.TextMuted
 import com.starkdroid.quicknotch.theme.TextPrimary
@@ -86,10 +90,6 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/**
- * Calendar glyph with the day's event count; hidden when empty, so it
- * claims no indicator slot.
- */
 @Composable
 internal fun CalendarDayIndicator(
     count: Int,
@@ -127,7 +127,6 @@ internal fun CalendarConnectRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                // While the browser is open, say what is being waited on.
                 text = when {
                     busy -> stringResource(Res.string.calendar_connect)
                     connected != null -> stringResource(Res.string.calendar_connected_as, connected.account)
@@ -166,9 +165,6 @@ internal fun CalendarConnectRow(
             }
         } else if (connected != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The chip becomes the spinner for exactly as long as the fetch
-                // runs, so pressing Refresh is never a silent no-op and never a
-                // second concurrent request: the datasource serializes those.
                 if (refreshing) {
                     Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                         AccentSpinner()
@@ -191,7 +187,6 @@ internal fun CalendarConnectRow(
     }
 }
 
-/** The one inline spinner: accent arc, 2dp stroke. */
 @Composable
 internal fun AccentSpinner(size: Dp = 15.dp) {
     CircularProgressIndicator(
@@ -211,6 +206,7 @@ internal fun CalendarActionChip(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (tinted) SettingsElevated else AccentSolid)
+            .border(1.5.dp, if (tinted) SettingsBorderStrong else HardShadow, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
@@ -218,12 +214,11 @@ internal fun CalendarActionChip(
             text = text,
             style = AppTypography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (tinted) TextSecondary else Color(0xFF1A1B25)
+            color = if (tinted) TextSecondary else OnAccent
         )
     }
 }
 
-/** "just now" / "12 min ago" / a clock time once it is old enough to be a time. */
 internal fun relativeTime(millis: Long): String {
     val elapsed = System.currentTimeMillis() - millis
     val minutes = elapsed / 60_000L
@@ -236,7 +231,6 @@ internal fun relativeTime(millis: Long): String {
     }
 }
 
-/** One place that knows which failure a reason key stands for. */
 @Composable
 private fun String.localized(): StringResource = when (this) {
     GoogleCalendar.REASON_NETWORK -> Res.string.calendar_error_network
@@ -250,19 +244,12 @@ private fun String.localized(): StringResource = when (this) {
 }
     
 
-/**
- * Upcoming days as a row of tiles, each a link into Google Calendar.
- * Tiles take the pointer chain only when the page is interactive.
- */
 @Composable
 internal fun CalendarNotchPage(
     state: CalendarState?,
     refreshing: Boolean,
     interactive: Boolean
 ) {
-    // Sampled here rather than passed down: the page is the only drawer of the
-    // schedule, and the tick is what makes its tiles drop a spent date without
-    // waiting for the next fetch.
     val tick by GoogleCalendar.minuteTick.collectAsState()
     val groups = remember(state, tick) {
         (state as? CalendarState.Connected)?.events.orEmpty()
@@ -290,9 +277,6 @@ internal fun CalendarNotchPage(
             modifier = Modifier.fillMaxSize().padding(horizontal = DockLayout.ContentPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Today holds the left slot in the big size -- the schedule's "now"
-            // anchor -- and the five tiles to its right are strictly future
-            // dates, month included, because the next events can be months out.
             CalendarTodayBlock(interactive = interactive, openDay = openDay)
             Box(
                 modifier = Modifier
@@ -321,18 +305,10 @@ internal fun CalendarNotchPage(
     }
 }
 
-/**
- * u/0 is Google's default-account path; authuser=<email> silently opens
- * another account when that one is not signed in.
- */
 private fun googleDayUrl(date: kotlinx.datetime.LocalDate): String =
     "https://calendar.google.com/calendar/u/0/r/day/" +
         "${date.year}/${date.monthNumber}/${date.dayOfMonth}"
 
-/**
- * AppLauncher.browse waits for the spawn, so a click handler must hand it
- * to the IO scope or freeze the Compose thread.
- */
 @Composable
 private fun rememberDayOpener(): (kotlinx.datetime.LocalDate) -> Unit {
     val scope = rememberCoroutineScope()
@@ -343,19 +319,11 @@ private fun rememberDayOpener(): (kotlinx.datetime.LocalDate) -> Unit {
     }
 }
 
-/**
- * Capsule hover and spring scale for a clickable date. The pointer chain
- * exists only while interactive, since a disabled clickable still hit-tests.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Modifier.dateLink(
     interactive: Boolean,
     onClick: () -> Unit,
-    // Deliberately not named `contentDescription`: inside the semantics lambda
-    // that name would resolve against SemanticsPropertyReceiver too, and both
-    // sides are String, so a mis-resolution would compile and only ever show up
-    // as every tile announcing the wrong date.
     linkLabel: String
 ): Modifier {
     var hovered by remember { mutableStateOf(false) }
@@ -389,8 +357,6 @@ private fun Modifier.dateLink(
             }
         )
         .then(
-            // A11y only: the capsule and scale are decoration, the label is what
-            // a screen reader announces for the link.
             if (interactive) {
                 Modifier.semantics { contentDescription = linkLabel }
             } else {
@@ -399,16 +365,11 @@ private fun Modifier.dateLink(
         )
 }
 
-/**
- * Today's date, weekday and month; no badge, since the ticker already
- * announced a running event.
- */
 @Composable
 private fun CalendarTodayBlock(
     interactive: Boolean,
     openDay: (kotlinx.datetime.LocalDate) -> Unit
 ) {
-    // Unremembered on purpose: the page recomposes on the minute tick, so midnight rolls over.
     val today = com.starkdroid.quicknotch.calendar.todayDate()
     val weekday = remember(today) { formatDate(today, "EEE") }
     val month = remember(today) { formatDate(today, "MMM") }
@@ -420,8 +381,6 @@ private fun CalendarTodayBlock(
                 onClick = { openDay(today) },
                 linkLabel = stringResource(Res.string.calendar_open_day, label)
             )
-            // Grows the hit area past the glyphs themselves, so the date is
-            // easy to hit without the capsule crowding the row.
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -447,8 +406,6 @@ private fun CalendarTodayBlock(
     }
 }
 
-// Resets only appearance, sizing and clock. Widgets and Behavior keep their
-// own state, so a reset never undoes a user's widget choices.
 @Composable
 private fun CalendarDateTile(
     group: CalendarDateGroup,
@@ -456,8 +413,6 @@ private fun CalendarDateTile(
     interactive: Boolean,
     openDay: (kotlinx.datetime.LocalDate) -> Unit
 ) {
-    // Today never needs a month -- the big block beside it carries the date --
-    // and it takes the accent so the schedule's "now" reads at a glance.
     val label = if (group.isToday) {
         stringResource(Res.string.calendar_today)
     } else {
@@ -484,7 +439,6 @@ private fun CalendarDateTile(
     }
 }
 
-/** Locale-aware date formatting for the notch's schedule row. */
 private fun formatDate(
     date: kotlinx.datetime.LocalDate,
     pattern: String

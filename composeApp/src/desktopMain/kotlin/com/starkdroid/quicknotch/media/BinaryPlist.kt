@@ -5,15 +5,6 @@
 
 package com.starkdroid.quicknotch.media
 
-/**
- * Minimal read-only binary-plist reader for usernoted's `record.data`
- * blobs, whose `req` dictionary carries a notification's titl/subt/body
- * strings. Supports the container and scalar types those blobs use
- * (dict, array, ASCII/UTF-16 strings, ints, reals, bools, data, UID);
- * anything else reads as null so a surprising blob degrades to "no
- * banner" instead of failing the mirror. No dependency: the format is
- * small and fixed, and only this one source needs it.
- */
 internal object BinaryPlist {
 
     fun parse(bytes: ByteArray): Any? {
@@ -37,11 +28,9 @@ internal object BinaryPlist {
         return readObject(bytes, offsets, refSize, topObject, depth = 0)
     }
 
-    /** The string at [key] of a parsed root dictionary, or null. */
     fun string(root: Any?, key: String): String? =
         ((root as? Map<*, *>)?.get(key) as? String)?.takeIf { it.isNotEmpty() }
 
-    /** The nested dictionary at [key], or null. */
     fun dict(root: Any?, key: String): Map<*, *>? = (root as? Map<*, *>)?.get(key) as? Map<*, *>
 
     private fun readObject(

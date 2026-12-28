@@ -27,13 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,14 +52,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * Notices in the island: the collapsed banner (sender's mark + headline +
- * one-line message) and the expanded preview the hover opens (app icon and
- * label on top, headline, then the message truncated to fit — the preview
- * rides at the default expanded size, so its text budget is fixed).
- */
 
-/** Headline for the banner and preview: agents read as a finished task. */
 @Composable
 private fun noticeHeadline(notice: IslandNotice): String = when {
     notice.isAgentFinished -> stringResource(Res.string.agent_finished_work, notice.appLabel)
@@ -69,7 +60,6 @@ private fun noticeHeadline(notice: IslandNotice): String = when {
     else -> notice.appLabel
 }
 
-/** Sender's mark: agent brand glyph, real app icon, or the bell fallback. */
 @Composable
 private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
     val kind = notice.agentKind
@@ -88,6 +78,7 @@ private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
             bitmap = bitmap,
             contentDescription = null,
             contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.Medium,
             modifier = Modifier
                 .size(iconSize)
                 .clip(RoundedCornerShape(iconSize * 0.24f))
@@ -110,12 +101,9 @@ private fun NoticeAppIcon(notice: IslandNotice, iconSize: Dp) {
     }
 }
 
-/** Loads the source app's icon once per notice; null while loading. */
 @Composable
 private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
     var bitmap by remember(notice.id) { mutableStateOf<ImageBitmap?>(null) }
-    // Keyed on appPath too: the async Spotlight resolve republishes the same
-    // notice with its path, and the real icon should replace the monogram.
     LaunchedEffect(notice.id, notice.appPath) {
         val bundleId = notice.bundleId ?: return@LaunchedEffect
         bitmap = withContext(Dispatchers.IO) {
@@ -137,13 +125,6 @@ private fun rememberNoticeAppIcon(notice: IslandNotice): ImageBitmap? {
     return bitmap
 }
 
-/**
- * Collapsed banner: the sender's mark and headline lead, the message trails
- * truncated to one line. The island always opens to a fixed banner width, so
- * the row fills it and long text truncates rather than squeezing the pill;
- * hovering opens the full preview. Text follows the surface tint like the
- * idle clock row.
- */
 @Composable
 internal fun IslandNoticeBanner(
     notice: IslandNotice,
@@ -156,35 +137,35 @@ internal fun IslandNoticeBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NoticeAppIcon(notice, iconSize = 20.dp)
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(headline) }
-                if (detail.isNotEmpty()) {
-                    append("  ")
-                    withStyle(SpanStyle(color = tint.copy(alpha = tint.alpha * 0.72f))) {
-                        append(detail)
-                    }
-                }
-            },
-            color = tint,
-            fontSize = 11.5.sp,
-            lineHeight = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = headline,
+                color = tint,
+                fontSize = 11.5.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (detail.isNotEmpty()) {
+                Text(
+                    text = detail,
+                    color = tint.copy(alpha = tint.alpha * 0.72f),
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
-/**
- * Expanded preview, held open while the pointer is over the island during
- * the banner: app icon + label header, headline, and the message below
- * truncated to two lines so the page keeps the default expanded size.
- */
 @Composable
 internal fun IslandNoticePreviewPage(
     notice: IslandNotice,
@@ -230,7 +211,6 @@ internal fun IslandNoticePreviewPage(
     }
 }
 
-/** Preview header: sender's mark and label, arrival time at the end. */
 @Composable
 private fun NoticePreviewHeader(notice: IslandNotice) {
     Row(
@@ -263,7 +243,6 @@ private fun NoticePreviewHeader(notice: IslandNotice) {
     }
 }
 
-/** Local arrival time, HH:mm. */
 private fun noticeTimeLabel(epochMillis: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())

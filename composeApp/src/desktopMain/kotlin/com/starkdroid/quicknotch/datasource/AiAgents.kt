@@ -29,10 +29,8 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
-/** How an agent's token usage is read. Process detection always applies. */
 internal enum class AiAgentKind { CLAUDE_CODE, CODEX, OPENCODE, GEMINI, CURSOR, CUSTOM }
 
-/** One agent's live readout for this poll tick. */
 internal data class AiAgentSnapshot(
     val id: String,
     val name: String,
@@ -47,20 +45,11 @@ internal data class AiAgentSnapshot(
     val creditsUnit: String? = null,
     val spentCost: Double? = null,
     val lastActivityMillis: Long = 0,
-    /** True when the agent's own transcript says it stopped at a turn boundary awaiting the user. */
     val awaitingUser: Boolean? = null,
-    /**
-     * Highest used percent across the agent's own limit windows, when the
-     * service exposes them locally (Claude's plan history, Codex's session
-     * rate limits). Null when the service reports nothing.
-     */
     val limitUsedPercent: Int? = null,
-    /** Whether this agent has a live transcript source the poller actually reads. */
     val hasTranscript: Boolean = true,
-    /** Cumulative time this agent's process ran today, persisted across restarts. */
     val usedTodayMs: Long = 0
 ) {
-    /** Ring fill: the service's own limit window when exposed, else a credits quota. */
     fun ringPercent(): Int = limitUsedPercent ?: creditsUsedPercent() ?: 0
 
     fun creditsUsedPercent(): Int? {
@@ -73,12 +62,10 @@ internal data class AiAgentSnapshot(
         }
     }
 
-    /** The one agent the collapsed pill shows: currently working first, then most recent activity. */
     val isLastUsedCandidate: Boolean
         get() = working || running || tokensToday > 0
 }
 
-/** Whether the collapsed pill should claim an agent slot right now. */
 internal fun hasVisibleLastAgent(snapshots: List<AiAgentSnapshot>, enabled: Boolean): Boolean =
     enabled && lastUsedAgent(snapshots) != null
 
@@ -86,7 +73,6 @@ internal fun lastUsedAgent(snapshots: List<AiAgentSnapshot>): AiAgentSnapshot? =
     snapshots.filter { it.isLastUsedCandidate }
         .maxWithOrNull(compareBy<AiAgentSnapshot> { it.working }.thenBy { it.lastActivityMillis })
 
-/** Built-in agent definitions; users disable by id or add custom agents in settings. */
 internal data class AiAgentDef(
     val id: String,
     val name: String,
@@ -102,11 +88,6 @@ internal val BuiltInAiAgents = listOf(
     AiAgentDef("cursor", "Cursor", AiAgentKind.CURSOR, listOf("cursor-agent"))
 )
 
-/**
- * Live AI-agent readout: polls agent processes and their local transcripts,
- * publishing one snapshot per configured agent. All work happens on IO;
- * parse failures degrade to process-only detection for that agent.
- */
 internal object AiAgents {
 
     private const val PollMs = 2_500L
@@ -154,7 +135,6 @@ internal object AiAgents {
     private val lastNotifyAt = mutableMapOf<String, Long>()
     private val lastWorkingAt = mutableMapOf<String, Long>()
 
-    /** Latest widget config; detection and notifications follow it live. */
     fun configure(widgets: WidgetsConfig) {
         this.widgets = widgets
     }
@@ -212,13 +192,7 @@ internal object AiAgents {
         val tokens = parser.poll(now)
         val transcriptFresh = parser.lastAppendMillis > 0 &&
             now - parser.lastAppendMillis < TranscriptFreshMs
-        // cpuPercent is instantaneous (delta between polls, see applyInstantCpu),
-        // so a merely-open agent idling in a terminal reads ~0 and never counts.
         val cpuWorking = matched.any { (it.cpuPercent ?: 0f) >= 1f }
-        // CPU is only a fallback when no transcript store exists at all. A
-        // store that exists but has gone quiet is authoritative: an idle-open
-        // agent (even one whose last write is weeks old) must not read as
-        // working just because its process keeps burning CPU.
         val cpuAllowed = !parser.hasTranscript || parser.lastAppendMillis == 0L
         val working = resolveWorking(
             agentId = def.id,
@@ -253,25 +227,12 @@ internal object AiAgents {
         )
     }
 
-    /**
-     * Turn boundary reached and nothing written since the grace window. The
-     * append must also be recent: a stale boundary from an old transcript
-     * (or a different instance's store) says nothing about current activity,
-     * and must not veto a genuinely busy process.
-     */
     private fun isTurnEnded(awaitingUser: Boolean?, lastAppendMillis: Long, now: Long): Boolean {
         val quietMs = now - lastAppendMillis
         return awaitingUser == true && lastAppendMillis > 0 &&
             quietMs > AwaitingIdleGraceMs && quietMs <= AwaitingTrustWindowMs
     }
 
-    /**
-     * "Working" for one agent this tick. Transcript appends are the primary
-     * signal (a prompt lands instantly, steps/tool calls keep writing); CPU
-     * delta only counts when [cpuAllowed]. Pauses hold for [WorkingHoldMs],
-     * longer ([MidTurnHoldMs]) when the transcript proves we're mid-turn,
-     * and a proven turn boundary stops it promptly via [isTurnEnded].
-     */
     @Suppress("LongParameterList")
     private fun resolveWorking(
         agentId: String,
@@ -290,7 +251,6 @@ internal object AiAgents {
         return !isTurnEnded(awaitingUser, lastAppendMillis, now) && (freshWorking || held)
     }
 
-    // ---------- daily usage accumulation (persisted across restarts) ----------
 
     private fun usageFile(): File = File(AppPaths.configDir, "agent-usage.json")
 
@@ -318,12 +278,6 @@ internal object AiAgents {
         usageByDay.keys.removeAll { it < cutoff }
     }
 
-    /**
-     * Credits each running agent with the time since the previous poll
-     * (capped, so suspend/resume gaps don't inflate the day). First sighting
-     * today seeds from the process's own uptime inside today, so an agent
-     * already running before QuickNotch launched still counts its morning.
-     */
     private fun accumulateUsage(snapshots: List<AiAgentSnapshot>, now: Long) {
         val deltaMs = if (lastPollAtMs == 0L) 0L else (now - lastPollAtMs).coerceIn(0L, UsageDeltaCapMs)
         val today = dateStamp(now)
@@ -349,7 +303,6 @@ internal object AiAgents {
         if (usageDirty && now - lastUsageSaveAtMs >= UsageSaveIntervalMs) saveUsage()
     }
 
-    // Credits are only fetched for a custom agent that named a command.
     private fun customCredits(def: AiAgentDef, cfg: WidgetsConfig): Credits? =
         if (def.kind == AiAgentKind.CUSTOM) {
             cfg.customAiAgents.firstOrNull { it.id == def.id }
@@ -380,15 +333,6 @@ internal object AiAgents {
         }
     }
 
-    /**
-     * A "done" notification needs the agent to STAY idle: short confirm when its transcript
-     * says it stopped at a turn boundary awaiting the user, long confirm when it is
-     * mid-turn (a long tool call pauses writes much longer than a turn boundary does),
-     * medium when nothing can confirm it. Resuming work cancels the pending notification.
-     * An episode only notifies if the transcript actually advanced during it — a
-     * long-lived process merely going quiet (no appends) clears silently — and the
-     * reported duration is the episode's working length, never the process age.
-     */
     private fun checkDoneTransition(snap: AiAgentSnapshot, cfg: WidgetsConfig) {
         val now = System.currentTimeMillis()
         if (snap.working) {
@@ -423,32 +367,23 @@ internal object AiAgents {
         }
     }
 
-    /** Whether the transcript advanced during this episode (always true for transcript-less agents). */
     private fun episodeHadActivity(snap: AiAgentSnapshot): Boolean =
         !snap.hasTranscript ||
             snap.lastActivityMillis > (episodeAppendStart[snap.id] ?: Long.MAX_VALUE)
 
-    // ---------- process scan ----------
 
     private val GenericRuntimes = setOf("node", "nodejs", "bun", "deno", "python", "python3", "java", "electron")
 
     private data class Proc(
         val pid: Long,
         val elapsedMs: Long?,
-        /** Instantaneous CPU % between polls once [applyInstantCpu] has run; null on first sighting. */
         var cpuPercent: Float?,
-        /** Cumulative CPU time in seconds this poll (ps `time=` / CIM ticks), the delta source. */
         val cpuSeconds: Double?,
         val comm: String,
         val args: String
     )
 
-    // Match on the executable name first; command-line text only counts for generic
-    // runtimes (node/bun/java...), whose agents hide behind them. Anything looser
-    // false-positives on editors and shells that merely mention an agent's name.
     private fun AiAgentDef.matches(proc: Proc): Boolean {
-        // Windows process names arrive as "node.exe" (no path); strip both the
-        // directory and the .exe so generic-runtime detection sees "node".
         val comm = proc.comm.substringAfterLast('/').substringAfterLast('\\')
             .lowercase().removeSuffix(".exe")
         val args = proc.args.lowercase()
@@ -462,9 +397,6 @@ internal object AiAgents {
         if (HostPlatform.isWindows) scanWindowsProcesses() else scanUnixProcesses()
 
     private fun scanUnixProcesses(): List<Proc> {
-        // `time=` is cumulative CPU time; the instantaneous rate between polls
-        // comes from its delta (applyInstantCpu). ps %cpu is deliberately not
-        // used: on long-lived processes it reflects history, not current work.
         val out = runCapture(listOf("ps", "-axo", "pid=,etime=,time=,comm=,args="), 4_000)
             ?: return emptyList()
         val selfPid = ProcessHandle.current().pid()
@@ -483,12 +415,6 @@ internal object AiAgents {
         }.toList()
     }
 
-    /**
-     * Fills each process's instantaneous CPU % from the delta of its
-     * cumulative CPU seconds since the previous poll. First sighting reads
-     * null (no baseline yet), so a just-spawned agent is judged by its
-     * transcript until the next tick.
-     */
     private fun applyInstantCpu(procs: List<Proc>, now: Long): List<Proc> {
         val current = mutableSetOf<Long>()
         procs.forEach { proc ->
@@ -504,20 +430,11 @@ internal object AiAgents {
     }
 
     private fun instantCpuPercent(previous: Pair<Double, Long>?, ticks: Double, now: Long): Float? {
-        // Two returns at most: no baseline (or a backwards clock) reads as null.
         val dtSec = previous?.let { (now - it.second) / 1000.0 } ?: 0.0
         val delta = previous?.let { ticks - it.first } ?: -1.0
         return if (dtSec > 0 && delta >= 0) (delta / dtSec * 100).toFloat() else null
     }
 
-    /**
-     * Windows scan via CIM: name, command line, creation time and total CPU
-     * time per process (unit-separator delimited; newlines/separators are
-     * scrubbed from command lines inside the script). This is what lets
-     * node-hosted agents match on their command line and gives elapsed/CPU
-     * like the Unix `ps` scan. Falls back to the name-only Get-Process scan
-     * when CIM returns nothing (locked-down machines, slow WMI).
-     */
     private fun scanWindowsProcesses(): List<Proc> {
         val script = "Get-CimInstance Win32_Process | ForEach-Object { " +
             "\$cmd = if (\$null -eq \$_.CommandLine) { '' } else { " +
@@ -574,7 +491,6 @@ internal object AiAgents {
             }
         }?.toList().orEmpty()
 
-    /** ps `time=` cumulative CPU time ([[dd-]hh:]mm:ss.cc; minutes may exceed 59 with no hours part). */
     private fun parsePsTimeSeconds(raw: String): Double? {
         val text = raw.trim()
         val daysPart = text.substringBefore('-', "")
@@ -593,7 +509,6 @@ internal object AiAgents {
     }
 
     private fun parseEtimeMs(etime: String): Long? {
-        // [[dd-]hh:]mm:ss
         val daysPart = etime.substringBefore('-', "")
         val rest = if (daysPart.isNotEmpty() && etime.contains('-')) {
             etime.substringAfter('-')
@@ -610,13 +525,10 @@ internal object AiAgents {
         return (days * 86_400L + secs) * 1000L
     }
 
-    // ---------- credits command ----------
 
     private data class Credits(val remaining: Double, val total: Double?, val unit: String)
 
     private fun runCreditsCommand(command: String): Credits? {
-        // User commands run in the platform shell: PowerShell on Windows
-        // (stock machines have no sh), POSIX sh everywhere else.
         val shell = if (HostPlatform.isWindows) {
             listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-Command", command)
@@ -639,7 +551,6 @@ internal object AiAgents {
         else -> "credits"
     }
 
-    // ---------- shared process runner (temp-file drain avoids pipe deadlock) ----------
 
     private fun runCapture(command: List<String>, timeoutMs: Long): String? {
         val tmp = runCatching { File.createTempFile("quicknotch-ai-", ".txt") }.getOrNull() ?: return null
@@ -661,7 +572,6 @@ internal object AiAgents {
         }
     }
 
-    // ---------- token sources ----------
 
     private interface AgentTokens {
         val today: Long
@@ -670,7 +580,6 @@ internal object AiAgents {
         val lastAppendMillis: Long
         val awaitingUser: Boolean?
             get() = null
-        /** False only when no transcript source is read at all (custom agent without a folder). */
         val hasTranscript: Boolean
             get() = true
         fun poll(nowMillis: Long): AgentTokens
@@ -685,7 +594,6 @@ internal object AiAgents {
         }
     }
 
-    /** Accumulates usage extracted from appended transcript bytes, attributed by event date. */
     private abstract class AppendParser : AgentTokens {
         override var today: Long = 0
         override var total: Long = 0
@@ -754,13 +662,10 @@ internal object AiAgents {
         }.getOrNull()
     }
 
-    /** Claude-style JSONL: per-message `usage` objects, plus generic token keys. */
     private class JsonlTokenParser(private val dirs: List<File>) : AppendParser() {
         override fun roots(): List<File> = dirs
 
         override fun onLine(line: String, file: File) {
-            // A user turn means a job (re)started; clear any stale end-of-turn
-            // left over from the previous reply before stop_reason re-arms it.
             if (line.contains("\"role\"")) {
                 if (MessageRoleRe.find(line)?.groupValues?.get(1) == "user") awaitingHint = false
             }
@@ -775,7 +680,6 @@ internal object AiAgents {
         }
     }
 
-    /** Codex rollouts: cumulative `total_token_usage` per file; only the delta counts. */
     private class CodexTokenParser(private val root: File) : AppendParser() {
         private val lastTotalByFile = mutableMapOf<String, Long>()
 
@@ -799,7 +703,6 @@ internal object AiAgents {
         }
     }
 
-    /** Gemini chat JSON documents: whole-file totals, diffed against the last read. */
     private class WholeFileTokenParser(private val dirs: List<File>) : AppendParser() {
         private val lastTotalByFile = mutableMapOf<String, Long>()
 
@@ -829,13 +732,6 @@ internal object AiAgents {
         }
     }
 
-    /**
-     * OpenCode's local SQLite store: step-finish parts carry tokens and cost.
-     * OpenCode 2 moved messages to `session_message` (keyed by `session_v2`)
-     * and embeds usage in each assistant message, so the layout is detected
-     * per poll; reading the old `message` table on a v2 install would leave
-     * the transcript looking weeks stale and let process CPU fake activity.
-     */
     private class OpenCodeTokenParser : AgentTokens {
         override var today: Long = 0
         override var total: Long = 0
@@ -865,9 +761,6 @@ internal object AiAgents {
             return this
         }
 
-        // In-process JDBC read (bundled driver) instead of shelling out to a
-        // sqlite3 binary that Windows machines do not have. Read-only +
-        // busy-timeout so a live OpenCode write never blocks or errors the poll.
         private fun withOpenCodeDb(db: File, block: (Connection) -> Unit) {
             runCatching {
                 Class.forName("org.sqlite.JDBC")
@@ -879,7 +772,6 @@ internal object AiAgents {
             }
         }
 
-        /** OpenCode 2 keeps its own session table; v1 installs do not have it. */
         private fun hasTable(conn: Connection, name: String): Boolean = runCatching {
             conn.prepareStatement("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;").use { stmt ->
                 stmt.setString(1, name)
@@ -890,7 +782,6 @@ internal object AiAgents {
         private fun queryOpenCode(conn: Connection, sinceMs: Long?, version2: Boolean): Pair<Long, Double>? =
             if (version2) queryOpenCodeV2(conn, sinceMs) else queryOpenCodeV1(conn, sinceMs)
 
-        /** v1: step-finish parts carry the usage, joined back to their message. */
         private fun queryOpenCodeV1(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
             val where = if (sinceMs != null) "WHERE m.time_created >= ? AND " else "WHERE "
             val sql = "SELECT coalesce(sum(json_extract(p.data,'\$.tokens.input')+" +
@@ -908,7 +799,6 @@ internal object AiAgents {
             }.getOrNull()
         }
 
-        /** v2: each assistant message embeds its own tokens and cost. */
         private fun queryOpenCodeV2(conn: Connection, sinceMs: Long?): Pair<Long, Double>? {
             val where = if (sinceMs != null) {
                 "WHERE type='assistant' AND time_created >= ?"
@@ -933,13 +823,6 @@ internal object AiAgents {
             }.getOrNull()
         }
 
-        /**
-         * Turn-boundary read from the newest message that says something
-         * about a turn: a user message means a job just (re)started, an
-         * idle marker (OpenCode 2 writes one where each turn ended) or a
-         * completed assistant reply means the agent is waiting on the user.
-         * TUI bookkeeping rows (model switches, system notes) are ignored.
-         */
         private fun queryOpenCodeAwaiting(conn: Connection, version2: Boolean): Boolean? =
             if (version2) queryOpenCodeAwaitingV2(conn) else queryOpenCodeAwaitingV1(conn)
 
@@ -991,8 +874,6 @@ internal object AiAgents {
         }
 
         private fun queryOpenCodeLastActivity(conn: Connection, version2: Boolean): Long? {
-            // v2 touches time_updated while a reply streams, so it is the
-            // freshest append signal; turn rows only, to ignore TUI noise.
             val sql = if (version2) {
                 "SELECT coalesce(max(time_updated),0) FROM session_message " +
                     "WHERE type IN ('user','assistant','compaction','idle');"
@@ -1009,7 +890,6 @@ internal object AiAgents {
         }
     }
 
-    // ---------- source locations ----------
 
     private fun homeDir(): File = File(System.getProperty("user.home"))
 
@@ -1022,7 +902,6 @@ internal object AiAgents {
     private fun cursorDirs(): List<File> = listOf(File(homeDir(), ".cursor/projects"))
 
     private fun openCodeDb(): File? {
-        // Serve/launcher instances may inject their store path explicitly.
         val envDb = System.getenv("OPENCODE_DB")?.takeIf { it.isNotBlank() }?.let { File(it) }
         if (envDb?.isFile == true) return envDb
         val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
@@ -1048,7 +927,6 @@ internal object AiAgents {
         return out
     }
 
-    // ---------- token extraction ----------
 
     private val ProcLine = Regex("""^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$""")
     private val TimestampRe = Regex(""""timestamp"\s*:\s*"([^"]+)"""")
@@ -1100,12 +978,6 @@ internal object AiAgents {
         Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 }
 
-/**
- * Raises the "agent finished" island notice (outside the poll loop): the
- * pill itself banners the finish with the agent's mark, so no OS toast is
- * posted — a toast would only mirror back through usernoted as a second,
- * generic banner. The sound preference still plays its cue.
- */
 internal object AiAgentNotifier {
 
     fun notifyDone(snap: AiAgentSnapshot, sound: Boolean, episodeMs: Long) {
@@ -1142,14 +1014,12 @@ internal object AiAgentNotifier {
     }
 }
 
-/** Compact token counts: 950, 12K, 1.2M. */
 internal fun formatTokenCount(tokens: Long): String = when {
     tokens < 1_000 -> tokens.toString()
     tokens < 1_000_000 -> "${tokens / 1000}.${(tokens % 1000) / 100}K".replace(".0K", "K")
     else -> "${tokens / 1_000_000}.${(tokens % 1_000_000) / 100_000}M".replace(".0M", "M")
 }
 
-/** Compact durations: "45s", "12m", "2h 05m", "3d 4h". */
 internal fun formatElapsed(ms: Long): String {
     val totalMin = ms / 60_000L
     val days = totalMin / (24 * 60)

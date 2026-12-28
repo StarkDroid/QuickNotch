@@ -32,8 +32,8 @@ object Win32ShellIconLoader {
     private val fsv: FileSystemView by lazy { FileSystemView.getFileSystemView() }
 
     private val IID_IImageList = Guid.GUID.fromString("{46EB5926-582E-4017-9FDF-E8998DAA0950}")
-    private const val SHIL_JUMBO = 4       // 256x256
-    private const val SHIL_EXTRALARGE = 2  // 48x48
+    private const val SHIL_JUMBO = 4
+    private const val SHIL_EXTRALARGE = 2
     private const val SHGFI_SYSICONINDEX = 0x000004000
     private const val SHGFI_ICON = 0x000000100
     private const val SHGFI_PIDL = 0x000000008
@@ -140,11 +140,7 @@ object Win32ShellIconLoader {
         if (cached != null) return@withContext cached
 
         val iconBitmap = try {
-            // DisplayIcon strings are often junk or stale, so always fall back to the executable's own file.
             val file = app.iconPath?.let { cleanPath(it) } ?: cleanPath(app.executablePath)
-            // Packaged apps have no file path; the shell's AppsFolder namespace
-            // is the only place their icon exists. Real executables keep the
-            // richer image-list path below.
             val shellPath = app.uwpAppUserModelId
                 ?.takeIf { app.isUwp && it.isNotBlank() }
                 ?.let { "shell:AppsFolder\\$it" }
@@ -163,7 +159,6 @@ object Win32ShellIconLoader {
         sized
     }
 
-    /** Executable/file icon: try the jumbo image list, then the shell association. */
     private fun fileIcon(file: File): ImageBitmap =
         extractShellImageListIcon(file.absolutePath, SHIL_JUMBO)
             ?: extractShellImageListIcon(file.absolutePath, SHIL_EXTRALARGE)
@@ -172,17 +167,10 @@ object Win32ShellIconLoader {
             ?: runCatching { iconToImageBitmap(fsv.getSystemIcon(file), 128) }.getOrNull()
             ?: AppIconLoader.generateMonogramIcon(file.name)
 
-    /**
-     * Packaged/Store icon via the `shell:AppsFolder\{AppID}` namespace path.
-     * `SHGetFileInfoW` only understands real filesystem paths, so the shell
-     * item is parsed to a PIDL first and queried with `SHGFI_PIDL`.
-     */
     private fun shellIcon(shellPath: String): ImageBitmap? = PidlIconExtractor.extract(shellPath)
 
     private object PidlIconExtractor {
         fun extract(shellPath: String): ImageBitmap? {
-            // The shell namespace needs COM on this thread before it will parse
-            // a `shell:` path; the icon loads run on shared IO threads.
             val initResult = Ole32.INSTANCE.CoInitializeEx(null, COINIT_APARTMENTTHREADED)
             val ownsCom = initResult.toInt() >= 0
             return try {
@@ -327,11 +315,10 @@ object Win32ShellIconLoader {
         }
     }
 
-    /** SHGetFileInfoW + SHGFI_ICON: resolves the shell association icon the way Explorer does. */
     private fun extractShellIcon(filePath: String): ImageBitmap? {
         return try {
             val sfi = SHFILEINFOW()
-            val flags = SHGFI_ICON // SHGFI_LARGEICON == 0, so this is already 32x32
+            val flags = SHGFI_ICON
             val ret = Shell32Extra.INSTANCE.SHGetFileInfoW(filePath, 0, sfi, sfi.size(), flags)
             val hIcon = sfi.hIcon
             if (ret == null || hIcon == null) return null
@@ -370,7 +357,7 @@ object Win32ShellIconLoader {
             val bmi = WinGDI.BITMAPINFO()
             bmi.bmiHeader.biSize = bmi.bmiHeader.size()
             bmi.bmiHeader.biWidth = width
-            bmi.bmiHeader.biHeight = -height // top-down DIB
+            bmi.bmiHeader.biHeight = -height
             bmi.bmiHeader.biPlanes = 1
             bmi.bmiHeader.biBitCount = 32
             bmi.bmiHeader.biCompression = WinGDI.BI_RGB
@@ -391,15 +378,8 @@ object Win32ShellIconLoader {
                 }
             }
 
+            normalizeIconPixels(rawPixels, hasAlpha)
             val bufferedImage = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-            if (!hasAlpha) {
-                for (i in rawPixels.indices) {
-                    val rgb = rawPixels[i] and 0x00FFFFFF
-                    if (rgb != 0) {
-                        rawPixels[i] = (0xFF shl 24) or rgb
-                    }
-                }
-            }
             bufferedImage.setRGB(0, 0, width, height, rawPixels, 0, width)
 
             GDI32.INSTANCE.SelectObject(memDC, oldBmp)
@@ -424,6 +404,10 @@ object Win32ShellIconLoader {
             g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
             g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            g2d.setRenderingHint(
+                RenderingHints.KEY_ALPHA_INTERPOLATION,
+                RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY
+            )
             val tempImage = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
             val tempG2d = tempImage.createGraphics()
             icon.paintIcon(null, tempG2d, 0, 0)
@@ -435,4 +419,28 @@ object Win32ShellIconLoader {
         return bufferedImage.toComposeImageBitmap()
     }
 
+}
+
+private fun normalizeIconPixels(pixels: IntArray, hasAlpha: Boolean) {
+    if (!hasAlpha) {
+        for (i in pixels.indices) {
+            val rgb = pixels[i] and 0x00FFFFFF
+            if (rgb != 0) pixels[i] = (0xFF shl 24) or rgb
+        }
+        return
+    }
+    for (i in pixels.indices) {
+        val pixel = pixels[i]
+        val alpha = (pixel ushr 24) and 0xFF
+        pixels[i] = when {
+            alpha == 0 -> 0
+            alpha == 255 -> pixel
+            else -> {
+                val r = (((pixel and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                val g = ((((pixel shr 8) and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                val b = ((((pixel shr 16) and 0xFF) * 255 + alpha / 2) / alpha).coerceAtMost(255)
+                (alpha shl 24) or (b shl 16) or (g shl 8) or r
+            }
+        }
+    }
 }
