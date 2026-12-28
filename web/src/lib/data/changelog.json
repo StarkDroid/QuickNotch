@@ -1,8 +1,45 @@
 {
   "schema": 1,
-  "latest": "2.4.0",
-  "updatedAt": "2026-12-10T13:32:23.519Z",
+  "latest": "3.0.0",
+  "updatedAt": "2026-12-28T19:55:52.088Z",
   "releases": [
+    {
+      "version": "3.0.0",
+      "date": "2026-12-28",
+      "title": "Desktop brand, onboarding, and Windows glass polish",
+      "pr": 19,
+      "highlights": [
+        "Add a redesigned animated onboarding experience with light and dark themes and fresh poster-style artwork across the launcher, tray and settings",
+        "Add an optional charge-up hover burst and an OpenCode monthly usage ring",
+        "Add Windows notification counts for the bell badge and a seven-app pinned limit with a cleaner empty dock"
+      ],
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a redesigned animated onboarding experience with light and dark themes and fresh poster-style artwork across the launcher, tray and settings"
+        },
+        {
+          "kind": "new",
+          "text": "Add an optional charge-up hover burst and an OpenCode monthly usage ring"
+        },
+        {
+          "kind": "new",
+          "text": "Add Windows notification counts for the bell badge and a seven-app pinned limit with a cleaner empty dock"
+        },
+        {
+          "kind": "improved",
+          "text": "Blurred surfaces stay clear without black tint, with an opt-in dark scrim and real backdrop glass on Windows"
+        },
+        {
+          "kind": "improved",
+          "text": "Collapsed quick view stacks the time and date, and indicator rings animate in when they appear"
+        },
+        {
+          "kind": "improved",
+          "text": "Music scrubbing on macOS works from the notch, and non-music media no longer takes over the player"
+        }
+      ]
+    },
     {
       "version": "2.4.0",
       "date": "2026-12-10",
