@@ -61,13 +61,13 @@ function Get-DeviceBatteryLevel($device) {
 }
 
 function Test-IsAudioInstance([string]$InstanceId, [string]$Class) {
-    if ($InstanceId -like 'BTHENUM\{0000110A-*' -or   # Audio Source / A2DP SNK
-        $InstanceId -like 'BTHENUM\{0000110B-*' -or   # Audio Sink / A2DP MEDIA
-        $InstanceId -like 'BTHENUM\{0000110C-*' -or   # AVRCP transport
-        $InstanceId -like 'BTHENUM\{0000110D-*' -or   # AVRCP transport
-        $InstanceId -like 'BTHENUM\{0000110E-*' -or   # AVRCP transport
-        $InstanceId -like 'BTHENUM\{0000111E-*' -or   # Hands-Free AG
-        $InstanceId -like 'BTHENUM\{0000111F-*') {    # Hands-Free HF
+    if ($InstanceId -like 'BTHENUM\{0000110A-*' -or
+        $InstanceId -like 'BTHENUM\{0000110B-*' -or
+        $InstanceId -like 'BTHENUM\{0000110C-*' -or
+        $InstanceId -like 'BTHENUM\{0000110D-*' -or
+        $InstanceId -like 'BTHENUM\{0000110E-*' -or
+        $InstanceId -like 'BTHENUM\{0000111E-*' -or
+        $InstanceId -like 'BTHENUM\{0000111F-*') {
         return $true
     }
     return ($Class -eq 'MEDIA')
@@ -96,11 +96,11 @@ if ([string]::IsNullOrWhiteSpace($InstanceId)) {
     $scored = foreach ($d in $devices) {
         $id = $d.InstanceId
         $score = 10
-        if ($id -like 'BTHENUM\{0000111E-*') { $score = 60 }      # Hands-Free AG
-        elseif ($id -like 'BTHENUM\{0000111F-*') { $score = 55 }  # Hands-Free HF
-        elseif ($id -like 'BTHENUM\{0000110A-*') { $score = 50 }  # A2DP SNK
-        elseif ($id -like 'BTHENUM\{0000110B-*') { $score = 45 }  # A2DP (MEDIA)
-        elseif ($id -like 'BTHENUM\{0000110C-*' -or $id -like 'BTHENUM\{0000110D-*' -or $id -like 'BTHENUM\{0000110E-*') { $score = 40 }  # AVRCP transports
+        if ($id -like 'BTHENUM\{0000111E-*') { $score = 60 }
+        elseif ($id -like 'BTHENUM\{0000111F-*') { $score = 55 }
+        elseif ($id -like 'BTHENUM\{0000110A-*') { $score = 50 }
+        elseif ($id -like 'BTHENUM\{0000110B-*') { $score = 45 }
+        elseif ($id -like 'BTHENUM\{0000110C-*' -or $id -like 'BTHENUM\{0000110D-*' -or $id -like 'BTHENUM\{0000110E-*') { $score = 40 }
         elseif ($id -like 'BTHENUM*') { $score = 30 }
         elseif ($d.Class -in @('MEDIA', 'System')) { $score = 20 }
         [PSCustomObject]@{ Score = $score; Device = $d; Address = (Get-DeviceAddress $id) }

@@ -74,10 +74,6 @@ val generateAppVersion by tasks.registering {
             """
             package com.starkdroid.quicknotch
 
-            /**
-             * The version this binary was built as. Injected by the
-             * `generateAppVersion` Gradle task; never edit by hand.
-             */
             internal object AppVersion {
                 const val VERSION: String = "$current"
             }
@@ -105,12 +101,6 @@ val generateOAuthConfig by tasks.registering {
             """
             package com.starkdroid.quicknotch
 
-            /**
-             * The Google OAuth client this binary signs in with. Injected by the
-             * `generateOAuthConfig` Gradle task; never edit by hand. The client id
-             * is public, the secret comes from the build environment and is not
-             * in the repository.
-             */
             internal object OAuthConfig {
                 const val CLIENT_ID: String = "${literal(clientId)}"
                 const val CLIENT_SECRET: String = "${literal(clientSecret)}"

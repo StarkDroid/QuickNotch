@@ -142,6 +142,5 @@
     <ID>TooManyFunctions:MediaWidgets.kt$com.starkdroid.quicknotch.ui.MediaWidgets.kt</ID>
     <ID>TooManyFunctions:SettingsComponents.kt$com.starkdroid.quicknotch.ui.SettingsComponents.kt</ID>
     <ID>TooManyFunctions:WeatherWidget.kt$com.starkdroid.quicknotch.ui.WeatherWidget.kt</ID>
-    <ID>UnusedImports:AiAgentSettings.kt$import androidx.compose.foundation.layout.Column</ID>
   </CurrentIssues>
 </SmellBaseline>

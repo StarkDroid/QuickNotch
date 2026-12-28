@@ -53,7 +53,7 @@ object AppIconLoader {
                 java.awt.Color(34, 197, 94),
                 java.awt.Color(245, 158, 11)
             )
-            val bg = colors[kotlin.math.abs(hash) % colors.size]
+            val bg = colors[Math.floorMod(hash, colors.size)]
             g2d.color = bg
             g2d.fillRoundRect(2, 2, size - 4, size - 4, 18, 18)
             g2d.color = java.awt.Color(255, 255, 255, 240)

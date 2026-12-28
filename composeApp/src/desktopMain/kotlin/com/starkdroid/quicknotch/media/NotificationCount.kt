@@ -334,7 +334,9 @@ internal object NotificationCount {
     }.getOrNull()
 
     private fun countActionCenterToasts(db: File): Int? = runCatching {
-        DriverManager.getConnection("jdbc:sqlite:${db.absolutePath}").use { connection ->
+        Class.forName("org.sqlite.JDBC")
+        val path = db.absolutePath.replace('\\', '/')
+        DriverManager.getConnection("jdbc:sqlite:$path").use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeQuery(
                     "select ExpiryTime from Notification where Type='toast'"
@@ -354,6 +356,6 @@ internal object NotificationCount {
     private val BundleIdRe = Regex("""[A-Za-z0-9][A-Za-z0-9.\-]*""")
     private const val AppleEpochMillis = 978_307_200_000L
     private const val WindowsPollMs = 8_000L
-    private const val WindowsFiletimeOffset = 11_644_473_600_000L
+    private const val WindowsFiletimeOffset = 116_444_736_000_000_000L
     private val WatchedWindowsDbFiles = listOf("wpndatabase.db", "wpndatabase.db-wal", "wpndatabase.db-shm")
 }

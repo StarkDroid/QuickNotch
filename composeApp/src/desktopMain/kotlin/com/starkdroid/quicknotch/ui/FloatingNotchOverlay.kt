@@ -339,7 +339,8 @@ internal fun FloatingNotchOverlay(
         calendarReady,
         weatherReady,
         systemReady,
-        gameHudVisible
+        gameHudVisible,
+        aiSnapshots.size
     ) {
         computeNotchMetrics(
             config,

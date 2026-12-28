@@ -125,6 +125,7 @@ fun SettingsScreen(
                 dockScaleFactor = defaults.dockScaleFactor,
                 baseIconSizeDp = defaults.baseIconSizeDp,
                 quickViewHeightDp = defaults.quickViewHeightDp,
+                blurTint = defaults.blurTint,
                 clockDate = defaults.clockDate,
                 clockTime = defaults.clockTime,
                 clock24Hour = defaults.clock24Hour,

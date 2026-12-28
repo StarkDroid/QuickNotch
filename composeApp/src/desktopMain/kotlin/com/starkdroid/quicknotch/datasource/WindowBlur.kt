@@ -367,7 +367,8 @@ private object FrostMaterial {
                     scratch[(y - radius).coerceIn(0, height - 1)]
             }
         }
-    }}
+    }
+}
 
 private object FrostGlass {
     fun harmonic(pixels: IntArray, cap: Rectangle, target: Rectangle) {
@@ -477,7 +478,8 @@ private object FrostGlass {
                     r.roundToInt().coerceIn(0, 255)
             }
         }
-    }}
+    }
+}
 
 private fun lerpArgb(from: Int, to: Int, t: Float): Int {
     val u = t.coerceIn(0f, 1f)
@@ -525,8 +527,6 @@ internal fun frostSigmaDp(intensity: Int): Float {
 
 private const val FillSigmaFloor = 0.25f
 private const val FillSigmaFraction = 0.3f
-
-
 
 private const val FrostSigmaReach = 3f
 private const val FrostInflateMarginDp = 8f

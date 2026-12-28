@@ -55,7 +55,7 @@ namespace QuickNotchAudio {
         private static IAudioEndpointVolume OpenEndpoint() {
             var manager = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             IMMDevice device;
-            manager.GetDefaultAudioEndpoint(0, 1, out device); // eRender, eMultimedia
+            manager.GetDefaultAudioEndpoint(0, 1, out device);
             Guid iid = EndpointVolumeIid;
             IntPtr unk = device.Activate(ref iid, 0x17, IntPtr.Zero);
             var endpoint = (IAudioEndpointVolume)Marshal.GetObjectForIUnknown(unk);

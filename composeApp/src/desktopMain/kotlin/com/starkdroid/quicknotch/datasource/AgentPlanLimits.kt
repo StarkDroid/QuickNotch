@@ -1,5 +1,17 @@
 package com.starkdroid.quicknotch.datasource
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -11,12 +23,8 @@ import kotlinx.serialization.json.longOrNull
 import org.sqlite.SQLiteConfig
 import java.io.File
 import java.io.RandomAccessFile
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.sql.DriverManager
-import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal object AgentPlanLimits {
@@ -172,30 +180,48 @@ private object OpenCodeUsage {
     private const val ScanIntervalMs = 60_000L
     private const val UsageUrl = "https://opencode.ai/zen/go/v1/usage"
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshing = AtomicBoolean(false)
+
+    @Volatile
     private var scanAt = 0L
+
+    @Volatile
     private var percent: Int? = null
 
-    private val http: HttpClient by lazy {
-        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    private val http by lazy {
+        HttpClient(CIO) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 8_000
+                connectTimeoutMillis = 4_000
+                socketTimeoutMillis = 8_000
+            }
+        }
     }
 
     fun percent(): Int? {
         val now = System.currentTimeMillis()
-        if (now - scanAt >= ScanIntervalMs) {
+        if (now - scanAt >= ScanIntervalMs && refreshing.compareAndSet(false, true)) {
             scanAt = now
-            percent = runCatching { readMonthly() }.getOrNull()
+            scope.launch {
+                try {
+                    val fresh = runCatching { readMonthly() }.getOrNull()
+                    if (fresh != null) percent = fresh
+                } finally {
+                    refreshing.set(false)
+                }
+            }
         }
         return percent
     }
 
-    private fun readMonthly(): Int? = credential()?.let { key ->
-        val request = HttpRequest.newBuilder(URI.create(UsageUrl))
-            .timeout(Duration.ofSeconds(10))
-            .header("Authorization", "Bearer " + key)
-            .GET()
-            .build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() == 200) parseMonthly(response.body()) else null
+    private suspend fun readMonthly(): Int? {
+        val key = credential() ?: return null
+        val response = http.get(UsageUrl) {
+            header(HttpHeaders.Authorization, "Bearer $key")
+            header(HttpHeaders.Accept, "application/json")
+        }
+        return if (response.status.isSuccess()) parseMonthly(response.bodyAsText()) else null
     }
 
     private fun parseMonthly(body: String): Int? {
@@ -210,7 +236,8 @@ private object OpenCodeUsage {
         val config = SQLiteConfig()
         config.setReadOnly(true)
         config.setBusyTimeout(2_000)
-        DriverManager.getConnection("jdbc:sqlite:" + db.absolutePath, config.toProperties())
+        val path = db.absolutePath.replace('\\', '/')
+        DriverManager.getConnection("jdbc:sqlite:$path", config.toProperties())
             .use { connection ->
                 connection.prepareStatement(
                     "select value from credential where integration_id='opencode-go' " +

@@ -439,7 +439,8 @@ private fun NotchOverlayWindow(
         calendarConnected,
         weatherReady,
         systemReady,
-        gameHudActive
+        gameHudActive,
+        aiSnapshots.size
     ) {
         computeNotchMetrics(
             config,
