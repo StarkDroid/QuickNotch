@@ -234,6 +234,7 @@ Add apps from the list on the right.</string>
     <string name="reorder_handle">Drag to reorder</string>
     <string name="remove">Remove</string>
     <string name="pinned_badge">Pinned</string>
+    <string name="pinned_limit_hint">Maximum %1$d apps pinned. Remove one to add another.</string>
     <string name="add">Add</string>
 
     <string name="widget_apps_title">Pinned Apps</string>
@@ -259,9 +260,6 @@ Add apps from the list on the right.</string>
     <string name="always_on_top_title">Always on Top</string>
     <string name="collapse_on_launch_title">Collapse on Launch</string>
     <string name="charge_hover_title">Charge-Up Hover</string>
-    <string name="charge_hover_hint">The notch glows, shivers and ripples with stored energy before it bursts open.</string>
-    <string name="charge_burst_title">Burst Duration</string>
-    <string name="value_ms">%1$s ms</string>
     <string name="light_mode_title">Light Mode</string>
     <string name="system_accent_title">Use System Accent</string>
 

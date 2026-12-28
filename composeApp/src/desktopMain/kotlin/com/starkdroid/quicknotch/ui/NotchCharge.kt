@@ -26,8 +26,7 @@ import kotlin.math.sin
 internal const val ChargeMs = 460
 internal const val ChargeReleaseMs = 320
 internal const val ChargeSquash = 0.035f
-internal const val ChargeBurstMin = 400
-internal const val ChargeBurstMax = 2600
+internal const val ChargeBurstMs = 1400
 
 private const val ChargeJitterMaxPx = 2.2f
 private const val ChargeShakeHz = 17f
@@ -51,7 +50,7 @@ internal fun rememberChargeJitter(charging: Boolean, charge: () -> Float): State
                 val amplitude = eased * eased * ChargeJitterMaxPx
                 jitter.value = Offset(
                     sin(seconds * ChargeShakeHz * TwoPi) * amplitude,
-                    cos(seconds * ChargeShakeHz * 1.31f * TwoPi) * amplitude * 0.7f
+                    -kotlin.math.abs(cos(seconds * ChargeShakeHz * 1.31f * TwoPi)) * amplitude * 0.7f
                 )
             }
         }

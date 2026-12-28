@@ -282,32 +282,46 @@ private fun DrawScope.drawNotchProgress(
     if (w <= 0f || h <= 0f) return
     val ox = padPx
     val capsule = spec.roundTop
-    val r = if (capsule) {
-        spec.radius.toPx().coerceAtLeast(0f)
+    val path: Path
+    val total: Float
+    if (capsule) {
+        val r = spec.radius.toPx().coerceAtLeast(0f)
+        path = Path().apply {
+            moveTo(ox, r)
+            lineTo(ox, h - r)
+            arcTo(
+                rect = Rect(ox, h - 2f * r, ox + 2f * r, h),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = -90f,
+                forceMoveTo = false
+            )
+            lineTo(ox + w - r, h)
+            arcTo(
+                rect = Rect(ox + w - 2f * r, h - 2f * r, ox + w, h),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = -90f,
+                forceMoveTo = false
+            )
+            lineTo(ox + w, r)
+        }
+        total = (2f * (h - 2f * r) + (w - 2f * r) + Math.PI.toFloat() * r).coerceAtLeast(1f)
     } else {
-        (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtLeast(0f)
+        val s = flushTopShoulder(w, h)
+        val r = flushBottomRadius(w, h)
+        path = Path().apply {
+            moveTo(ox, 0f)
+            quadraticTo(ox + s, 0.5f * s, ox + s, s)
+            lineTo(ox + s, h - r)
+            quadraticTo(ox + s, h, ox + s + r, h)
+            lineTo(ox + w - s - r, h)
+            quadraticTo(ox + w - s, h, ox + w - s, h - r)
+            lineTo(ox + w - s, s)
+            quadraticTo(ox + w - s, 0.5f * s, ox + w, 0f)
+        }
+        val shoulderLen = kotlin.math.hypot(s, s) * 1.08f
+        total = (2f * (shoulderLen + (h - s - r)) +
+            (w - 2f * (s + r)) + Math.PI.toFloat() * r).coerceAtLeast(1f)
     }
-    val top = if (capsule) r else 0f
-    val path = Path().apply {
-        moveTo(ox, top)
-        lineTo(ox, h - r)
-        arcTo(
-            rect = Rect(ox, h - 2f * r, ox + 2f * r, h),
-            startAngleDegrees = 180f,
-            sweepAngleDegrees = -90f,
-            forceMoveTo = false
-        )
-        lineTo(ox + w - r, h)
-        arcTo(
-            rect = Rect(ox + w - 2f * r, h - 2f * r, ox + w, h),
-            startAngleDegrees = 90f,
-            sweepAngleDegrees = -90f,
-            forceMoveTo = false
-        )
-        lineTo(ox + w, top)
-    }
-    val straights = 2f * (h - top - r) + (w - 2f * r)
-    val total = (straights + Math.PI.toFloat() * r).coerceAtLeast(1f)
     drawPath(
         path = path,
         color = accent,

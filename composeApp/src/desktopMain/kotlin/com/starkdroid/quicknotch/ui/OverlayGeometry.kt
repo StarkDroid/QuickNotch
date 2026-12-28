@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
+import com.starkdroid.quicknotch.model.MaxPinnedApps
 import com.starkdroid.quicknotch.model.NotchConfig
 import com.starkdroid.quicknotch.model.NotchStyle
 import java.awt.Insets
@@ -25,9 +26,10 @@ import java.awt.Point
 import java.awt.Rectangle
 
 internal object DockLayout {
-    val IconPadding: Dp = 4.dp
+    val IconPadding: Dp = 7.dp
     val ContentPadding: Dp = 16.dp
-    val AlongSafety: Dp = 8.dp
+    val MinEndGap: Dp = 14.dp
+    val MaxEndGap: Dp = 26.dp
     val ExpandedDepthMargin: Dp = 6.dp
     val CollapsedMargin: Dp = 4.dp
 
@@ -47,6 +49,14 @@ internal object DockLayout {
     val HugPadding: Dp = 16.dp
 
     fun iconSlot(baseIconSize: Dp): Dp = baseIconSize + IconPadding * 2
+
+    fun dockEndGap(count: Int, baseIconSize: Dp): Dp =
+        (baseIconSize * 0.42f +
+            0.8f.dp * (MaxPinnedApps - count.coerceIn(1, MaxPinnedApps)))
+            .coerceIn(MinEndGap, MaxEndGap)
+
+    fun dockWidth(count: Int, baseIconSize: Dp): Dp =
+        iconSlot(baseIconSize) * count + (dockEndGap(count, baseIconSize) - IconPadding) * 2
 
     val CalendarPageWidth = 348.dp
 
@@ -105,9 +115,7 @@ internal fun computeNotchMetrics(
             if (count == 0) {
                 DockLayout.EmptyDockWidth
             } else {
-                DockLayout.ContentPadding +
-                    DockLayout.iconSlot(base) * count +
-                    DockLayout.AlongSafety
+                DockLayout.dockWidth(count, base)
             }
         } else 0.dp
     val musicAlong = if (musicActive) DockLayout.NowPlayingWidth else 0.dp
@@ -129,9 +137,13 @@ internal fun computeNotchMetrics(
     val islandCollapsedDepth = collapsedHeightDp.dp + DockLayout.CollapsedMargin
     val collapsedDepth = if (gameActive) DockLayout.GameHudHeight else islandCollapsedDepth
 
-    val islandExpanded = DpSize(alongExpanded, islandDepth)
-    val islandCollapsed = DpSize(alongCollapsed, collapsedDepth)
-    val sizes = pageSizes(alongExpanded, islandDepth, aiAgentCount)
+    val expandedShoulder =
+        if (config.style.capsule) 0.dp else notchShoulderDp(alongExpanded, islandDepth)
+    val collapsedShoulder =
+        if (config.style.capsule) 0.dp else notchShoulderDp(alongCollapsed, islandCollapsedDepth)
+    val islandExpanded = DpSize(alongExpanded + expandedShoulder * 2, islandDepth)
+    val islandCollapsed = DpSize(alongCollapsed + collapsedShoulder * 2, collapsedDepth)
+    val sizes = pageSizes(islandExpanded.width, islandDepth, aiAgentCount)
 
     return NotchMetrics(
         island = islandExpanded,
@@ -272,17 +284,20 @@ internal fun pillMorphPath(
     if (w <= 0f || h <= 0f) return path
     val f = morph.coerceIn(0f, 1f)
     val endR = minOf(h, w) * 0.5f
-    val topR = endR * f
+    val shoulder = flushTopShoulder(w, h) * (1f - f)
+    val topInset = endR * f
+    val sideInset = shoulder
+    val topCurveDepth = shoulder + endR * f
     val bottomR = flushBottomRadius(w, h) + (endR - flushBottomRadius(w, h)) * f
-    path.moveTo(left + topR, top)
-    path.lineTo(right - topR, top)
-    path.quadraticTo(right, top, right, top + topR)
-    path.lineTo(right, bottom - bottomR)
-    path.quadraticTo(right, bottom, right - bottomR, bottom)
-    path.lineTo(left + bottomR, bottom)
-    path.quadraticTo(left, bottom, left, bottom - bottomR)
-    path.lineTo(left, top + topR)
-    path.quadraticTo(left, top, left + topR, top)
+    path.moveTo(left + topInset, top)
+    path.lineTo(right - topInset, top)
+    path.quadraticTo(right - sideInset, top + 0.5f * shoulder, right - sideInset, top + topCurveDepth)
+    path.lineTo(right - sideInset, bottom - bottomR)
+    path.quadraticTo(right - sideInset, bottom, right - sideInset - bottomR, bottom)
+    path.lineTo(left + sideInset + bottomR, bottom)
+    path.quadraticTo(left + sideInset, bottom, left + sideInset, bottom - bottomR)
+    path.lineTo(left + sideInset, top + topCurveDepth)
+    path.quadraticTo(left + sideInset, top + 0.5f * shoulder, left + topInset, top)
     path.close()
     return path
 }
@@ -290,22 +305,20 @@ internal fun pillMorphPath(
 internal fun flushBottomRadius(w: Float, h: Float): Float =
     (h * 0.38f).coerceAtMost(w * 0.10f).coerceAtMost(h * 0.5f)
 
-internal fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path {
-    val w = right - left
-    val h = bottom - top
-    return Path().apply {
-        if (w > 0f && h > 0f) {
-            val bottomR = flushBottomRadius(w, h)
-            moveTo(left, top)
-            lineTo(right, top)
-            lineTo(right, bottom - bottomR)
-            quadraticTo(right, bottom, right - bottomR, bottom)
-            lineTo(left + bottomR, bottom)
-            quadraticTo(left, bottom, left, bottom - bottomR)
-            close()
-        }
-    }
-}
+private const val TopShoulderFactor = 0.026f
+private const val TopShoulderMaxHeightFactor = 0.28f
+
+internal fun flushTopShoulder(w: Float, h: Float): Float =
+    (w * TopShoulderFactor).coerceAtMost(h * TopShoulderMaxHeightFactor)
+
+internal fun notchShoulderDp(bodyWidth: Dp, height: Dp): Dp =
+    minOf(
+        bodyWidth * (TopShoulderFactor / (1f - 2f * TopShoulderFactor)),
+        height * TopShoulderMaxHeightFactor
+    )
+
+internal fun flushNotchPath(left: Float, top: Float, right: Float, bottom: Float): Path =
+    pillMorphPath(left, top, right, bottom, 0f)
 
 internal fun Modifier.notchBorder(
     width: Dp,

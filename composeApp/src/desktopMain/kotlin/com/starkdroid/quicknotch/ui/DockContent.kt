@@ -505,7 +505,7 @@ private fun Dock(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)),
+        modifier = Modifier.fillMaxSize().padding(PaddingValues(top = 8.dp, bottom = 10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

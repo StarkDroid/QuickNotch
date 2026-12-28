@@ -14,6 +14,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
+internal const val MaxPinnedApps = 7
+
 class FavoritesRepository(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
@@ -91,7 +93,7 @@ class FavoritesRepository(
         return try {
             if (favoritesFile.exists()) {
                 val content = favoritesFile.readText()
-                json.decodeFromString<List<AppItem>>(content)
+                json.decodeFromString<List<AppItem>>(content).take(MaxPinnedApps)
             } else {
                 val defaults = getDefaultFavorites()
                 saveFavoritesDirect(defaults)
@@ -130,7 +132,9 @@ class FavoritesRepository(
     fun addFavorite(item: AppItem) {
         synchronized(stateLock) {
             val current = _favorites.value.toMutableList()
-            if (current.none { it.id == item.id || it.executablePath.equals(item.executablePath, ignoreCase = true) }) {
+            if (current.size < MaxPinnedApps &&
+                current.none { it.id == item.id || it.executablePath.equals(item.executablePath, ignoreCase = true) }
+            ) {
                 current.add(item)
                 _favorites.value = current
                 persist(PersistRequest.Favorites(current))
@@ -199,7 +203,7 @@ class FavoritesRepository(
                     )
                 )
             }
-            if (list.size >= 7) break
+            if (list.size >= MaxPinnedApps) break
         }
         if (list.isEmpty()) {
             list.add(
@@ -246,7 +250,7 @@ class FavoritesRepository(
                     )
                 )
             }
-            if (list.size >= 7) break
+            if (list.size >= MaxPinnedApps) break
         }
 
         if (list.isEmpty()) {

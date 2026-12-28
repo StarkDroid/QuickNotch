@@ -84,12 +84,14 @@ import com.starkdroid.quicknotch.generated.resources.remove
 import com.starkdroid.quicknotch.generated.resources.no_matches
 import com.starkdroid.quicknotch.generated.resources.pinned_badge
 import com.starkdroid.quicknotch.generated.resources.pinned_items
+import com.starkdroid.quicknotch.generated.resources.pinned_limit_hint
 import com.starkdroid.quicknotch.generated.resources.reorder_handle
 import com.starkdroid.quicknotch.generated.resources.reset
 import com.starkdroid.quicknotch.generated.resources.search_hint
 import com.starkdroid.quicknotch.datasource.AppIconLoader
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.model.AppItem
+import com.starkdroid.quicknotch.model.MaxPinnedApps
 import com.starkdroid.quicknotch.theme.AccentCyan
 import com.starkdroid.quicknotch.theme.AccentGreen
 import com.starkdroid.quicknotch.theme.AccentRed
@@ -185,7 +187,7 @@ internal fun PinnedAppsTab(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "${favorites.size}",
+                                text = "${favorites.size}/$MaxPinnedApps",
                                 style = AppTypography.labelSmall,
                                 color = AccentCyan,
                                 fontSize = 11.sp
@@ -366,6 +368,7 @@ internal fun PinnedAppsTab(
                     }
 
                     Button(
+                        enabled = favorites.size < MaxPinnedApps,
                         onClick = {
                             pickCustomApplication(
                                 macDialogTitle = pickMacTitle,
@@ -392,6 +395,15 @@ internal fun PinnedAppsTab(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                if (favorites.size >= MaxPinnedApps) {
+                    Text(
+                        text = stringResource(Res.string.pinned_limit_hint, MaxPinnedApps),
+                        style = AppTypography.labelSmall,
+                        color = TextMuted
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 if (isScanning) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         AccentSpinner(28.dp)
@@ -409,6 +421,7 @@ internal fun PinnedAppsTab(
                             AvailableAppRow(
                                 app = app,
                                 isPinned = app.executablePath.lowercase() in pinnedPaths,
+                                canAdd = favorites.size < MaxPinnedApps,
                                 onAdd = { onAddFavorite(app) }
                             )
                         }
@@ -595,6 +608,7 @@ internal fun PinnedAppRow(
 internal fun AvailableAppRow(
     app: AppItem,
     isPinned: Boolean,
+    canAdd: Boolean,
     onAdd: () -> Unit
 ) {
     val iconBitmap = rememberAppIcon(app)
@@ -639,6 +653,7 @@ internal fun AvailableAppRow(
         } else {
             val addLabel = stringResource(Res.string.add)
             Button(
+                enabled = canAdd,
                 onClick = onAdd,
                 modifier = Modifier.height(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SettingsCard),

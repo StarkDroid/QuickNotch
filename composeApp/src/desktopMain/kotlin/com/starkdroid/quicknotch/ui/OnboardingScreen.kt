@@ -132,6 +132,7 @@ import com.starkdroid.quicknotch.media.IslandNotice
 import com.starkdroid.quicknotch.media.NotificationCount
 import com.starkdroid.quicknotch.model.AppItem
 import com.starkdroid.quicknotch.model.FavoritesRepository
+import com.starkdroid.quicknotch.model.MaxPinnedApps
 import com.starkdroid.quicknotch.model.NotchStyle
 import com.starkdroid.quicknotch.model.NotchSurface
 import com.starkdroid.quicknotch.theme.AccentLive
@@ -422,8 +423,10 @@ private fun StageIsland(
 
 private fun islandWidthFor(step: OnboardingStep, pinnedCount: Int): Dp = when (step) {
     OnboardingStep.Welcome -> 264.dp
-    OnboardingStep.Dock -> (DockLayout.ContentPadding * 2 +
-        DockLayout.iconSlot(30.dp) * pinnedCount.coerceIn(1, 6)).coerceAtLeast(160.dp)
+    OnboardingStep.Dock -> DockLayout.dockWidth(
+        pinnedCount.coerceIn(1, MaxPinnedApps),
+        30.dp
+    ).coerceAtLeast(160.dp)
     OnboardingStep.Media -> 248.dp
     OnboardingStep.Agents -> 196.dp
     OnboardingStep.Day -> 274.dp

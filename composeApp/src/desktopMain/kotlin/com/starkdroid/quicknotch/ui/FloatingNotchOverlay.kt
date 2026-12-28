@@ -265,7 +265,7 @@ internal fun FloatingNotchOverlay(
     LaunchedEffect(burstToken) {
         if (burstToken == 0) return@LaunchedEffect
         burst.snapTo(0f)
-        burst.animateTo(1f, tween(config.chargeBurstMs, easing = LinearOutSlowInEasing))
+        burst.animateTo(1f, tween(ChargeBurstMs, easing = LinearOutSlowInEasing))
     }
 
     fun startCharge() {
@@ -646,6 +646,7 @@ internal fun FloatingNotchOverlay(
                         val energy = charge.value
                         scaleX = 1f + ChargeSquash * energy
                         scaleY = 1f - ChargeSquash * energy
+                        transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                     .clip(shape)
                     .then(
