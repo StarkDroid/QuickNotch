@@ -90,6 +90,7 @@
     <string name="surface_solid">Solid</string>
     <string name="surface_blurred">Blurred</string>
     <string name="surface_system_accent">System Accent</string>
+    <string name="surface_liquid_glass">Liquid Glass</string>
 
     <string name="reset">Reset</string>
     <string name="notch_style">Notch Style</string>

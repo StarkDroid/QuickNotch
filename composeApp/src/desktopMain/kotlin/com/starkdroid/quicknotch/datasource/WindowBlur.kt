@@ -539,7 +539,8 @@ internal data class BlurFrame(
     val cornerRadius: Double,
     val roundTop: Boolean,
     val intensity: Double,
-    val top: Double = 0.0
+    val top: Double = 0.0,
+    val liquidGlass: Boolean = false
 )
 
 internal class MacContentBlur(window: Window?) {
@@ -561,7 +562,8 @@ internal class MacContentBlur(window: Window?) {
         expanded: Boolean,
         style: NotchStyle,
         intensity: Int,
-        top: Dp = 0.dp
+        top: Dp = 0.dp,
+        liquidGlass: Boolean = false
     ) {
         if (!HostPlatform.isMac || ptr == 0L) return
         if (!enabled) {
@@ -581,7 +583,8 @@ internal class MacContentBlur(window: Window?) {
                 },
                 roundTop = style.capsule,
                 intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble(),
-                top = top.value.toDouble()
+                top = top.value.toDouble(),
+                liquidGlass = liquidGlass && MacAppKit.liquidGlassAvailable
             )
         )
     }

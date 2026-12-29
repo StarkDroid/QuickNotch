@@ -98,6 +98,11 @@ internal object MacAppKit {
         call("quicknotch_set_activation_policy", policy)
     }
 
+    val liquidGlassAvailable: Boolean by lazy {
+        HostPlatform.isMac &&
+            (fn("quicknotch_liquid_glass_available")?.invokeInt(emptyArray<Any>()) ?: 0) == 1
+    }
+
     fun setContentBlur(ptr: Long, enabled: Boolean, frame: BlurFrame) {
         call(
             "quicknotch_set_content_blur",
@@ -108,7 +113,8 @@ internal object MacAppKit {
             frame.cornerRadius,
             if (frame.roundTop) 1 else 0,
             frame.intensity,
-            frame.top
+            frame.top,
+            if (frame.liquidGlass) 1 else 0
         )
     }
 

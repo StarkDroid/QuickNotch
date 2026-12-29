@@ -26,7 +26,10 @@ enum class NotchSurface {
     TRANSLUCENT,
 
     @SerialName("SYSTEM_ACCENT")
-    SYSTEM_ACCENT
+    SYSTEM_ACCENT,
+
+    @SerialName("LIQUID_GLASS")
+    LIQUID_GLASS
 }
 
 @Serializable

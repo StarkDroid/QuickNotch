@@ -228,16 +228,38 @@ static void qnStripTintLayers(CALayer *layer, double blurRadius) {
 @end
 
 static NSWindow *sBlurWindow = nil;
-static QNPureBlurView *sBlurEffect = nil;
+static NSView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
 static id sBlurCloseObserver = nil;
+static BOOL sBlurLiquidGlass = NO;
 static double sIslandW = 0;
 static double sIslandH = 0;
 static double sIslandTop = 0;
 static double sIslandBlurRadius = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
+
+static BOOL qnLiquidGlassAvailable(void) {
+    return NSClassFromString(@"NSGlassEffectView") != Nil;
+}
+
+int quicknotch_liquid_glass_available(void) {
+    return qnLiquidGlassAvailable() ? 1 : 0;
+}
+
+static NSView *qnCreateGlassEffectView(NSRect bounds) {
+    Class glassClass = NSClassFromString(@"NSGlassEffectView");
+    if (glassClass == Nil) return nil;
+    NSView *glass = [[glassClass alloc] initWithFrame:bounds];
+    [glass setValue:@(0) forKey:@"style"];
+    [glass setValue:@(0.0) forKey:@"cornerRadius"];
+    [glass setValue:[NSColor colorWithWhite:0.0 alpha:0.16] forKey:@"tintColor"];
+    glass.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    glass.wantsLayer = YES;
+    glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    return glass;
+}
 
 static double qnBlurRadius(double intensity) {
     double normalized = MIN(MAX(intensity, 0.0), 40.0) / 40.0;
@@ -246,18 +268,43 @@ static double qnBlurRadius(double intensity) {
 
 static void applyHelperBlurRadius(long long radius);
 
-static CGPathRef createIslandPath(CGRect b, double rEdge0, double rEdgeH) {
+static CGPathRef createIslandPath(CGRect b, double cornerRadius, int roundTop) {
+    double w = b.size.width, h = b.size.height;
     CGMutablePathRef p = CGPathCreateMutable();
-    double x = b.origin.x, y = b.origin.y, w = b.size.width, h = b.size.height;
-    CGPathMoveToPoint(p, NULL, x + rEdge0, y);
-    CGPathAddLineToPoint(p, NULL, x + w - rEdge0, y);
-    if (rEdge0 > 0) CGPathAddArcToPoint(p, NULL, x + w, y, x + w, y + rEdge0, rEdge0);
-    CGPathAddLineToPoint(p, NULL, x + w, y + h - rEdgeH);
-    if (rEdgeH > 0) CGPathAddArcToPoint(p, NULL, x + w, y + h, x + w - rEdgeH, y + h, rEdgeH);
-    CGPathAddLineToPoint(p, NULL, x + rEdgeH, y + h);
-    if (rEdgeH > 0) CGPathAddArcToPoint(p, NULL, x, y + h, x, y + h - rEdgeH, rEdgeH);
-    CGPathAddLineToPoint(p, NULL, x, y + rEdge0);
-    if (rEdge0 > 0) CGPathAddArcToPoint(p, NULL, x, y, x + rEdge0, y, rEdge0);
+    if (roundTop) {
+        CGPathMoveToPoint(p, NULL, cornerRadius, 0);
+        CGPathAddLineToPoint(p, NULL, w - cornerRadius, 0);
+        if (cornerRadius > 0) {
+            CGPathAddArcToPoint(p, NULL, w, 0, w, cornerRadius, cornerRadius);
+        }
+        CGPathAddLineToPoint(p, NULL, w, h - cornerRadius);
+        if (cornerRadius > 0) {
+            CGPathAddArcToPoint(p, NULL, w, h, w - cornerRadius, h, cornerRadius);
+        }
+        CGPathAddLineToPoint(p, NULL, cornerRadius, h);
+        if (cornerRadius > 0) {
+            CGPathAddArcToPoint(p, NULL, 0, h, 0, h - cornerRadius, cornerRadius);
+        }
+        CGPathAddLineToPoint(p, NULL, 0, cornerRadius);
+        if (cornerRadius > 0) {
+            CGPathAddArcToPoint(p, NULL, 0, 0, cornerRadius, 0, cornerRadius);
+        }
+    } else {
+        double shoulder = MIN(w * 0.026, h * 0.28);
+        double bottomR = cornerRadius;
+        CGPathMoveToPoint(p, NULL, 0, 0);
+        CGPathAddLineToPoint(p, NULL, w, 0);
+        CGPathAddQuadCurveToPoint(p, NULL, w - shoulder, 0.5 * shoulder,
+                                  w - shoulder, shoulder);
+        CGPathAddLineToPoint(p, NULL, w - shoulder, h - bottomR);
+        CGPathAddQuadCurveToPoint(p, NULL, w - shoulder, h,
+                                  w - shoulder - bottomR, h);
+        CGPathAddLineToPoint(p, NULL, shoulder + bottomR, h);
+        CGPathAddQuadCurveToPoint(p, NULL, shoulder, h,
+                                  shoulder, h - bottomR);
+        CGPathAddLineToPoint(p, NULL, shoulder, shoulder);
+        CGPathAddQuadCurveToPoint(p, NULL, shoulder, 0.5 * shoulder, 0, 0);
+    }
     CGPathCloseSubpath(p);
     return p;
 }
@@ -270,9 +317,7 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
     if (sBlurWindow == nil) return;
     CGRect b = NSInsetRect(sBlurWindow.contentView.bounds, kQNBlurEdgePad, kQNBlurEdgePad);
     if (b.size.width <= 0 || b.size.height <= 0) return;
-    double rVisualTop = roundTop ? cornerRadius : 0.0;
-    double rVisualBot = cornerRadius;
-    NSView *views[2] = { sBlurWindow.contentView, (NSView *)sBlurEffect };
+    NSView *views[2] = { sBlurWindow.contentView, sBlurEffect };
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [CATransaction setAnimationDuration:0];
@@ -283,8 +328,13 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
         CALayer *layer = v.layer;
         if (layer == nil) continue;
         BOOL flipped = v.isFlipped;
-        CGPathRef path = createIslandPath(b, flipped ? rVisualTop : rVisualBot,
-                                          flipped ? rVisualBot : rVisualTop);
+        CGPathRef local = createIslandPath(CGRectMake(0, 0, b.size.width, b.size.height),
+                                           cornerRadius, roundTop);
+        CGAffineTransform transform = flipped
+            ? CGAffineTransformMake(1, 0, 0, 1, b.origin.x, b.origin.y)
+            : CGAffineTransformMake(1, 0, 0, -1, b.origin.x, b.origin.y + b.size.height);
+        CGPathRef path = CGPathCreateCopyByTransformingPath(local, &transform);
+        CGPathRelease(local);
         CAShapeLayer *mask = (CAShapeLayer *)layer.mask;
         if (![mask isKindOfClass:[CAShapeLayer class]]) {
             mask = [CAShapeLayer layer];
@@ -338,6 +388,7 @@ static void syncBlurWindow(void) {
 }
 
 static void applyHelperBlurRadius(long long radius) {
+    if (sBlurLiquidGlass) return;
     if (sCGSMainConnectionID == NULL || sCGSSetWindowBackgroundBlurRadius == NULL) return;
     long windowId = (sBlurWindow != nil) ? (long)[sBlurWindow windowNumber] : 0;
     if (windowId == 0) return;
@@ -362,6 +413,7 @@ static void closeBlurWindow(void) {
         sBlurEffect = nil;
     }
     sBlurParent = nil;
+    sBlurLiquidGlass = NO;
     sIslandW = 0;
     sIslandH = 0;
     sIslandTop = 0;
@@ -372,7 +424,7 @@ static void closeBlurWindow(void) {
 void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                  double w, double h,
                                  double cornerRadius, int roundTop,
-                                 double intensity, double top) {
+                                 double intensity, double top, int liquidGlass) {
     NSWindow *window = (__bridge NSWindow *)nsWindow;
     void (^applyBlock)(void) = ^{
         resolveBlurSymbols();
@@ -382,14 +434,16 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         }
         double clamped = MAX(0.0, intensity);
         double radius = qnBlurRadius(clamped);
+        BOOL wantGlass = liquidGlass && qnLiquidGlassAvailable();
         if (w <= 0 || h <= 0) return;
-        if (sBlurWindow == nil || sBlurParent != window) {
+        if (sBlurWindow == nil || sBlurParent != window || sBlurLiquidGlass != wantGlass) {
             closeBlurWindow();
         }
         sIslandW = w;
         sIslandH = h;
         sIslandTop = MAX(0.0, top);
         sIslandBlurRadius = radius;
+        sBlurLiquidGlass = wantGlass;
         if (sBlurWindow == nil) {
             sBlurParent = window;
             NSRect parent = window.frame;
@@ -418,15 +472,24 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                         usingBlock:^(__unused NSNotification *note) {
                             closeBlurWindow();
                         }];
-            sBlurEffect = [[QNPureBlurView alloc]
-                initWithFrame:sBlurWindow.contentView.bounds];
-            sBlurEffect.material = NSVisualEffectMaterialPopover;
-            sBlurEffect.appearance =
-                [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
-            sBlurEffect.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-            sBlurEffect.state = NSVisualEffectStateActive;
-            sBlurEffect.wantsLayer = YES;
-            sBlurEffect.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            if (wantGlass) {
+                sBlurEffect = qnCreateGlassEffectView(sBlurWindow.contentView.bounds);
+            } else {
+                QNPureBlurView *blurView = [[QNPureBlurView alloc]
+                    initWithFrame:sBlurWindow.contentView.bounds];
+                blurView.material = NSVisualEffectMaterialPopover;
+                blurView.appearance =
+                    [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+                blurView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+                blurView.state = NSVisualEffectStateActive;
+                blurView.wantsLayer = YES;
+                blurView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+                sBlurEffect = blurView;
+            }
+            if (sBlurEffect == nil) {
+                closeBlurWindow();
+                return;
+            }
             [sBlurWindow.contentView addSubview:sBlurEffect];
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
             applyHelperGeometry(island);
@@ -442,7 +505,11 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                        NSMaxY(parent) - top - h, w, h);
             applyHelperGeometry(island);
         }
-        sBlurEffect.blurRadius = radius;
+        if (!wantGlass) {
+            ((QNPureBlurView *)sBlurEffect).blurRadius = radius;
+        } else {
+            [sBlurEffect setValue:@(0.0) forKey:@"cornerRadius"];
+        }
         applyHelperShapeMask(cornerRadius, roundTop);
         if (!sBlurWindow.visible) {
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];

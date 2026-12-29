@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.starkdroid.quicknotch.datasource.HostPlatform
+import com.starkdroid.quicknotch.datasource.MacAppKit
 import com.starkdroid.quicknotch.model.NotchSurface
 import java.awt.image.BufferedImage
 import kotlin.math.abs
@@ -90,12 +92,39 @@ internal object IslandSurface {
         borderWidth = 0f
     )
 
+    private val liquidGlassPreview = Style(
+        fill = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.22f)
+            )
+        ),
+        sheen = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.22f),
+                Color.Transparent
+            )
+        ),
+        border = Color.White.copy(alpha = 0.38f),
+        borderWidth = 0.75f
+    )
+
+    private val liquidGlassNative = Style(
+        fill = SolidColor(Color.Transparent),
+        sheen = null,
+        border = Color.White.copy(alpha = 0.24f),
+        borderWidth = 0.75f
+    )
+
+    @Suppress("LongParameterList")
     fun styleFor(
         surface: NotchSurface,
         accent: Color?,
         blurred: Boolean = false,
         blurTint: Boolean = false,
-        transparentInGame: Boolean = false
+        transparentInGame: Boolean = false,
+        nativeLiquidGlass: Boolean = false
     ): Style =
         if (transparentInGame) {
             gameTransparent
@@ -103,6 +132,12 @@ internal object IslandSurface {
             blurGlass(blurTint)
         } else if (surface == NotchSurface.SYSTEM_ACCENT) {
             styleForAccent(accent)
+        } else if (surface == NotchSurface.LIQUID_GLASS) {
+            when {
+                !surface.isAvailable() -> styles.getValue(NotchSurface.SOLID)
+                nativeLiquidGlass -> liquidGlassNative
+                else -> liquidGlassPreview
+            }
         } else {
             styles.getValue(surface)
         }
@@ -129,13 +164,34 @@ internal object IslandSurface {
     }
 }
 
+internal fun NotchSurface.isAvailable(): Boolean =
+    this != NotchSurface.LIQUID_GLASS ||
+        (HostPlatform.isMac && MacAppKit.liquidGlassAvailable)
+
+internal fun availableNotchSurfaces(): List<NotchSurface> =
+    NotchSurface.entries.filter { it.isAvailable() }
+
+internal fun NotchSurface.orFallback(): NotchSurface =
+    if (isAvailable()) this else NotchSurface.SOLID
+
+@Suppress("LongParameterList")
 internal fun Modifier.islandSurface(
     surface: NotchSurface,
     accent: Color? = null,
     blurred: Boolean = false,
     blurTint: Boolean = false,
-    transparentInGame: Boolean = false
-): Modifier = islandSurface(IslandSurface.styleFor(surface, accent, blurred, blurTint, transparentInGame))
+    transparentInGame: Boolean = false,
+    nativeLiquidGlass: Boolean = false
+): Modifier = islandSurface(
+    IslandSurface.styleFor(
+        surface,
+        accent,
+        blurred,
+        blurTint,
+        transparentInGame,
+        nativeLiquidGlass
+    )
+)
 
 internal fun Modifier.islandSurface(style: IslandSurface.Style): Modifier {
     var m = this.background(style.fill)

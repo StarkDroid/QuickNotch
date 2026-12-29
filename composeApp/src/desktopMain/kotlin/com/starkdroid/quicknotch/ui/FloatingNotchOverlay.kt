@@ -411,14 +411,33 @@ internal fun FloatingNotchOverlay(
 
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val blurNative = windowsBlur != null || macBlur.available
+    val liquidGlassActive = !gameTransparent &&
+        config.surface == NotchSurface.LIQUID_GLASS &&
+        HostPlatform.isMac &&
+        macBlur.available &&
+        MacAppKit.liquidGlassAvailable
     val blurSurface = !gameTransparent &&
         config.surface == NotchSurface.TRANSLUCENT &&
         blurNative
     val blurIntensity = if (HostPlatform.isWindows) BlurRadiusMax else MacBlurIntensity
     val blurActive = blurSurface && blurIntensity > BlurRadiusMin
     val frostActive = blurActive && windowsBlur != null
-    val surface = remember(config.surface, accent, blurSurface, config.blurTint, gameTransparent) {
-        IslandSurface.styleFor(config.surface, accent, blurSurface, config.blurTint, gameTransparent)
+    val surface = remember(
+        config.surface,
+        accent,
+        blurSurface,
+        config.blurTint,
+        gameTransparent,
+        liquidGlassActive
+    ) {
+        IslandSurface.styleFor(
+            config.surface,
+            accent,
+            blurSurface,
+            config.blurTint,
+            gameTransparent,
+            liquidGlassActive
+        )
     }
 
     var hugWidth by remember { mutableStateOf<Dp?>(null) }
@@ -526,12 +545,27 @@ internal fun FloatingNotchOverlay(
     val outlinePad = if (showOutline) OutlinePad else 0.dp
     val outlineRadius = notchCornerRadius(islandExpanded, effectiveStyle)
 
-    LaunchedEffect(blurActive, blurIntensity, islandExpanded, effectiveStyle, config.alwaysOnTop) {
+    LaunchedEffect(
+        blurActive,
+        blurIntensity,
+        liquidGlassActive,
+        islandExpanded,
+        effectiveStyle,
+        config.alwaysOnTop
+    ) {
         windowsBlur?.setBlur(blurActive, blurIntensity)
-        if (blurActive) {
+        if (blurActive || liquidGlassActive) {
             snapshotFlow { Triple(effectiveWidth.value, animatedHeight.value, noticeFloat.value) }
                 .collect { (width, height, top) ->
-                    macBlur.apply(true, DpSize(width, height), islandExpanded, effectiveStyle, blurIntensity, top)
+                    macBlur.apply(
+                        true,
+                        DpSize(width, height),
+                        islandExpanded,
+                        effectiveStyle,
+                        blurIntensity,
+                        top,
+                        liquidGlassActive
+                    )
                 }
         } else {
             macBlur.apply(false, DpSize.Zero, islandExpanded, effectiveStyle, blurIntensity)

@@ -245,7 +245,7 @@ internal fun OnboardingScreen(
         StagePanel(
             step = step,
             style = config.style,
-            surface = config.surface,
+            surface = config.surface.orFallback(),
             favorites = favorites
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -949,7 +949,7 @@ private fun ColumnScope.StepInteractiveContent(
             )
             Spacer(modifier = Modifier.height(14.dp))
             SurfaceChips(
-                selected = config.surface,
+                selected = config.surface.orFallback(),
                 onSelect = { selected ->
                     repository.updateConfig { it.copy(surface = selected) }
                 }
@@ -1209,7 +1209,7 @@ private fun PermissionsCard(needs: Boolean) {
 @Composable
 private fun SurfaceChips(selected: NotchSurface, onSelect: (NotchSurface) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NotchSurface.entries.forEach { surface ->
+        availableNotchSurfaces().forEach { surface ->
             val isSelected = surface == selected
             Box(
                 modifier = Modifier
