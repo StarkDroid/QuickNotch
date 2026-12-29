@@ -117,6 +117,13 @@ internal object IslandSurface {
         borderWidth = 0f
     )
 
+    internal val shaderGlass = Style(
+        fill = SolidColor(Color.Transparent),
+        sheen = null,
+        border = Color.Transparent,
+        borderWidth = 0f
+    )
+
     @Suppress("LongParameterList")
     fun styleFor(
         surface: NotchSurface,

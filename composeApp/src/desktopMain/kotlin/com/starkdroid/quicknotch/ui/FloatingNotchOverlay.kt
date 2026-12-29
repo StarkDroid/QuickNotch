@@ -75,7 +75,9 @@ import com.starkdroid.quicknotch.datasource.MacBlurIntensity
 import com.starkdroid.quicknotch.datasource.frostSigmaDp
 import com.starkdroid.quicknotch.datasource.HostPlatform
 import com.starkdroid.quicknotch.datasource.MacAppKit
+import com.starkdroid.quicknotch.datasource.MacBackdropCapture
 import com.starkdroid.quicknotch.datasource.MacContentBlur
+import com.starkdroid.quicknotch.datasource.MacGlassPreset
 import com.starkdroid.quicknotch.datasource.SystemAccent
 import com.starkdroid.quicknotch.datasource.SystemMonitor
 import com.starkdroid.quicknotch.datasource.WindowsBackdropBlur
@@ -225,10 +227,12 @@ internal fun FloatingNotchOverlay(
 
     val windowsBlur = remember(awtWindow) { WindowsBackdropBlur.install(awtWindow) }
     val macBlur = remember(awtWindow) { MacContentBlur(awtWindow) }
+    val macBackdrop = remember(awtWindow) { MacBackdropCapture(awtWindow) }
     DisposableEffect(awtWindow) {
         onDispose {
             windowsBlur?.close()
             macBlur.close()
+            macBackdrop.close()
         }
     }
     val calendarConnected = calendarState is CalendarState.Connected
@@ -410,8 +414,17 @@ internal fun FloatingNotchOverlay(
     }
 
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
-    val blurNative = windowsBlur != null || macBlur.available
-    val liquidGlassActive = !gameTransparent &&
+    val macGlassPreset = when {
+        gameTransparent || !HostPlatform.isMac || !macBackdrop.available -> null
+        config.surface == NotchSurface.LIQUID_GLASS -> MacGlassPreset.REGULAR
+        config.surface == NotchSurface.TRANSLUCENT && config.blurTint -> MacGlassPreset.DARK
+        config.surface == NotchSurface.TRANSLUCENT -> MacGlassPreset.FROSTED
+        else -> null
+    }
+    val macShaderActive = macGlassPreset != null
+    val blurNative = windowsBlur != null || (!macShaderActive && macBlur.available)
+    val liquidGlassActive = !macShaderActive &&
+        !gameTransparent &&
         config.surface == NotchSurface.LIQUID_GLASS &&
         HostPlatform.isMac &&
         macBlur.available &&
@@ -422,22 +435,26 @@ internal fun FloatingNotchOverlay(
     val blurIntensity = if (HostPlatform.isWindows) BlurRadiusMax else MacBlurIntensity
     val blurActive = blurSurface && blurIntensity > BlurRadiusMin
     val frostActive = blurActive && windowsBlur != null
-    val surface = remember(
-        config.surface,
-        accent,
-        blurSurface,
-        config.blurTint,
-        gameTransparent,
-        liquidGlassActive
-    ) {
-        IslandSurface.styleFor(
+    val surface = if (macShaderActive) {
+        IslandSurface.shaderGlass
+    } else {
+        remember(
             config.surface,
             accent,
             blurSurface,
             config.blurTint,
             gameTransparent,
             liquidGlassActive
-        )
+        ) {
+            IslandSurface.styleFor(
+                config.surface,
+                accent,
+                blurSurface,
+                config.blurTint,
+                gameTransparent,
+                liquidGlassActive
+            )
+        }
     }
 
     var hugWidth by remember { mutableStateOf<Dp?>(null) }
@@ -532,6 +549,11 @@ internal fun FloatingNotchOverlay(
         val rect = windowRectOf(coords)
         onTouchTargetChange(rect)
         windowsBlur?.updateIsland(rect)
+        macBackdrop.updateTarget(rect, density.density)
+    }
+
+    LaunchedEffect(macGlassPreset, macBackdrop) {
+        macBackdrop.setPreset(macGlassPreset)
     }
 
     var dockCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -702,6 +724,15 @@ internal fun FloatingNotchOverlay(
                     ),
                 contentAlignment = Alignment.Center
             ) {
+                if (macGlassPreset != null) {
+                    MacGlassBackdrop(
+                        capture = macBackdrop,
+                        preset = macGlassPreset,
+                        capsule = config.style.capsule,
+                        cornerRadius = notchCornerRadius(islandExpanded, config.style),
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 val frostBlur = if (frostActive) windowsBlur else null
                 if (frostBlur != null) {
                     val frostStrength = blurIntensity / BlurRadiusMax.toFloat()

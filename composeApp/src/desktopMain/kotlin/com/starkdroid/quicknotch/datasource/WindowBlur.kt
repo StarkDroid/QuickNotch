@@ -267,7 +267,7 @@ internal class WindowsBackdropBlur private constructor(
     }
 }
 
-private val gdi32 = GDI32.INSTANCE
+private val gdi32: GDI32 by lazy { GDI32.INSTANCE }
 
 private const val WdaExcludeFromCapture = 0x11
 
@@ -308,7 +308,7 @@ private const val GridLongEdge = 40
 private const val MinGridEdge = 2
 private const val RelaxIterations = 160
 
-private object FrostMaterial {
+internal object FrostMaterial {
     fun blur(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
         if (sigmaPx < 0.5f || cap.width < 3 || cap.height < 3) return
         val count = cap.width * cap.height

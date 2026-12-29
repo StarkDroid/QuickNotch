@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <UserNotifications/UserNotifications.h>
 
 
@@ -712,4 +713,60 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
     } else {
         dispatch_async(dispatch_get_main_queue(), applyBlock);
     }
+}
+
+
+int quicknotch_capture_backdrop(void *nsWindow, double rectX, double rectY,
+                                double rectW, double rectH, double scale,
+                                int padPx, int outW, int outH, unsigned char *out) {
+    if (nsWindow == NULL || out == NULL || outW <= 0 || outH <= 0) return 0;
+    if (rectW <= 0.0 || rectH <= 0.0 || scale <= 0.01) return 0;
+    NSWindow *window = (__bridge NSWindow *)nsWindow;
+    __block NSRect frame = NSZeroRect;
+    __block NSRect screenFrame = NSZeroRect;
+    __block long windowNumber = 0;
+    runOnMainSync(^{
+        frame = window.frame;
+        NSScreen *screen = window.screen ?: NSScreen.mainScreen;
+        screenFrame = screen.frame;
+        windowNumber = (long)[window windowNumber];
+    });
+    if (windowNumber <= 0 || frame.size.width <= 0.0 || frame.size.height <= 0.0) return 0;
+    double cgTop = screenFrame.origin.y + screenFrame.size.height;
+    double windowX = frame.origin.x;
+    double windowY = cgTop - (frame.origin.y + frame.size.height);
+    double padPoints = padPx / scale;
+    CGRect captureRect = CGRectMake(
+        windowX + rectX / scale - padPoints,
+        windowY + rectY / scale - padPoints,
+        rectW / scale + padPoints * 2.0,
+        rectH / scale + padPoints * 2.0
+    );
+    CGImageRef image = CGWindowListCreateImage(
+        captureRect,
+        kCGWindowListOptionOnScreenBelowWindow,
+        (CGWindowID)windowNumber,
+        kCGWindowImageBoundsIgnoreFraming
+    );
+    if (image == NULL) return 0;
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(
+        out,
+        (size_t)outW,
+        (size_t)outH,
+        8,
+        (size_t)outW * 4,
+        colorSpace,
+        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little
+    );
+    CGColorSpaceRelease(colorSpace);
+    if (context == NULL) {
+        CGImageRelease(image);
+        return 0;
+    }
+    CGContextSetInterpolationQuality(context, kCGInterpolationLow);
+    CGContextDrawImage(context, CGRectMake(0, 0, outW, outH), image);
+    CGContextRelease(context);
+    CGImageRelease(image);
+    return 1;
 }
