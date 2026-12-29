@@ -228,6 +228,25 @@ static void qnStripTintLayers(CALayer *layer, double blurRadius) {
 
 @end
 
+@interface QNGlassPanel : NSPanel
+@end
+
+@implementation QNGlassPanel
+
+- (BOOL)isKeyWindow {
+    return YES;
+}
+
+- (BOOL)canBecomeKey {
+    return NO;
+}
+
+- (BOOL)canBecomeMain {
+    return NO;
+}
+
+@end
+
 static NSWindow *sBlurWindow = nil;
 static QNPureBlurView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
@@ -240,8 +259,16 @@ static double sIslandBlurRadius = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
 
+static NSWindow *sGlassWindow = nil;
 static NSView *sGlassView = nil;
 static NSWindow *sGlassParent = nil;
+static NSTimer *sGlassSyncTimer = nil;
+static id sGlassCloseObserver = nil;
+static double sGlassW = 0;
+static double sGlassH = 0;
+static double sGlassTop = 0;
+
+static const NSInteger kQNGlassVariant = 11;
 
 static BOOL qnSetterMatches(NSView *view, NSString *name, char expectedArg) {
     Method method = class_getInstanceMethod([view class], NSSelectorFromString(name));
@@ -257,6 +284,12 @@ static BOOL qnSetterMatches(NSView *view, NSString *name, char expectedArg) {
     return returnsVoid && argumentMatches;
 }
 
+static void setGlassVariant(NSView *glass) {
+    if (glass == nil || !qnSetterMatches(glass, @"set_variant:", 'q')) return;
+    SEL selector = NSSelectorFromString(@"set_variant:");
+    ((void (*)(id, SEL, NSInteger))objc_msgSend)(glass, selector, kQNGlassVariant);
+}
+
 static BOOL qnLiquidGlassAvailable(void) {
     return NSClassFromString(@"NSGlassEffectView") != Nil;
 }
@@ -270,6 +303,7 @@ static NSView *qnCreateGlassEffectView(NSRect bounds) {
     if (glassClass == Nil) return nil;
     NSView *glass = [[glassClass alloc] initWithFrame:bounds];
     [glass setValue:@(1) forKey:@"style"];
+    setGlassVariant(glass);
     NSView *content = [[NSView alloc] initWithFrame:bounds];
     content.wantsLayer = YES;
     content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -392,47 +426,112 @@ static void applyGlassPath(NSView *glass, double cornerRadius, int roundTop) {
     CGPathRelease(path);
 }
 
+static void applyGlassGeometry(NSRect island) {
+    if (sGlassWindow == nil) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [CATransaction setAnimationDuration:0];
+    if (!NSEqualRects(sGlassWindow.frame, island)) {
+        [sGlassWindow setFrame:island display:NO];
+    }
+    sGlassView.frame = sGlassWindow.contentView.bounds;
+    [CATransaction commit];
+}
+
+static void syncGlassWindow(void) {
+    if (sGlassWindow == nil || sGlassParent == nil) return;
+    if (![sGlassParent isVisible]) {
+        if (sGlassWindow.isVisible) [sGlassWindow orderOut:nil];
+        return;
+    }
+    NSRect parent = sGlassParent.frame;
+    NSRect island = NSMakeRect(NSMidX(parent) - sGlassW / 2.0,
+                               NSMaxY(parent) - sGlassTop - sGlassH, sGlassW, sGlassH);
+    applyGlassGeometry(island);
+    if (sGlassWindow.level != sGlassParent.level) {
+        sGlassWindow.level = sGlassParent.level;
+    }
+    [sGlassWindow orderWindow:NSWindowBelow relativeTo:[sGlassParent windowNumber]];
+}
+
 static void closeGlass(void) {
-    if (sGlassView != nil) {
-        [sGlassView removeFromSuperview];
+    if (sGlassCloseObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:sGlassCloseObserver];
+        sGlassCloseObserver = nil;
+    }
+    if (sGlassSyncTimer != nil) {
+        [sGlassSyncTimer invalidate];
+        sGlassSyncTimer = nil;
+    }
+    if (sGlassWindow != nil) {
+        [sGlassWindow close];
+        sGlassWindow = nil;
         sGlassView = nil;
     }
     sGlassParent = nil;
+    sGlassW = 0;
+    sGlassH = 0;
+    sGlassTop = 0;
 }
 
 static void applyGlass(NSWindow *window, double w, double h,
                        double cornerRadius, int roundTop, double top) {
     if (window == nil || w <= 0 || h <= 0) return;
-    NSView *content = window.contentView;
-    if (content == nil) return;
-    NSView *host = content.superview ?: content;
-    if (sGlassView != nil && (sGlassParent != window || sGlassView.superview != host)) {
+    if (sGlassWindow != nil && sGlassParent != window) {
         closeGlass();
     }
-    if (sGlassView == nil) {
-        sGlassView = qnCreateGlassEffectView(NSZeroRect);
-        if (sGlassView == nil) return;
+    sGlassW = w;
+    sGlassH = h;
+    sGlassTop = MAX(0.0, top);
+    NSRect parent = window.frame;
+    NSRect island = NSMakeRect(NSMidX(parent) - w / 2.0,
+                               NSMaxY(parent) - sGlassTop - h, w, h);
+    if (sGlassWindow == nil) {
+        sGlassWindow = [[QNGlassPanel alloc]
+            initWithContentRect:island
+                      styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
+                        backing:NSBackingStoreBuffered
+                          defer:NO];
+        sGlassWindow.backgroundColor = NSColor.clearColor;
+        sGlassWindow.opaque = NO;
+        sGlassWindow.hasShadow = NO;
+        [(NSPanel *)sGlassWindow setHidesOnDeactivate:NO];
+        sGlassWindow.collectionBehavior =
+            NSWindowCollectionBehaviorCanJoinAllSpaces |
+            NSWindowCollectionBehaviorStationary |
+            NSWindowCollectionBehaviorFullScreenAuxiliary |
+            NSWindowCollectionBehaviorIgnoresCycle;
+        sGlassWindow.level = window.level;
+        sGlassWindow.ignoresMouseEvents = YES;
         sGlassParent = window;
-        if (host == content) {
-            [content addSubview:sGlassView positioned:NSWindowBelow relativeTo:nil];
-        } else {
-            [host addSubview:sGlassView positioned:NSWindowBelow relativeTo:content];
+        NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+        root.wantsLayer = YES;
+        root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        sGlassWindow.contentView = root;
+        sGlassView = qnCreateGlassEffectView(root.bounds);
+        if (sGlassView == nil) {
+            closeGlass();
+            return;
         }
+        [root addSubview:sGlassView];
+        sGlassCloseObserver = [[NSNotificationCenter defaultCenter]
+            addObserverForName:NSWindowWillCloseNotification
+                        object:window
+                         queue:nil
+                    usingBlock:^(__unused NSNotification *note) {
+                        closeGlass();
+                    }];
+        sGlassSyncTimer = [NSTimer timerWithTimeInterval:0.25 repeats:YES
+            block:^(NSTimer *t) { syncGlassWindow(); }];
+        [[NSRunLoop mainRunLoop] addTimer:sGlassSyncTimer
+                                  forMode:NSRunLoopCommonModes];
+        [sGlassWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
     }
-
-    NSRect bounds = content.bounds;
-    BOOL flipped = content.isFlipped;
-    NSRect frame = NSMakeRect(
-        (bounds.size.width - w) / 2.0,
-        flipped ? top : bounds.size.height - top - h,
-        w, h
-    );
-    frame = [content convertRect:frame toView:host];
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    [CATransaction setAnimationDuration:0];
-    sGlassView.frame = frame;
-    [CATransaction commit];
+    applyGlassGeometry(island);
+    if (sGlassWindow.level != window.level) {
+        sGlassWindow.level = window.level;
+    }
+    [sGlassWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
     [sGlassView setValue:@(cornerRadius) forKey:@"cornerRadius"];
     applyGlassPath(sGlassView, cornerRadius, roundTop);
 }
