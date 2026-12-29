@@ -696,15 +696,9 @@ internal fun FloatingNotchOverlay(
                             grain.then(Modifier.islandSurface(surface))
                         }
                     )
-                    .then(
-                        if (liquidGlassActive) {
-                            Modifier.liquidGlassRim(shape)
-                        } else {
-                            Modifier.notchBorder(
-                                surface.borderWidth.dp, surface.border, islandExpanded, config.style,
-                                pillMorph = pillMorph
-                            )
-                        }
+                    .notchBorder(
+                        surface.borderWidth.dp, surface.border, islandExpanded, config.style,
+                        pillMorph = pillMorph
                     ),
                 contentAlignment = Alignment.Center
             ) {

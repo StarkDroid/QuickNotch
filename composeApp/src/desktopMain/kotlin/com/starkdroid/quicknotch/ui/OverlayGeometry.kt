@@ -7,14 +7,8 @@ import androidx.compose.runtime.State
 import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.shape.GenericShape
@@ -22,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import com.starkdroid.quicknotch.media.AudioDeviceBattery
 import com.starkdroid.quicknotch.media.SystemBattery
 import com.starkdroid.quicknotch.model.MaxPinnedApps
@@ -346,85 +339,6 @@ internal fun Modifier.notchBorder(
             drawPath(path, color, style = Stroke(width = stroke))
         }
     }
-}
-
-private fun DrawScope.shapePath(
-    shape: Shape,
-    layoutDirection: LayoutDirection,
-    size: Size = this.size
-): Path? =
-    when (val outline = shape.createOutline(size, layoutDirection, this)) {
-        is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
-        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-        is Outline.Generic -> outline.path
-    }
-
-internal fun Modifier.liquidGlassRim(shape: Shape): Modifier = drawBehind {
-    val path = shapePath(shape, layoutDirection) ?: return@drawBehind
-    drawGlassRim(path)
-    drawGlassBevel(shape)
-    drawGlassShading(path)
-}
-
-private fun DrawScope.drawGlassRim(path: Path) {
-    drawPath(
-        path = path,
-        brush = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.88f),
-            0.45f to Color.White.copy(alpha = 0.46f),
-            1f to Color.White.copy(alpha = 0.24f)
-        ),
-        style = Stroke(width = 2.4.dp.toPx())
-    )
-}
-
-private fun DrawScope.drawGlassBevel(shape: Shape) {
-    val inset = 1.6.dp.toPx()
-    val innerSize = Size(
-        (size.width - inset * 2).coerceAtLeast(1f),
-        (size.height - inset * 2).coerceAtLeast(1f)
-    )
-    val inner = shapePath(shape, layoutDirection, innerSize) ?: return
-    inner.translate(Offset(inset, inset))
-    drawPath(
-        path = inner,
-        brush = Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.10f),
-            0.5f to Color.Black.copy(alpha = 0.16f),
-            1f to Color.Black.copy(alpha = 0.34f)
-        ),
-        style = Stroke(width = 1.dp.toPx())
-    )
-}
-
-private fun DrawScope.drawGlassShading(path: Path) = clipPath(path) {
-    drawRect(
-        brush = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.20f),
-            1f to Color.Transparent,
-            endY = size.height * 0.55f
-        ),
-        size = Size(size.width, size.height * 0.55f)
-    )
-    val shadeStart = size.height * 0.45f
-    drawRect(
-        brush = Brush.verticalGradient(
-            0f to Color.Transparent,
-            1f to Color.Black.copy(alpha = 0.26f),
-            startY = shadeStart,
-            endY = size.height
-        ),
-        topLeft = Offset(0f, shadeStart),
-        size = Size(size.width, size.height - shadeStart)
-    )
-    drawRect(
-        brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.12f),
-            1f to Color.Transparent,
-            start = Offset.Zero,
-            end = Offset(size.width * 0.7f, size.height)
-        )
-    )
 }
 
 internal fun notchCornerRadius(expanded: Boolean, style: NotchStyle): Dp {

@@ -243,8 +243,6 @@ static long long sBlurAppliedRadius = -1;
 static NSView *sGlassView = nil;
 static NSWindow *sGlassParent = nil;
 
-static const NSInteger kQNGlassVariant = 11;
-
 static BOOL qnSetterMatches(NSView *view, NSString *name, char expectedArg) {
     Method method = class_getInstanceMethod([view class], NSSelectorFromString(name));
     if (method == NULL || method_getNumberOfArguments(method) != 3) return NO;
@@ -259,12 +257,6 @@ static BOOL qnSetterMatches(NSView *view, NSString *name, char expectedArg) {
     return returnsVoid && argumentMatches;
 }
 
-static void setGlassVariant(NSView *glass) {
-    if (glass == nil || !qnSetterMatches(glass, @"set_variant:", 'q')) return;
-    SEL selector = NSSelectorFromString(@"set_variant:");
-    ((void (*)(id, SEL, NSInteger))objc_msgSend)(glass, selector, kQNGlassVariant);
-}
-
 static BOOL qnLiquidGlassAvailable(void) {
     return NSClassFromString(@"NSGlassEffectView") != Nil;
 }
@@ -277,12 +269,11 @@ static NSView *qnCreateGlassEffectView(NSRect bounds) {
     Class glassClass = NSClassFromString(@"NSGlassEffectView");
     if (glassClass == Nil) return nil;
     NSView *glass = [[glassClass alloc] initWithFrame:bounds];
-    setGlassVariant(glass);
+    [glass setValue:@(1) forKey:@"style"];
     NSView *content = [[NSView alloc] initWithFrame:bounds];
     content.wantsLayer = YES;
     content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [glass setValue:content forKey:@"contentView"];
-    glass.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     glass.wantsLayer = YES;
     glass.layer.masksToBounds = YES;
     glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -428,6 +419,7 @@ static void applyGlass(NSWindow *window, double w, double h,
             [host addSubview:sGlassView positioned:NSWindowBelow relativeTo:content];
         }
     }
+
     NSRect bounds = content.bounds;
     BOOL flipped = content.isFlipped;
     NSRect frame = NSMakeRect(
