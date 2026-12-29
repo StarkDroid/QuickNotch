@@ -227,12 +227,14 @@ internal fun FloatingNotchOverlay(
 
     val windowsBlur = remember(awtWindow) { WindowsBackdropBlur.install(awtWindow) }
     val macBlur = remember(awtWindow) { MacContentBlur(awtWindow) }
-    val macBackdrop = remember(awtWindow) { MacBackdropCapture(awtWindow) }
+    val macBackdrop = remember(awtWindow) {
+        if (HostPlatform.isMac) MacBackdropCapture(awtWindow) else null
+    }
     DisposableEffect(awtWindow) {
         onDispose {
             windowsBlur?.close()
             macBlur.close()
-            macBackdrop.close()
+            macBackdrop?.close()
         }
     }
     val calendarConnected = calendarState is CalendarState.Connected
@@ -415,7 +417,7 @@ internal fun FloatingNotchOverlay(
 
     val gameTransparent = gameHudVisible && config.transparentInGame && !islandExpanded
     val macGlassPreset = when {
-        gameTransparent || !HostPlatform.isMac || !macBackdrop.available -> null
+        gameTransparent || !HostPlatform.isMac || macBackdrop?.available != true -> null
         config.surface == NotchSurface.LIQUID_GLASS -> MacGlassPreset.REGULAR
         config.surface == NotchSurface.TRANSLUCENT && config.blurTint -> MacGlassPreset.DARK
         config.surface == NotchSurface.TRANSLUCENT -> MacGlassPreset.FROSTED
@@ -549,11 +551,13 @@ internal fun FloatingNotchOverlay(
         val rect = windowRectOf(coords)
         onTouchTargetChange(rect)
         windowsBlur?.updateIsland(rect)
-        macBackdrop.updateTarget(rect, density.density)
+        if (HostPlatform.isMac) {
+            macBackdrop?.updateTarget(rect, density.density)
+        }
     }
 
     LaunchedEffect(macGlassPreset, macBackdrop) {
-        macBackdrop.setPreset(macGlassPreset)
+        macBackdrop?.setPreset(macGlassPreset)
     }
 
     var dockCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
