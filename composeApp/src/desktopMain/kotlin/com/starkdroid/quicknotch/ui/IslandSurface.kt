@@ -113,8 +113,8 @@ internal object IslandSurface {
     private val liquidGlassNative = Style(
         fill = SolidColor(Color.Transparent),
         sheen = null,
-        border = Color.White.copy(alpha = 0.24f),
-        borderWidth = 0.75f
+        border = Color.Transparent,
+        borderWidth = 0f
     )
 
     @Suppress("LongParameterList")

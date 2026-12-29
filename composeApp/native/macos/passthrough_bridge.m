@@ -131,6 +131,7 @@ void quicknotch_activate_app(void) {
 }
 
 #import <dlfcn.h>
+#import <objc/message.h>
 
 typedef void *CGSConnectionID;
 typedef CGSConnectionID (*CGSMainConnectionIDFn)(void);
@@ -228,17 +229,41 @@ static void qnStripTintLayers(CALayer *layer, double blurRadius) {
 @end
 
 static NSWindow *sBlurWindow = nil;
-static NSView *sBlurEffect = nil;
+static QNPureBlurView *sBlurEffect = nil;
 static NSWindow *sBlurParent = nil;
 static NSTimer *sBlurSyncTimer = nil;
 static id sBlurCloseObserver = nil;
-static BOOL sBlurLiquidGlass = NO;
 static double sIslandW = 0;
 static double sIslandH = 0;
 static double sIslandTop = 0;
 static double sIslandBlurRadius = 0;
 static long sBlurAppliedWid = -1;
 static long long sBlurAppliedRadius = -1;
+
+static NSView *sGlassView = nil;
+static NSWindow *sGlassParent = nil;
+
+static const NSInteger kQNGlassVariant = 11;
+
+static BOOL qnSetterMatches(NSView *view, NSString *name, char expectedArg) {
+    Method method = class_getInstanceMethod([view class], NSSelectorFromString(name));
+    if (method == NULL || method_getNumberOfArguments(method) != 3) return NO;
+    char *returnType = method_copyReturnType(method);
+    BOOL returnsVoid = returnType != NULL && returnType[0] == 'v';
+    free(returnType);
+    char *argumentType = method_copyArgumentType(method, 2);
+    BOOL argumentMatches = argumentType != NULL &&
+        (expectedArg == 'p' ? strstr(argumentType, "CGPath") != NULL
+                           : argumentType[0] == expectedArg);
+    free(argumentType);
+    return returnsVoid && argumentMatches;
+}
+
+static void setGlassVariant(NSView *glass) {
+    if (glass == nil || !qnSetterMatches(glass, @"set_variant:", 'q')) return;
+    SEL selector = NSSelectorFromString(@"set_variant:");
+    ((void (*)(id, SEL, NSInteger))objc_msgSend)(glass, selector, kQNGlassVariant);
+}
 
 static BOOL qnLiquidGlassAvailable(void) {
     return NSClassFromString(@"NSGlassEffectView") != Nil;
@@ -252,11 +277,14 @@ static NSView *qnCreateGlassEffectView(NSRect bounds) {
     Class glassClass = NSClassFromString(@"NSGlassEffectView");
     if (glassClass == Nil) return nil;
     NSView *glass = [[glassClass alloc] initWithFrame:bounds];
-    [glass setValue:@(0) forKey:@"style"];
-    [glass setValue:@(0.0) forKey:@"cornerRadius"];
-    [glass setValue:[NSColor colorWithWhite:0.0 alpha:0.16] forKey:@"tintColor"];
+    setGlassVariant(glass);
+    NSView *content = [[NSView alloc] initWithFrame:bounds];
+    content.wantsLayer = YES;
+    content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [glass setValue:content forKey:@"contentView"];
     glass.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     glass.wantsLayer = YES;
+    glass.layer.masksToBounds = YES;
     glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     return glass;
 }
@@ -346,6 +374,77 @@ static void applyHelperShapeMask(double cornerRadius, int roundTop) {
     [CATransaction commit];
 }
 
+static void applyGlassPath(NSView *glass, double cornerRadius, int roundTop) {
+    if (glass == nil) return;
+    NSRect b = glass.bounds;
+    if (b.size.width <= 0 || b.size.height <= 0) return;
+    CGPathRef local = createIslandPath(CGRectMake(0, 0, b.size.width, b.size.height),
+                                       cornerRadius, roundTop);
+    CGAffineTransform transform = CGAffineTransformMake(1, 0, 0, -1, 0, b.size.height);
+    CGPathRef path = CGPathCreateCopyByTransformingPath(local, &transform);
+    CGPathRelease(local);
+    if (qnSetterMatches(glass, @"_setPath:", 'p')) {
+        SEL selector = NSSelectorFromString(@"_setPath:");
+        ((void (*)(id, SEL, CGPathRef))objc_msgSend)(glass, selector, path);
+    } else {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [CATransaction setAnimationDuration:0];
+        CAShapeLayer *mask = (CAShapeLayer *)glass.layer.mask;
+        if (![mask isKindOfClass:[CAShapeLayer class]]) {
+            mask = [CAShapeLayer layer];
+            glass.layer.mask = mask;
+        }
+        mask.path = path;
+        [CATransaction commit];
+    }
+    CGPathRelease(path);
+}
+
+static void closeGlass(void) {
+    if (sGlassView != nil) {
+        [sGlassView removeFromSuperview];
+        sGlassView = nil;
+    }
+    sGlassParent = nil;
+}
+
+static void applyGlass(NSWindow *window, double w, double h,
+                       double cornerRadius, int roundTop, double top) {
+    if (window == nil || w <= 0 || h <= 0) return;
+    NSView *content = window.contentView;
+    if (content == nil) return;
+    NSView *host = content.superview ?: content;
+    if (sGlassView != nil && (sGlassParent != window || sGlassView.superview != host)) {
+        closeGlass();
+    }
+    if (sGlassView == nil) {
+        sGlassView = qnCreateGlassEffectView(NSZeroRect);
+        if (sGlassView == nil) return;
+        sGlassParent = window;
+        if (host == content) {
+            [content addSubview:sGlassView positioned:NSWindowBelow relativeTo:nil];
+        } else {
+            [host addSubview:sGlassView positioned:NSWindowBelow relativeTo:content];
+        }
+    }
+    NSRect bounds = content.bounds;
+    BOOL flipped = content.isFlipped;
+    NSRect frame = NSMakeRect(
+        (bounds.size.width - w) / 2.0,
+        flipped ? top : bounds.size.height - top - h,
+        w, h
+    );
+    frame = [content convertRect:frame toView:host];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [CATransaction setAnimationDuration:0];
+    sGlassView.frame = frame;
+    [CATransaction commit];
+    [sGlassView setValue:@(cornerRadius) forKey:@"cornerRadius"];
+    applyGlassPath(sGlassView, cornerRadius, roundTop);
+}
+
 static void applyHelperGeometry(NSRect island) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -388,7 +487,6 @@ static void syncBlurWindow(void) {
 }
 
 static void applyHelperBlurRadius(long long radius) {
-    if (sBlurLiquidGlass) return;
     if (sCGSMainConnectionID == NULL || sCGSSetWindowBackgroundBlurRadius == NULL) return;
     long windowId = (sBlurWindow != nil) ? (long)[sBlurWindow windowNumber] : 0;
     if (windowId == 0) return;
@@ -413,7 +511,6 @@ static void closeBlurWindow(void) {
         sBlurEffect = nil;
     }
     sBlurParent = nil;
-    sBlurLiquidGlass = NO;
     sIslandW = 0;
     sIslandH = 0;
     sIslandTop = 0;
@@ -430,20 +527,26 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
         resolveBlurSymbols();
         if (!enabled) {
             closeBlurWindow();
+            closeGlass();
             return;
         }
         double clamped = MAX(0.0, intensity);
         double radius = qnBlurRadius(clamped);
         BOOL wantGlass = liquidGlass && qnLiquidGlassAvailable();
         if (w <= 0 || h <= 0) return;
-        if (sBlurWindow == nil || sBlurParent != window || sBlurLiquidGlass != wantGlass) {
+        if (wantGlass) {
+            closeBlurWindow();
+            applyGlass(window, w, h, cornerRadius, roundTop, MAX(0.0, top));
+            return;
+        }
+        closeGlass();
+        if (sBlurWindow == nil || sBlurParent != window) {
             closeBlurWindow();
         }
         sIslandW = w;
         sIslandH = h;
         sIslandTop = MAX(0.0, top);
         sIslandBlurRadius = radius;
-        sBlurLiquidGlass = wantGlass;
         if (sBlurWindow == nil) {
             sBlurParent = window;
             NSRect parent = window.frame;
@@ -472,20 +575,16 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                         usingBlock:^(__unused NSNotification *note) {
                             closeBlurWindow();
                         }];
-            if (wantGlass) {
-                sBlurEffect = qnCreateGlassEffectView(sBlurWindow.contentView.bounds);
-            } else {
-                QNPureBlurView *blurView = [[QNPureBlurView alloc]
-                    initWithFrame:sBlurWindow.contentView.bounds];
-                blurView.material = NSVisualEffectMaterialPopover;
-                blurView.appearance =
-                    [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
-                blurView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-                blurView.state = NSVisualEffectStateActive;
-                blurView.wantsLayer = YES;
-                blurView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-                sBlurEffect = blurView;
-            }
+            QNPureBlurView *blurView = [[QNPureBlurView alloc]
+                initWithFrame:sBlurWindow.contentView.bounds];
+            blurView.material = NSVisualEffectMaterialPopover;
+            blurView.appearance =
+                [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+            blurView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+            blurView.state = NSVisualEffectStateActive;
+            blurView.wantsLayer = YES;
+            blurView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            sBlurEffect = blurView;
             if (sBlurEffect == nil) {
                 closeBlurWindow();
                 return;
@@ -505,11 +604,7 @@ void quicknotch_set_content_blur(void *nsWindow, int enabled,
                                        NSMaxY(parent) - top - h, w, h);
             applyHelperGeometry(island);
         }
-        if (!wantGlass) {
-            ((QNPureBlurView *)sBlurEffect).blurRadius = radius;
-        } else {
-            [sBlurEffect setValue:@(0.0) forKey:@"cornerRadius"];
-        }
+        sBlurEffect.blurRadius = radius;
         applyHelperShapeMask(cornerRadius, roundTop);
         if (!sBlurWindow.visible) {
             [sBlurWindow orderWindow:NSWindowBelow relativeTo:[window windowNumber]];
