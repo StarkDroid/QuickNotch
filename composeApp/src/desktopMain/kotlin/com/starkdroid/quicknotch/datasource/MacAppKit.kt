@@ -3,6 +3,7 @@ package com.starkdroid.quicknotch.datasource
 import com.sun.jna.Function
 import com.sun.jna.Memory
 import com.sun.jna.NativeLibrary
+import com.sun.jna.Pointer
 import com.starkdroid.quicknotch.media.NativeResources
 import java.awt.Point
 import java.awt.Window
@@ -98,6 +99,11 @@ internal object MacAppKit {
         call("quicknotch_set_activation_policy", policy)
     }
 
+    val liquidGlassAvailable: Boolean by lazy {
+        HostPlatform.isMac &&
+            (fn("quicknotch_liquid_glass_available")?.invokeInt(emptyArray<Any>()) ?: 0) == 1
+    }
+
     fun setContentBlur(ptr: Long, enabled: Boolean, frame: BlurFrame) {
         call(
             "quicknotch_set_content_blur",
@@ -108,8 +114,32 @@ internal object MacAppKit {
             frame.cornerRadius,
             if (frame.roundTop) 1 else 0,
             frame.intensity,
-            frame.top
+            frame.top,
+            if (frame.liquidGlass) 1 else 0
         )
+    }
+
+    @Suppress("LongParameterList")
+    fun captureBackdrop(
+        ptr: Long,
+        x: Double,
+        y: Double,
+        w: Double,
+        h: Double,
+        scale: Double,
+        padPx: Int,
+        outW: Int,
+        outH: Int,
+        out: Pointer
+    ): Boolean {
+        val capture = fn("quicknotch_capture_backdrop") ?: return false
+        return try {
+            capture.invokeInt(
+                arrayOf<Any>(ptr, x, y, w, h, scale, padPx, outW, outH, out)
+            ) == 1
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun postNotification(title: String, body: String, sound: Boolean): Boolean {

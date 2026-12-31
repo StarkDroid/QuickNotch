@@ -107,14 +107,26 @@ internal fun isMusicLive(config: NotchConfig, session: MediaSession?): Boolean =
 
 
 internal fun handleTint(surface: NotchSurface): Color =
-    if (surface == NotchSurface.TRANSLUCENT || surface == NotchSurface.SYSTEM_ACCENT)
+    if (
+        surface == NotchSurface.TRANSLUCENT ||
+        surface == NotchSurface.SYSTEM_ACCENT ||
+        surface == NotchSurface.LIQUID_GLASS
+    ) {
         Color.White.copy(alpha = 0.42f)
-    else Color.White.copy(alpha = 0.30f)
+    } else {
+        Color.White.copy(alpha = 0.30f)
+    }
 
 internal fun islandTint(surface: NotchSurface): Color =
-    if (surface == NotchSurface.TRANSLUCENT || surface == NotchSurface.SYSTEM_ACCENT)
+    if (
+        surface == NotchSurface.TRANSLUCENT ||
+        surface == NotchSurface.SYSTEM_ACCENT ||
+        surface == NotchSurface.LIQUID_GLASS
+    ) {
         Color.White.copy(alpha = 0.72f)
-    else Color.White
+    } else {
+        Color.White
+    }
 
 
 @Suppress("LongParameterList", "LongMethod")

@@ -25,9 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.floor
 import kotlin.math.pow
-import kotlin.math.round
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 internal class WindowsBackdropBlur private constructor(
     private val overlayHwnd: WinDef.HWND,
     private val scale: Float
@@ -308,68 +306,6 @@ private const val GridLongEdge = 40
 private const val MinGridEdge = 2
 private const val RelaxIterations = 160
 
-private object FrostMaterial {
-    fun blur(pixels: IntArray, cap: Rectangle, sigmaPx: Float) {
-        if (sigmaPx < 0.5f || cap.width < 3 || cap.height < 3) return
-        val count = cap.width * cap.height
-        val red = FloatArray(count)
-        val green = FloatArray(count)
-        val blue = FloatArray(count)
-        for (i in 0 until count) {
-            val p = pixels[i]
-            red[i] = (p and 0xFF).toFloat()
-            green[i] = ((p shr 8) and 0xFF).toFloat()
-            blue[i] = ((p shr 16) and 0xFF).toFloat()
-        }
-        val scratch = FloatArray(maxOf(cap.width, cap.height))
-        for (box in gaussianBoxes(sigmaPx)) {
-            val radius = (box - 1) / 2
-            if (radius <= 0) continue
-            boxBlurH(red, scratch, cap.width, cap.height, radius)
-            boxBlurV(red, scratch, cap.width, cap.height, radius)
-            boxBlurH(green, scratch, cap.width, cap.height, radius)
-            boxBlurV(green, scratch, cap.width, cap.height, radius)
-            boxBlurH(blue, scratch, cap.width, cap.height, radius)
-            boxBlurV(blue, scratch, cap.width, cap.height, radius)
-        }
-        for (i in 0 until count) {
-            pixels[i] = OpaqueAlpha or
-                (blue[i].roundToInt().coerceIn(0, 255) shl 16) or
-                (green[i].roundToInt().coerceIn(0, 255) shl 8) or
-                red[i].roundToInt().coerceIn(0, 255)
-        }
-    }
-
-    private fun boxBlurH(channel: FloatArray, scratch: FloatArray, width: Int, height: Int, radius: Int) {
-        val inverse = 1f / (radius * 2 + 1)
-        for (y in 0 until height) {
-            val row = y * width
-            System.arraycopy(channel, row, scratch, 0, width)
-            var sum = 0f
-            for (k in -radius..radius) sum += scratch[k.coerceIn(0, width - 1)]
-            for (x in 0 until width) {
-                channel[row + x] = sum * inverse
-                sum += scratch[(x + radius + 1).coerceIn(0, width - 1)] -
-                    scratch[(x - radius).coerceIn(0, width - 1)]
-            }
-        }
-    }
-
-    private fun boxBlurV(channel: FloatArray, scratch: FloatArray, width: Int, height: Int, radius: Int) {
-        val inverse = 1f / (radius * 2 + 1)
-        for (x in 0 until width) {
-            for (y in 0 until height) scratch[y] = channel[y * width + x]
-            var sum = 0f
-            for (k in -radius..radius) sum += scratch[k.coerceIn(0, height - 1)]
-            for (y in 0 until height) {
-                channel[y * width + x] = sum * inverse
-                sum += scratch[(y + radius + 1).coerceIn(0, height - 1)] -
-                    scratch[(y - radius).coerceIn(0, height - 1)]
-            }
-        }
-    }
-}
-
 private object FrostGlass {
     fun harmonic(pixels: IntArray, cap: Rectangle, target: Rectangle) {
         val grid = HarmonicGrid(target, cap)
@@ -492,17 +428,6 @@ private fun lerpArgb(from: Int, to: Int, t: Float): Int {
     return OpaqueAlpha or (b shl 16) or (g shl 8) or r
 }
 
-private fun gaussianBoxes(sigma: Float): IntArray {
-    val n = 3
-    val ideal = sqrt(12f * sigma * sigma / n + 1f)
-    var lo = floor(ideal).toInt().coerceAtLeast(1)
-    if (lo % 2 == 0) lo -= 1
-    val hi = lo + 2
-    val mIdeal = (12f * sigma * sigma - n * lo * lo - 4f * n * lo - 3f * n) / (-4f * lo - 4)
-    val m = round(mIdeal).toInt()
-    return IntArray(n) { if (it < m) lo else hi }
-}
-
 private fun cropBuffer(pixels: IntArray, cap: Rectangle, crop: Rectangle): BufferedImage {
     val x = crop.x.coerceIn(0, cap.width)
     val y = crop.y.coerceIn(0, cap.height)
@@ -539,7 +464,8 @@ internal data class BlurFrame(
     val cornerRadius: Double,
     val roundTop: Boolean,
     val intensity: Double,
-    val top: Double = 0.0
+    val top: Double = 0.0,
+    val liquidGlass: Boolean = false
 )
 
 internal class MacContentBlur(window: Window?) {
@@ -561,7 +487,8 @@ internal class MacContentBlur(window: Window?) {
         expanded: Boolean,
         style: NotchStyle,
         intensity: Int,
-        top: Dp = 0.dp
+        top: Dp = 0.dp,
+        liquidGlass: Boolean = false
     ) {
         if (!HostPlatform.isMac || ptr == 0L) return
         if (!enabled) {
@@ -581,7 +508,8 @@ internal class MacContentBlur(window: Window?) {
                 },
                 roundTop = style.capsule,
                 intensity = intensity.coerceIn(BlurRadiusMin, BlurRadiusMax).toDouble(),
-                top = top.value.toDouble()
+                top = top.value.toDouble(),
+                liquidGlass = liquidGlass && MacAppKit.liquidGlassAvailable
             )
         )
     }

@@ -119,8 +119,8 @@ internal fun DockSizingTab(
                         )
                         AppearanceDropdown(
                             label = stringResource(Res.string.surface_theme),
-                            options = NotchSurface.entries.toList(),
-                            selected = config.surface,
+                            options = availableNotchSurfaces(),
+                            selected = config.surface.orFallback(),
                             optionLabel = { it.label() },
                             onSelect = { surface -> onUpdate { it.copy(surface = surface) } },
                             modifier = Modifier.weight(1f)

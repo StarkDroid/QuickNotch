@@ -61,6 +61,7 @@ import com.starkdroid.quicknotch.generated.resources.style_floating_pill
 import com.starkdroid.quicknotch.generated.resources.surface_solid
 import com.starkdroid.quicknotch.generated.resources.surface_system_accent
 import com.starkdroid.quicknotch.generated.resources.surface_blurred
+import com.starkdroid.quicknotch.generated.resources.surface_liquid_glass
 import com.starkdroid.quicknotch.generated.resources.visualiser_style_bars
 import com.starkdroid.quicknotch.generated.resources.visualiser_style_waveform
 import com.starkdroid.quicknotch.generated.resources.waveform_tint_album_art
@@ -370,6 +371,7 @@ internal fun NotchSurface.label(): String = stringResource(
         NotchSurface.SOLID -> Res.string.surface_solid
         NotchSurface.TRANSLUCENT -> Res.string.surface_blurred
         NotchSurface.SYSTEM_ACCENT -> Res.string.surface_system_accent
+        NotchSurface.LIQUID_GLASS -> Res.string.surface_liquid_glass
     }
 )
 
